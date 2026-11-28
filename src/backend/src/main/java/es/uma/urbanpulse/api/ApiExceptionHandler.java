@@ -103,7 +103,7 @@ public class ApiExceptionHandler {
 		String parameter = exception.getName();
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse(
-						"El parámetro «" + parameter + "» debe tener un valor válido.",
+						INVALID_REQUEST_MESSAGE,
 						Map.of(parameter, "Formato no válido.")));
 	}
 
