@@ -1,14 +1,13 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getMyIncidents } from '../../src/api';
+import { canRetryRead, getMyIncidents } from '../../src/api';
 import { useAuth } from '../../src/AuthContext';
 import { IncidentCard } from '../../src/IncidentCard';
 import { COLORS } from '../../src/theme';
 
-// Only the citizen follows their own incidents; every other role lands on the map.
 export default function MyIncidentsScreen() {
   const { status, session } = useAuth();
 
@@ -19,102 +18,110 @@ export default function MyIncidentsScreen() {
     return <Redirect href="/" />;
   }
 
-  return <MyIncidentsList />;
+  return <MyIncidentsList key={session.user.id} />;
 }
 
 function MyIncidentsList() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [incidents, setIncidents] = useState([]);
-  const [state, setState] = useState('loading');
-  const [error, setError] = useState(null);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const activeRequest = useRef(null);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState(null);
 
-  const loadIncidents = useCallback(async ({ nextPage = 0, append = false } = {}) => {
-    if (append) {
-      setLoadingMore(true);
-    } else {
-      setState('loading');
-    }
-    setError(null);
+  const loadPage = useCallback(async (page) => {
+    if (page > 0 && activeRequest.current) return;
+    activeRequest.current?.abort();
+    const request = new AbortController();
+    activeRequest.current = request;
+    setLoading(true);
+    setFailure(null);
+
     try {
-      const result = await getMyIncidents({ page: nextPage });
-      setIncidents((current) => append ? mergePages(current, result.incidents) : result.incidents);
-      setPage(result.page);
-      setHasMore(result.hasMore);
-      setState('ready');
-    } catch (loadError) {
-      setError(loadError?.message || 'No se pudieron cargar tus incidencias.');
-      if (!append) setState('error');
+      const next = await getMyIncidents({ page, signal: request.signal });
+      if (request.signal.aborted) return;
+      setResult((current) => {
+        if (page === 0) return next;
+        const loaded = new Set(current.incidents.map(({ id }) => id));
+        return {
+          ...next,
+          incidents: [...current.incidents, ...next.incidents.filter(({ id }) => !loaded.has(id))],
+        };
+      });
+    } catch (error) {
+      if (!request.signal.aborted) setFailure({ page, error });
     } finally {
-      setLoadingMore(false);
+      if (!request.signal.aborted) {
+        activeRequest.current = null;
+        setLoading(false);
+      }
     }
   }, []);
 
-  // Coming back from the detail does not remount the screen, so reload on every focus.
   useFocusEffect(useCallback(() => {
-    loadIncidents();
-  }, [loadIncidents]));
+    loadPage(0);
+    return () => {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, [loadPage]));
 
-  return (
-    <View style={styles.screen}>
-      <Text style={styles.title}>Mis incidencias</Text>
-      {state === 'loading' && (
-        <View style={styles.centered}><ActivityIndicator color={COLORS.primary} /></View>
-      )}
-      {state === 'error' && (
-        <View style={styles.centered}>
-          <Text style={styles.message}>{error}</Text>
-          <Pressable onPress={() => loadIncidents()} accessibilityRole="button">
-            <Text style={styles.retryText}>Reintentar</Text>
-          </Pressable>
-        </View>
-      )}
-      {state === 'ready' && incidents.length === 0 && (
-        <View style={styles.centered}>
-          <Text style={styles.message}>Todavía no has registrado ninguna incidencia.</Text>
-        </View>
-      )}
-      {state === 'ready' && incidents.length > 0 && (
-        <ScrollView contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}>
-          {incidents.map((incident) => (
-            <IncidentCard
-              key={incident.id}
-              incident={incident}
-              onOpen={() => router.push(`/incidents/${incident.id}`)}
-              onClose={() => {}}
-            />
-          ))}
-          {hasMore && (
-            <Pressable
-              style={({ pressed }) => [styles.loadMoreButton, pressed && styles.buttonPressed]}
-              onPress={() => loadIncidents({ nextPage: page + 1, append: true })}
-              disabled={loadingMore}
-              accessibilityRole="button"
-            >
-              {loadingMore
-                ? <ActivityIndicator color={COLORS.onPrimary} />
-                : <Text style={styles.loadMoreButtonText}>Cargar más incidencias</Text>}
-            </Pressable>
-          )}
-        </ScrollView>
+  const notice = failure && (
+    <View style={styles.notice}>
+      <Text accessibilityRole="alert" style={styles.message}>
+        {failure.error?.message || 'No se pudieron cargar tus incidencias.'}
+      </Text>
+      {canRetryRead(failure.error) && (
+        <Pressable onPress={() => loadPage(failure.page)} accessibilityRole="button">
+          <Text style={styles.retryText}>Reintentar</Text>
+        </Pressable>
       )}
     </View>
   );
+  let footer = null;
+  if (loading) {
+    footer = <ActivityIndicator style={styles.footer} color={COLORS.primary} />;
+  } else if (failure?.page > 0) {
+    footer = notice;
+  } else if (!failure && result?.hasMore) {
+    footer = (
+      <Pressable
+        style={({ pressed }) => [styles.loadMoreButton, pressed && styles.buttonPressed]}
+        onPress={() => loadPage(result.page + 1)}
+        accessibilityRole="button"
+      >
+        <Text style={styles.loadMoreButtonText}>Cargar más incidencias</Text>
+      </Pressable>
+    );
+  }
+
+  return (
+    <FlatList
+      style={styles.screen}
+      contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+      contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
+      data={result?.incidents}
+      keyExtractor={(incident) => String(incident.id)}
+      renderItem={({ item }) => (
+        <IncidentCard incident={item} onOpen={() => router.push(`/incidents/${item.id}`)} />
+      )}
+      ItemSeparatorComponent={ListSeparator}
+      ListEmptyComponent={result && !loading && !failure ? (
+        <Text style={styles.message}>Todavía no has registrado ninguna incidencia.</Text>
+      ) : null}
+      ListHeaderComponent={failure?.page === 0 ? notice : null}
+      ListFooterComponent={footer}
+    />
+  );
 }
 
-// Appends the next page without repeating an incident that is already listed.
-function mergePages(current, next) {
-  const listed = new Set(current.map((incident) => incident.id));
-  return [...current, ...next.filter((incident) => !listed.has(incident.id))];
+function ListSeparator() {
+  return <View style={styles.separator} />;
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    padding: 24,
     backgroundColor: COLORS.surface,
   },
   centered: {
@@ -122,18 +129,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: {
-    color: COLORS.text,
-    fontSize: 24,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
   message: {
-    marginTop: 16,
     color: COLORS.text,
     fontSize: 16,
     lineHeight: 24,
     textAlign: 'center',
+  },
+  notice: {
+    marginVertical: 12,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: COLORS.errorSoft,
   },
   retryText: {
     marginTop: 6,
@@ -142,11 +148,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   list: {
-    width: '100%',
-    gap: 12,
-    paddingVertical: 24,
+    padding: 24,
+  },
+  separator: {
+    height: 12,
+  },
+  footer: {
+    marginTop: 12,
   },
   loadMoreButton: {
+    marginTop: 12,
     alignItems: 'center',
     borderRadius: 8,
     paddingVertical: 12,

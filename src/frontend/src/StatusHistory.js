@@ -1,6 +1,7 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { describeStatusChange } from './statusHistory';
+import { canRetryRead } from './api';
+import { describeStatusChange } from './describeStatusChange';
 import { COLORS } from './theme';
 
 // Vertical timeline of every status change of an incident, oldest first.
@@ -12,17 +13,6 @@ export function StatusHistory({ changes, loading = false, error = null, onRetry 
   return (
     <View>
       <Text style={styles.label}>Historial de estados</Text>
-      {entries.length === 0 && loading && (
-        <ActivityIndicator color={COLORS.primary} style={styles.loading} />
-      )}
-      {entries.length === 0 && !loading && error && (
-        <View style={styles.failure}>
-          <Text style={styles.failureText}>{error?.message || 'No se pudo cargar el historial.'}</Text>
-          <Pressable onPress={onRetry} accessibilityRole="button">
-            <Text style={styles.retryText}>Reintentar</Text>
-          </Pressable>
-        </View>
-      )}
       {entries.length === 0 && !loading && !error && (
         <Text style={styles.empty}>Todavía no hay cambios registrados.</Text>
       )}
@@ -47,12 +37,17 @@ export function StatusHistory({ changes, loading = false, error = null, onRetry 
           ))}
         </View>
       )}
-      {entries.length > 0 && error && (
+      {loading && <ActivityIndicator color={COLORS.primary} style={styles.loading} />}
+      {error && (
         <View style={styles.failure}>
-          <Text style={styles.failureText}>{error?.message || 'No se pudo cargar el historial.'}</Text>
-          <Pressable onPress={onRetry} accessibilityRole="button">
-            <Text style={styles.retryText}>Reintentar</Text>
-          </Pressable>
+          <Text accessibilityRole="alert" style={styles.failureText}>
+            {error.message || 'No se pudo cargar el historial.'}
+          </Text>
+          {canRetryRead(error) && (
+            <Pressable onPress={onRetry} accessibilityRole="button">
+              <Text style={styles.retryText}>Reintentar</Text>
+            </Pressable>
+          )}
         </View>
       )}
     </View>

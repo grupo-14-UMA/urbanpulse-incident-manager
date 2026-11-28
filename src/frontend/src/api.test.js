@@ -78,7 +78,7 @@ describe('mobile API client', () => {
 		);
 	 });
 
-	 test('loads the first page of the citizen incidents with the default size', async () => {
+	test('loads the first page of the citizen incidents with the default size', async () => {
 		global.fetch.mockResolvedValueOnce({
 			ok: true,
 			status: 200,
@@ -107,7 +107,7 @@ describe('mobile API client', () => {
 			apiUrl + '/api/incidents/mine?page=0&size=20',
 			expect.objectContaining({ method: 'GET' }),
 		);
-	 });
+	});
 
 	test('sends the requested page and size of the citizen incidents', async () => {
 		global.fetch.mockResolvedValueOnce({
@@ -132,6 +132,17 @@ describe('mobile API client', () => {
 
 		await expect(getMyIncidents()).rejects.toMatchObject({ kind: 'unexpected' });
 		await expect(getMyIncidents()).rejects.toMatchObject({ kind: 'unexpected' });
+	});
+
+	test('rejects a citizen incidents response with the wrong page number', async () => {
+		global.fetch.mockResolvedValueOnce({
+			ok: true,
+			status: 200,
+			text: async () => JSON.stringify({ incidents: [], page: 0, size: 20, hasMore: true }),
+		});
+		const { getMyIncidents } = require('./api');
+
+		await expect(getMyIncidents({ page: 1 })).rejects.toMatchObject({ kind: 'unexpected' });
 	});
 
 	test('loads the status history of an incident', async () => {

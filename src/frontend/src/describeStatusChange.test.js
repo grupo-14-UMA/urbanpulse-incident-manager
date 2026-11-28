@@ -1,6 +1,6 @@
 /* global describe, expect, test */
 
-import { describeStatusChange } from './statusHistory';
+import { describeStatusChange } from './describeStatusChange';
 
 describe('status history entries', () => {
   test('describes the initial entry as the registration of the incident', () => {
