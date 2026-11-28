@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 
 import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.category.Category;
@@ -218,18 +219,17 @@ public class IncidentService {
 		}
 		long queryStartedAt = System.nanoTime();
 		int boundedSize = Math.min(size, MAX_MINE_PAGE_SIZE);
-		Pageable request = FetchAheadPageRequest.fetchAhead(page, boundedSize);
-		List<Incident> loaded = incidentRepository.findByReporter_IdOrderByCreatedAtDescIdDesc(
+		Pageable request = PageRequest.of(page, boundedSize);
+		if (request.getOffset() > Integer.MAX_VALUE) {
+			throw new InvalidIncidentRequestException("page", "La página solicitada está fuera del intervalo permitido.");
+		}
+		Slice<Incident> loaded = incidentRepository.findByReporter_IdOrderByCreatedAtDescIdDesc(
 				caller.userId(), request);
-		boolean hasMore = loaded.size() > boundedSize;
-		List<IncidentResponse> incidents = loaded.stream()
-				.limit(boundedSize)
-				.map(incident -> toResponse(incident, caller))
-				.toList();
+		List<IncidentResponse> incidents = loaded.map(incident -> toResponse(incident, caller)).getContent();
 		long queryDurationMs = (System.nanoTime() - queryStartedAt) / 1_000_000;
 		LOGGER.info("Loaded {} incidents reported by citizen {} (page={}, hasMore={}) in {} ms",
-				incidents.size(), caller.userId(), page, hasMore, queryDurationMs);
-		return new CitizenIncidentPageResponse(incidents, page, boundedSize, hasMore);
+				incidents.size(), caller.userId(), page, loaded.hasNext(), queryDurationMs);
+		return new CitizenIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
 	}
 
 	@Transactional

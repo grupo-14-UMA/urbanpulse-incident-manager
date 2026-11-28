@@ -152,15 +152,28 @@ class IncidentCitizenQueryApiTests {
 	@Test
 	void staffIsRejectedFromTheCitizenList() {
 		for (AuthResponse staff : new AuthResponse[] { this.flow.operator, this.flow.technician }) {
-			this.client.get()
-				.uri("/api/incidents/mine")
-				.header("Authorization", bearer(staff))
-				.exchange()
-				.expectStatus()
-				.isForbidden()
-				.expectBody()
-				.jsonPath("$.message").isEqualTo("No tienes permiso para hacer esto.");
+			for (String uri : List.of("/api/incidents/mine", "/api/incidents/mine?size=500")) {
+				this.client.get()
+					.uri(uri)
+					.header("Authorization", bearer(staff))
+					.exchange()
+					.expectStatus()
+					.isForbidden()
+					.expectBody()
+					.jsonPath("$.message").isEqualTo("No tienes permiso para hacer esto.");
+			}
 		}
+	}
+
+	@Test
+	void aPageBeyondTheSupportedOffsetReturnsABadRequest() {
+		this.client.get()
+			.uri("/api/incidents/mine?page=107374183&size=20")
+			.header("Authorization", bearer(this.flow.citizen))
+			.exchange()
+			.expectStatus().isBadRequest()
+			.expectBody()
+			.jsonPath("$.errors.page").isEqualTo("La página solicitada está fuera del intervalo permitido.");
 	}
 
 	@Test

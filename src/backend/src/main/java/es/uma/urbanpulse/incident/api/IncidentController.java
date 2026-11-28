@@ -14,7 +14,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,7 +40,6 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
 @RestController
-@Validated
 @RequestMapping("/api/incidents")
 @Tag(name = "Incidencias", description = "Registro y consulta de incidencias urbanas.")
 public class IncidentController {
@@ -168,6 +166,9 @@ public class IncidentController {
 					+ "de la más reciente a la más antigua. El ciudadano se toma siempre del token; no se acepta userId.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Página de incidencias del ciudadano."),
+			@ApiResponse(responseCode = "400", description = "Página o tamaño no válidos.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
 			@ApiResponse(responseCode = "403", description = "Solo los ciudadanos pueden consultar sus incidencias.",
 					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))

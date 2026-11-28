@@ -12,6 +12,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 
 public interface IncidentRepository extends JpaRepository<Incident, Integer>, JpaSpecificationExecutor<Incident>,
 		IncidentCursorRepository {
@@ -156,6 +157,6 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 	 * Citizen "my incidents" query, every status included. The deterministic order
 	 * (created_at DESC, id DESC) is served by idx_incident_reporter_created_at_id.
 	 */
-	@EntityGraph(attributePaths = { "category", "assignee" })
-	List<Incident> findByReporter_IdOrderByCreatedAtDescIdDesc(Integer reporterId, Pageable pageable);
+	@EntityGraph(attributePaths = "category")
+	Slice<Incident> findByReporter_IdOrderByCreatedAtDescIdDesc(Integer reporterId, Pageable pageable);
 }
