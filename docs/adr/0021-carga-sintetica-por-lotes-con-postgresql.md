@@ -15,7 +15,7 @@ Las consultas de incidencias deben seguir siendo útiles con millones de filas. 
 
 ## Decisión
 
-Un comando local de Node.js ejecuta un script SQL con `generate_series`. La base de datos crea las incidencias en conjunto y mantiene las claves foráneas y los índices existentes. Los datos se distribuyen en barrios de Málaga, usan las categorías y los estados precargados, y reparten las incidencias entre cuentas ciudadanas sintéticas y técnicos de desarrollo.
+Un comando local de Node.js ejecuta un script SQL con `generate_series`. La base de datos crea las incidencias en conjunto y mantiene las claves foráneas y los índices existentes. Los datos se distribuyen en barrios de Málaga, usan las categorías y los estados precargados, y reparten las incidencias entre cuentas ciudadanas sintéticas y técnicos de desarrollo. Cada bloque de cien incidencias asignado a un ciudadano recorre todos los estados del ciclo de vida. El título se deriva de la categoría; las incidencias sin categoría reciben un título genérico.
 
 El generador también escribe todas las transiciones necesarias en `StatusChange`: registro, validación, asignación, inicio, resolución o rechazo. Cada fila mantiene una secuencia válida del [ciclo de vida de la incidencia](0019-ciclo-de-vida-de-la-incidencia.md). No genera fotografías ni llama a la API. Cada ejecución añade incidencias; no borra ni reemplaza datos existentes. El tamaño se indica explícitamente y se limita a cinco millones por ejecución. La distribución y los campos derivados de la secuencia son deterministas; las fechas se calculan respecto a la hora de ejecución.
 

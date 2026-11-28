@@ -41,7 +41,7 @@ El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de D
 ## Base de datos y backend
 
 ```bash
-docker compose up -d --build # arranca la base de datos, el backend y el panel web
+docker compose up -d --build --wait --wait-timeout 300 # arranca los servicios y espera a que estén listos
 docker compose ps         # estado de los servicios
 docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
@@ -68,14 +68,16 @@ La API REST permite registrarse e iniciar sesión, crear y consultar incidencias
 
 ### Cargar incidencias sintéticas
 
-Para explorar las consultas del backend y el panel con muchos datos, primero arranca Docker Compose para que PostgreSQL tenga aplicadas las migraciones y las cuentas locales de desarrollo:
+Para explorar las consultas del backend y el panel con muchos datos, asegúrate de que Docker Desktop o Docker Engine esté en ejecución. Arranca todo el entorno y espera a que el backend responda en Swagger UI; su estado saludable solo se alcanza después de aplicar las migraciones y las cuentas locales de desarrollo:
 
 ```bash
-docker compose up -d db backend
+docker compose up -d --build --wait --wait-timeout 300
 node scripts/generate-synthetic-incidents.mjs 1000000
 ```
 
-El número se puede cambiar entre 1 y 5.000.000 por ejecución. El comando informa el tiempo total de la carga en segundos. Inserta incidencias en barrios de Málaga, categorías opcionales, fechas, prioridades, cuentas ciudadanas sintéticas, técnicos asignados y el historial coherente de transiciones. No genera fotografías. Puedes iniciar sesión como el primer ciudadano sintético con `ciudadano.sintetico.000001@urbanpulse.test` y la contraseña `urbanpulse-dev` para consultar sus incidencias desde la aplicación móvil. Las cuentas sintéticas usan el mismo hash de contraseña que las cuentas locales de desarrollo.
+El primer comando arranca también el panel y espera a que PostgreSQL acepte conexiones TCP, a que el backend esté saludable y a que el panel arranque. La comprobación HTTP del backend solo responde después de que Spring Boot termine de aplicar las migraciones; si Compose agota el tiempo o informa de un servicio no saludable, revisa `docker compose ps` y `docker compose logs db backend` y no ejecutes la carga todavía.
+
+El número se puede cambiar entre 1 y 5.000.000 por ejecución. El comando informa el tiempo total de la carga en segundos. Inserta incidencias en barrios de Málaga, categorías opcionales, fechas, prioridades, cuentas ciudadanas sintéticas, técnicos asignados y el historial coherente de transiciones. Los títulos se eligen según la categoría; las incidencias sin categoría usan un título genérico. Los lotes de cada ciudadano recorren los distintos estados del ciclo de vida, así que la cuenta recomendada sirve para comprobar incidencias más allá de `REPORTED`. No genera fotografías. Puedes iniciar sesión como el primer ciudadano sintético con `ciudadano.sintetico.000001@urbanpulse.test` y la contraseña `urbanpulse-dev` para consultar sus incidencias desde la aplicación móvil. Las cuentas sintéticas usan el mismo hash de contraseña que las cuentas locales de desarrollo.
 
 Para comprobar los clientes con el conjunto cargado, abre el panel en `http://localhost:8081`, inicia sesión como `operador@urbanpulse.test` / `urbanpulse-dev` y revisa el mapa y la lista de incidencias, incluida la navegación a la página siguiente. En la aplicación móvil, inicia sesión con el ciudadano sintético indicado arriba y comprueba el mapa, una incidencia propia y su detalle. La carga es acumulativa; ambos clientes consultan las mismas incidencias mediante los endpoints acotados de mapa y listado.
 

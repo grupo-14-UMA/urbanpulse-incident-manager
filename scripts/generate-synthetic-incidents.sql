@@ -20,7 +20,8 @@ END $$;
 CREATE TEMP TABLE synthetic_incident_actors ON COMMIT DROP AS
 SELECT (SELECT id FROM "User" WHERE role_id = 2 ORDER BY id LIMIT 1) AS operator_id,
        ARRAY(SELECT id FROM "User" WHERE role_id = 3 ORDER BY id) AS technician_ids,
-       ARRAY(SELECT id FROM "Category" ORDER BY id) AS category_ids;
+       ARRAY(SELECT id FROM "Category" ORDER BY id) AS category_ids,
+       ARRAY(SELECT name FROM "Category" ORDER BY id) AS category_names;
 
 DO $$
 BEGIN
@@ -82,11 +83,12 @@ sequence_values AS (
            (mod(generated_number::bigint * 48271 + 12345, 2147483647)::double precision / 2147483647.0) AS latitude_offset,
            (mod(generated_number::bigint * 69621 + 104729, 2147483647)::double precision / 2147483647.0) AS longitude_offset,
            (mod(generated_number::bigint * 104729 + 130363, 2147483647)::double precision / 2147483647.0) AS age_fraction,
-           (mod(generated_number - 1, (SELECT value FROM reporter_count)) + 1)::integer AS reporter_number,
+           (mod((generated_number - 1) / 100, (SELECT value FROM reporter_count)) + 1)::integer AS reporter_number,
            (mod(generated_number - 1, cardinality(actors.category_ids)) + 1)::integer AS category_number,
            actors.operator_id,
            actors.technician_ids,
            actors.category_ids,
+           actors.category_names,
            config.generated_at
     FROM synthetic_incident_config AS config
     CROSS JOIN synthetic_incident_actors AS actors
@@ -128,6 +130,10 @@ timed AS (
                WHEN mod(sequence_number, 7) = 0 THEN NULL
                ELSE category_ids[category_number]
            END AS category_id,
+           CASE
+               WHEN mod(sequence_number, 7) = 0 THEN NULL
+               ELSE category_names[category_number]
+           END AS category_name,
            reporter_id
     FROM classified
     JOIN synthetic_incident_reporters AS reporters USING (reporter_number)
@@ -149,6 +155,7 @@ SELECT nextval(pg_get_serial_sequence('"Incident"', 'id'))::integer AS incident_
        sequence_number,
        status_id,
        category_id,
+       category_name,
        reporter_id,
        assignee_id,
        priority,
@@ -174,15 +181,15 @@ INSERT INTO "Incident" (
     reporter_id, priority, priority_justification, assignee_id, version
 )
 SELECT incident_id,
-       CASE mod(sequence_number, 8)
-           WHEN 0 THEN 'Bache en la calzada'
-           WHEN 1 THEN 'Luminaria fuera de servicio'
-           WHEN 2 THEN 'Acumulación de residuos'
-           WHEN 3 THEN 'Acerado deteriorado'
-           WHEN 4 THEN 'Semáforo averiado'
-           WHEN 5 THEN 'Rama caída en la vía pública'
-           WHEN 6 THEN 'Mobiliario urbano dañado'
-           ELSE 'Señalización deteriorada'
+       CASE
+           WHEN category_name IS NULL THEN 'Incidencia sin categoría'
+           WHEN category_name = 'alumbrado' THEN (ARRAY['Luminaria fuera de servicio', 'Farola apagada'])[(mod((sequence_number - 1) / 6, 2) + 1)::integer]
+           WHEN category_name = 'limpieza' THEN (ARRAY['Acumulación de residuos', 'Contenedor desbordado'])[(mod((sequence_number - 1) / 6, 2) + 1)::integer]
+           WHEN category_name = 'mobiliario urbano' THEN (ARRAY['Mobiliario urbano dañado', 'Banco deteriorado'])[(mod((sequence_number - 1) / 6, 2) + 1)::integer]
+           WHEN category_name = 'tráfico y semáforos' THEN (ARRAY['Semáforo averiado', 'Señal de tráfico dañada'])[(mod((sequence_number - 1) / 6, 2) + 1)::integer]
+           WHEN category_name = 'arbolado' THEN (ARRAY['Rama caída en la vía pública', 'Árbol con riesgo de caída'])[(mod((sequence_number - 1) / 6, 2) + 1)::integer]
+           WHEN category_name = 'otros' THEN (ARRAY['Incidencia de otro tipo', 'Elemento urbano sin clasificar'])[(mod((sequence_number - 1) / 6, 2) + 1)::integer]
+           ELSE 'Incidencia en ' || category_name
        END,
        CASE mod(sequence_number, 4)
            WHEN 0 THEN 'Incidencia sintética para pruebas locales de consulta y rendimiento.'
