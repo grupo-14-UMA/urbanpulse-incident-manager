@@ -5,7 +5,7 @@
 | Metadato | Valor |
 |---|---|
 | Estado | Borrador |
-| Autoría | Equipo grupo 14: `alraro` (Product Owner, coordina), `apr2004`, `daniiroblees`, `mmartinmaria` |
+| Autoría | Alfonso, Andrea, Daniel y María (grupo 14) |
 | Fecha / última revisión | 2026-11-30 |
 | Iteración | Entrega 3: diseño de la segunda fase. Se implementa en la Entrega 4. |
 | Revisores | Todo el equipo (PR) y el profesor (cliente) |
