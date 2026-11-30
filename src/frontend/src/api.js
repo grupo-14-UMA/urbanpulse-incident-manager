@@ -88,6 +88,10 @@ function isRetryable(error) {
   return error?.kind === 'connection' || (error?.kind === 'server' && [502, 503, 504].includes(error.status));
 }
 
+export function canRetryRead(error) {
+  return ['connection', 'server', 'unexpected'].includes(error?.kind);
+}
+
 function retryDelay(attempt) {
   const baseDelay = RETRY_DELAYS_MS[attempt - 1];
   return baseDelay * (0.5 + Math.random());
@@ -281,6 +285,23 @@ export async function getIncidentsWithinBounds(bounds, { signal } = {}) {
 export async function getIncident(id) {
   const incident = await request('/api/incidents/' + encodeURIComponent(String(id)));
   return expectIncident(incident);
+}
+
+export async function getMyIncidents({ page = 0, size = 20, signal } = {}) {
+  const query = `page=${encodeURIComponent(String(page))}&size=${encodeURIComponent(String(size))}`;
+  const payload = await request(`/api/incidents/mine?${query}`, { signal });
+  if (!Array.isArray(payload?.incidents) || payload.page !== page || payload.size !== size ||
+      typeof payload.hasMore !== 'boolean') {
+    throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
+  }
+  return {
+    ...payload,
+    incidents: payload.incidents.map(expectIncident),
+  };
+}
+
+export async function getIncidentHistory(id) {
+  return expectArray(await request('/api/incidents/' + encodeURIComponent(String(id)) + '/history'));
 }
 
 export async function getAssignedIncidents({ page = 0, size = 20 } = {}) {

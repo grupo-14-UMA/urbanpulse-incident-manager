@@ -28,7 +28,7 @@ REPORTED ──validate──▶ VALIDATED ──assign──▶ ASSIGNED ──
 - La prioridad (`LOW`, `MEDIUM`, `HIGH`, `URGENT`) es manual y opcional. Se puede fijar al validar y cambiar mientras la incidencia está `VALIDATED`, `ASSIGNED` o `IN_PROGRESS`; la justificación vigente sustituye a la anterior.
 - Una acción que el estado actual no permite devuelve 409; una acción de otro rol, 403. Se comprueba primero el rol, después el cuerpo, la existencia, la pertenencia (técnico asignado o ciudadano que la registró) y por último el estado.
 - Cada cambio de estado se guarda en `StatusChange` (estado anterior y nuevo, quién, cuándo y motivo o nota), solo para añadir: nunca se modifica ni se borra. El cambio de prioridad no se audita. La primera entrada es el registro por el ciudadano.
-- El historial lo leen los operadores, el técnico asignado y el ciudadano que la registró. Muestra el rol de quien cambió el estado, nunca su nombre ni su identificador.
+- El historial lo leen los operadores, el técnico asignado y el ciudadano que la registró. La API devuelve el historial completo en orden cronológico. El ciclo de vida de la incidencia acota el número de entradas. Muestra el rol de quien cambió el estado, nunca su nombre ni su identificador.
 - Dos cambios simultáneos sobre una misma incidencia se resuelven con bloqueo optimista (`version`): el segundo recibe 409.
 - El mapa muestra las incidencias abiertas (`REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS`); las rechazadas y resueltas salen de él.
 
