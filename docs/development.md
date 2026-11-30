@@ -47,6 +47,8 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
+Compose espera a que PostgreSQL acepte conexiones y a que el backend responda por HTTP antes de iniciar el panel.
+
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y reenvía las peticiones `/api/` al backend dentro de Compose. Los logs de acceso se consultan con `docker compose logs -f panel`.
 
 Para ejecutar el backend fuera de Docker con la base de datos en Docker:
