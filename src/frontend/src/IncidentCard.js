@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { categoryLabel, statusLabel } from './labels';
 import { COLORS } from './theme';
 
-// Summary of the incident selected on the map. It is a plain React Native view on
+// Incident summary for lists and the map. It is a plain React Native view on
 // top of the map, not a react-native-maps <Callout>: on Android a custom callout
 // reuses one native view and crashes the app when it is shown again
 // ("The specified child already has a parent").
@@ -19,15 +19,17 @@ export function IncidentCard({ incident, onOpen, onClose, style }) {
         <Text style={styles.title} numberOfLines={2}>
           {incident.title}
         </Text>
-        <Pressable
-          style={styles.closeButton}
-          onPress={onClose}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Cerrar"
-        >
-          <Text style={styles.closeButtonText}>×</Text>
-        </Pressable>
+        {onClose && (
+          <Pressable
+            style={styles.closeButton}
+            onPress={onClose}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Cerrar"
+          >
+            <Text style={styles.closeButtonText}>×</Text>
+          </Pressable>
+        )}
       </View>
 
       <View style={styles.tags}>
