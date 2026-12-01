@@ -236,19 +236,19 @@ Proveedor: **Cloudinary**, el ejemplo del profesor. Amazon S3 se descarta por ah
 
 ### 6.11. Meteorología: bajo demanda o periódica
 
-> **Pendiente de decidir con el profesor (Q-1).** RF30 dice que «la extracción se actualiza periódicamente». El equipo propone la alternativa A y quiere confirmar en la revisión si la recarga periódica de los datos abiertos basta para cumplir esa frase.
+RF30 dice que «la extracción se actualiza periódicamente». El profesor confirmó en la revisión cómo se cumple: los datos que cambian en el momento, como el tiempo, se piden cuando hacen falta y se cachean con una validez corta (alternativa A); los que cambian poco, como los elementos urbanos, se guardan en la base de datos del servicio y se recargan periódicamente (6.12).
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| **A (propuesta del equipo): bajo demanda con caché** | Al consumir `ReportSubmitted`, el servicio redondea la coordenada a una celda de unos 1 km, la busca en una caché en memoria (Caffeine, validez de 30 min) y solo si no está llama a OpenWeatherMap. Si falla, reintenta con espera creciente. | Solo se piden las zonas con incidencias; las llamadas quedan acotadas por celdas y tiempo, no por número de incidencias, así que escala en los picos; usa la coordenada exacta, que es por lo que se aceptó OpenWeatherMap; patrón *cache-aside* de la asignatura; sin infraestructura nueva. | Si la API está caída justo al llegar la incidencia, no hay dato hasta que un reintento funcione. Se acepta porque el proceso es asíncrono y la incidencia no se ve afectada. |
+| **A (elegida): bajo demanda con caché** | Al consumir `ReportSubmitted`, el servicio redondea la coordenada a una celda de unos 1 km, la busca en una caché en memoria (Caffeine, validez de 30 min) y solo si no está llama a OpenWeatherMap. Si falla, reintenta con espera creciente. | Solo se piden las zonas con incidencias; las llamadas quedan acotadas por celdas y tiempo, no por número de incidencias, así que escala en los picos; usa la coordenada exacta, que es por lo que se aceptó OpenWeatherMap; patrón *cache-aside* de la asignatura; sin infraestructura nueva. | Si la API está caída justo al llegar la incidencia, no hay dato hasta que un reintento funcione. Se acepta porque el proceso es asíncrono y la incidencia no se ve afectada. |
 | B: muestreo periódico | Cada hora se pide el tiempo de una rejilla fija de puntos que cubre el término municipal (unos 12-20), y la incidencia toma la observación del punto más cercano. | Cumple «periódicamente» al pie de la letra; siempre hay un dato de respaldo; número de llamadas fijo. | Pide continuamente el tiempo de zonas sin incidencias; la precisión es la de la rejilla y la hora; añade una tarea programada. |
 | C: A con B como respaldo | Precisión de A y respaldo de B. | La suma del código de las dos. |
 
-En las tres alternativas, la **recarga de los datos abiertos sí es periódica** (6.12), porque esos datos cambian sin que haya incidencias.
+En las tres alternativas, la **recarga de los datos abiertos es periódica** (6.12), porque esos datos cambian sin que haya incidencias.
 
 ### 6.12. Datos abiertos
 
-Se cargan los conjuntos del [portal de datos abiertos de Málaga](https://datosabiertos.malaga.eu/) que tengan geometría (GeoJSON o CSV con coordenadas), con una recarga programada que respeta la frecuencia de cada conjunto (por defecto, cada noche). La **lista concreta sale de la investigación del equipo**, que está documentada aparte, y se completará en la revisión (Q-2). Ejemplos verificados en el portal: contenedores (envases, industriales, ropa, aceite, pilas), «Zona verde» y «Cortes de tráfico». El diseño admite cualquier conjunto con geometría sin cambiar el código: cada conjunto es una fila de configuración.
+Se cargan los conjuntos del [portal de datos abiertos de Málaga](https://datosabiertos.malaga.eu/) que tengan geometría (GeoJSON o CSV con coordenadas), y se recargan de forma asíncrona con una tarea programada de Spring (`@Scheduled`). Cada conjunto tiene su propia frecuencia de recarga, según lo que tarde en cambiar: los que apenas cambian, como semáforos o arbolado, cada dos semanas; los que cambian a diario, como los cortes de tráfico, cada noche. La **lista concreta sale de la investigación del equipo**, que está documentada aparte, y se completará en la revisión (Q-2). Ejemplos verificados en el portal: contenedores (envases, industriales, ropa, aceite, pilas), «Zona verde» y «Cortes de tráfico». El diseño admite cualquier conjunto con geometría sin cambiar el código: cada conjunto es una fila de configuración.
 
 | Alternativa | Ventajas | Inconvenientes |
 |---|---|---|
@@ -554,7 +554,7 @@ Todas son decisiones del equipo, pendientes de la validación del profesor. Los 
 | UUIDv7 en todas las entidades, entero en los catálogos | Identificador global (RA02), no enumerable, idempotencia | Índices más grandes | Sí: **ADR-0023** |
 | Reporte e incidencia normalizada; sumarse, fusionar, separar; estado `MERGED` | RF29 con trazabilidad y sin falsos positivos automáticos | Tabla y flujo nuevos | Sí: **ADR-0024**, modifica el [ADR-0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md) |
 | Fotos en Cloudinary; descarga con 302 a una URL firmada | Sin binarios en el servidor; el backend no transporta las lecturas | Dependencia externa; URL válida unos minutos | Sí: **ADR-0025**, sustituye al [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) |
-| Contexto como instantánea por incidencia; meteorología bajo demanda con caché (pendiente de Q-1); datos abiertos con recarga periódica | Contexto del momento del aviso; llamadas acotadas | Llega segundos después | Sí: **ADR-0026**, concreta los ADR [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md) y [0009](../adr/0009-openweathermap-para-meteorologia.md) |
+| Contexto como instantánea por incidencia; meteorología bajo demanda con caché; datos abiertos con recarga periódica según la frecuencia de cada conjunto | Contexto del momento del aviso; llamadas acotadas | Llega segundos después | Sí: **ADR-0026**, concreta los ADR [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md) y [0009](../adr/0009-openweathermap-para-meteorologia.md) |
 | Indicadores con vista materializada refrescada cada minuto | Respuesta constante con millones de incidencias | Hasta 1 minuto de retraso | No: se cambia en horas |
 | Auditoría particionada por mes y de solo inserción | Consultas acotadas; registro inalterable | Tarea que crea particiones | No: interno del servicio |
 | Administrador y Auditor con cuentas sembradas | Cumple RF31 sin gestión de usuarios | Las cuentas se crean por migración | No |
@@ -602,14 +602,13 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 | R-3 | Riesgo | Consistencia eventual visible: el auditor no ve un cambio de hace 2 s y el operador ve «contexto pendiente». | Confusión del usuario. | La interfaz muestra «actualizado a las …» y «pendiente». |
 | R-4 | Riesgo | Las condiciones o los límites del plan gratuito de Cloudinary u OpenWeatherMap no bastan para las pruebas de carga. | Pruebas incompletas o con coste. | Simular los proveedores en las pruebas de carga y medir con los reales a baja escala. |
 | R-5 | Riesgo | La BD de incidencias es un punto único de fallo. | Si cae, no se puede registrar. | Aceptado en esta fase (N6). |
-| Q-1 | Pregunta | **RF30 dice «la extracción se actualiza periódicamente».** ¿Basta con que lo sea la recarga de los datos abiertos, o el profesor quiere también muestreo meteorológico periódico? El equipo propone la meteorología bajo demanda con caché (6.11, alternativa A): solo pide lo que se usa, las llamadas quedan acotadas en los picos y aprovecha la coordenada exacta que justificó OpenWeatherMap. | Cambia 6.11 y el ADR-0026. | Preguntar al profesor al enviar el borrador; decidir en la revisión. PO. |
 | Q-2 | Pregunta | Lista concreta de conjuntos de datos abiertos. | Paso 4 del plan. | Completar 6.12 con la investigación del equipo antes de la revisión. Equipo. |
 | Q-3 | Pregunta | ¿Hay un plazo de conservación legal para el registro de auditoría? | Archivado de particiones antiguas. | Preguntar al profesor. PO. |
 | Q-4 | Pregunta | Radio de «incidencias cercanas» (100 m provisional). | Calidad de la deduplicación. | Ajustar en la Entrega 4 con pruebas de uso. |
 
 ## 12. Revisión y resultado
 
-- **Comentarios de revisión:** pendiente (PR del equipo y revisión del profesor).
+- **Comentarios de revisión:** el profesor validó el documento. Sobre RF30 aclaró que la actualización periódica se refiere a los datos que cambian poco (elementos urbanos), que se guardan y se recargan con una tarea programada, y que los que cambian en el momento (el tiempo) se piden bajo demanda y se cachean (6.11, 6.12).
 - **Resolución:** pendiente.
 - **Decisiones registradas:** ADR-0021 a ADR-0026, propuestos (sección 8).
 - **Diferencias observadas tras implementar:** pendiente.
