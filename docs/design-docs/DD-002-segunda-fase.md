@@ -1,6 +1,6 @@
 # DD-002 — Segunda fase: servicios de contexto y auditoría, incidencia normalizada, fotos externas y dashboard operativo
 
-> Versión inicial escrita **sin línea base**: #149 (mediciones) y #169 (DD-001, observabilidad) todavía no están hechos. Por eso los umbrales de la sección 4 y la sección 10 son **objetivos provisionales propuestos por el equipo**, no mediciones, y se revisarán con los resultados de #149. Las decisiones de este documento las tomó el equipo; quedan pendientes de la validación del profesor.
+> Versión inicial escrita **sin línea base**: la observabilidad (#143) y las mediciones (#149) todavía no están hechas. Por eso los umbrales de la sección 4 y la sección 10 son **objetivos provisionales propuestos por el equipo**, no mediciones, y se revisarán con los resultados de #149. Las decisiones de este documento las tomó el equipo; quedan pendientes de la validación del profesor.
 
 | Metadato | Valor |
 |---|---|
@@ -9,7 +9,7 @@
 | Fecha / última revisión | 2026-11-30 |
 | Iteración | Entrega 3: diseño de la segunda fase. Se implementa en la Entrega 4. |
 | Revisores | Todo el equipo (PR) y el profesor (cliente) |
-| Enlaces | Issue #170 · Epic #168 · Línea base #149 · DD-001 #169 · [Requisitos](../requirements.md#funcionalidades-de-la-segunda-fase) · [Arquitectura](../architecture.md) · ADR [0006](../adr/0006-arquitectura-monolitica-inicial.md), [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [0009](../adr/0009-openweathermap-para-meteorologia.md), [0014](../adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [0016](../adr/0016-autenticacion-con-jwt-propio.md), [0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md), [0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md), [0020](../adr/0020-paginacion-filtros-e-indices-de-incidencias.md) |
+| Enlaces | Issue #170 · Epic #168 · Línea base #149 · [Requisitos](../requirements.md#funcionalidades-de-la-segunda-fase) · [Arquitectura](../architecture.md) · ADR [0006](../adr/0006-arquitectura-monolitica-inicial.md), [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [0009](../adr/0009-openweathermap-para-meteorologia.md), [0014](../adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [0016](../adr/0016-autenticacion-con-jwt-propio.md), [0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md), [0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md), [0020](../adr/0020-paginacion-filtros-e-indices-de-incidencias.md) |
 
 ## 1. Resumen ejecutivo
 
@@ -525,7 +525,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 ### 7.6. Operación y despliegue
 
 - **Topología (Docker Compose):** `gateway` (Nginx, que también sirve el panel), `incidents`, `context`, `audit`, `db-incidents`, `db-context`, `db-audit` y `rabbitmq`. Una instancia por servicio.
-- **Observabilidad** (completa la de DD-001): cada servicio expone `/actuator/health` y `/actuator/prometheus`, y escribe logs estructurados JSON con `incidentId` y `eventId` como campos de correlación. Métricas nuevas:
+- **Observabilidad** (amplía la de la Entrega 3: #87, #143, #145, #147): cada servicio expone `/actuator/health` y `/actuator/prometheus`, y escribe logs estructurados JSON con `incidentId` y `eventId` como campos de correlación. Métricas nuevas:
 
 | Operación | Métricas (Micrometer) | Logs |
 |---|---|---|
