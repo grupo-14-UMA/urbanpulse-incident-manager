@@ -169,7 +169,7 @@ Hay tres flujos: cambios → auditoría, incidencia nueva → contexto, y lectur
 |---|---|---|
 | **RabbitMQ (elegida)** | Sencillo; `spring-boot-starter-amqp`; cola de fallidos (*dead-letter*) de serie; interfaz web; métricas para Prometheus; ligero. | Los mensajes no se pueden releer tras consumirlos. No hace falta: el histórico lo guarda auditoría. |
 | Apache Kafka | Log que se puede releer; orden por clave; volúmenes enormes. | Mucho más complejo (particiones, *offsets*); pesado en memoria; sobredimensionado para nuestro volumen. |
-| Redis Streams | Ligero; se puede releer. | Añade Redis solo para esto; soporte en Spring menos directo. |
+| Redis Streams | Ligero; se puede releer; Redis ya está para la caché meteorológica (6.11). | Soporte en Spring menos directo; mezcla en el mismo servidor la caché, que se puede perder, con eventos que no se pueden perder. |
 
 ### 6.4. Punto de entrada
 
@@ -240,7 +240,7 @@ RF30 dice que «la extracción se actualiza periódicamente». El profesor confi
 
 | Alternativa | Descripción | Ventajas | Inconvenientes |
 |---|---|---|---|
-| **A (elegida): bajo demanda con caché** | Al consumir `ReportSubmitted`, el servicio redondea la coordenada a una celda de unos 1 km, la busca en una caché en memoria (Caffeine, validez de 30 min) y solo si no está llama a OpenWeatherMap. Si falla, reintenta con espera creciente. | Solo se piden las zonas con incidencias; las llamadas quedan acotadas por celdas y tiempo, no por número de incidencias, así que escala en los picos; usa la coordenada exacta, que es por lo que se aceptó OpenWeatherMap; patrón *cache-aside* de la asignatura; sin infraestructura nueva. | Si la API está caída justo al llegar la incidencia, no hay dato hasta que un reintento funcione. Se acepta porque el proceso es asíncrono y la incidencia no se ve afectada. |
+| **A (elegida): bajo demanda con caché** | Al consumir `ReportSubmitted`, el servicio redondea la coordenada a una celda de unos 1 km, la busca en una caché en **Redis** (clave por celda con caducidad de 30 min) y solo si no está llama a OpenWeatherMap. Si falla, reintenta con espera creciente. | Solo se piden las zonas con incidencias; las llamadas quedan acotadas por celdas y tiempo, no por número de incidencias, así que escala en los picos; usa la coordenada exacta, que es por lo que se aceptó OpenWeatherMap; patrón *cache-aside* de la asignatura; Redis es conocido por el equipo y la caché se comparte entre instancias si el servicio escala. | Añade un contenedor (Redis). Si la API está caída justo al llegar la incidencia, no hay dato hasta que un reintento funcione. Se acepta porque el proceso es asíncrono y la incidencia no se ve afectada. |
 | B: muestreo periódico | Cada hora se pide el tiempo de una rejilla fija de puntos que cubre el término municipal (unos 12-20), y la incidencia toma la observación del punto más cercano. | Cumple «periódicamente» al pie de la letra; siempre hay un dato de respaldo; número de llamadas fijo. | Pide continuamente el tiempo de zonas sin incidencias; la precisión es la de la rejilla y la hora; añade una tarea programada. |
 | C: A con B como respaldo | Precisión de A y respaldo de B. | La suma del código de las dos. |
 
@@ -295,6 +295,7 @@ flowchart LR
         ctx[Servicio de contexto<br/>Spring Boot]
         aud[Servicio de auditoría<br/>Spring Boot]
         mq[[RabbitMQ]]
+        cache[(Redis<br/>caché meteorológica)]
         dbi[(BD incidencias<br/>PostgreSQL · PostGIS)]
         dbc[(BD contexto<br/>PostgreSQL · PostGIS)]
         dba[(BD auditoría<br/>PostgreSQL)]
@@ -314,6 +315,7 @@ flowchart LR
     gw -->|/api/audit/**| aud
     inc --> dbi
     ctx --> dbc
+    ctx -->|cache-aside| cache
     aud --> dba
     inc -->|outbox → eventos| mq
     mq -->|ReportSubmitted| ctx
@@ -454,7 +456,7 @@ Cada servicio es el **único dueño** de su base de datos. Ningún servicio lee 
 | `dataset_feature` | `dataset_id`, `type`, `name`, `geom geometry(Geometry, 4326)`, `attributes jsonb` | GiST `(geom)`, `(dataset_id)` | Acotada por el tamaño de los conjuntos. La recarga sustituye el conjunto entero en una transacción. |
 | `processed_event` | `event_id`, `processed_at` | PK, `(processed_at)` | Purga a los 7 días |
 
-La caché meteorológica vive en memoria (Caffeine): no se persiste y está acotada por el número de celdas y su caducidad.
+La caché meteorológica vive en **Redis**, usado solo como caché: sin persistencia (ni RDB ni AOF), cada clave caduca a los 30 min y `maxmemory` con la política `allkeys-lru` acota la memoria. Su tamaño lo acotan el número de celdas y la caducidad, no el número de incidencias.
 
 **BD de auditoría** (dueño: servicio de auditoría)
 
@@ -481,6 +483,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Cloudinary (descarga) | La foto no se ve. | La URL firmada se calcula localmente, sin llamar a Cloudinary. Solo falla la carga de la imagen y los clientes ya tienen «reintentar». |
 | RabbitMQ | No se publican eventos. | Esperan en el outbox, que los publica al volver. Ninguna operación falla. |
 | Servicio de auditoría | No se registran cambios mientras está caído. | Los eventos esperan en la cola. Su dashboard devuelve 503 desde Nginx. Las operaciones no se ven afectadas (E8). |
+| Redis | No hay caché meteorológica. | Timeout corto (500 ms). Se trata como un fallo de caché: se llama directamente a OpenWeatherMap y se sigue calculando el contexto. La métrica `context.weather.cache{error}` y un log `WARN` lo muestran; el riesgo es gastar más cupo mientras dure (RQ09). |
 | Servicio de contexto | No se enriquece. | Los eventos esperan en la cola. El panel muestra «Contexto no disponible». |
 | Evento que siempre falla | Bloquearía la cola. | Tras 5 intentos pasa a la cola de fallidos, con una métrica y un log `ERROR`. Se reprocesa a mano. |
 | Duplicados | El broker entrega dos veces. | Restricciones únicas en los consumidores (7.2). |
@@ -512,7 +515,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Contexto de una incidencia | — | ✔ | ✔ | ✔ | — |
 | Dashboard de auditoría | — | — | — | ✔ | ✔ |
 
-- **Secretos:** `JWT_SECRET`, `CLOUDINARY_URL`, la clave de OpenWeatherMap, las credenciales de RabbitMQ y las credenciales de cada base de datos van en variables de entorno, con valores solo para desarrollo en `.env.example`. Cada servicio solo recibe los suyos.
+- **Secretos:** `JWT_SECRET`, `CLOUDINARY_URL`, la clave de OpenWeatherMap, las credenciales de RabbitMQ y de Redis y las credenciales de cada base de datos van en variables de entorno, con valores solo para desarrollo en `.env.example`. Cada servicio solo recibe los suyos.
 - **Superficie de ataque:** solo Nginx publica puertos hacia los clientes. Los servicios, las bases de datos y RabbitMQ (incluida su interfaz web) solo son accesibles en la red interna de Compose.
 - **Amenazas:**
   - Enumerar recursos: se mitiga con UUID.
@@ -532,14 +535,14 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Registro, sumarse, fusionar, separar | `reports.submitted{newIncident}`, `incidents.merged`, `reports.split` | `INFO` con los identificadores |
 | Outbox | `outbox.pending` (gauge), `outbox.published`, `outbox.publish.failures` | `WARN` cuando falla la publicación |
 | Consumidores | `events.consumed{type,service}`, `events.duplicates`, `events.failed`, `events.lag.seconds` (de `occurredAt` a procesado), mensajes en `*.dlq` | `ERROR` al pasar a la cola de fallidos |
-| Meteorología | `context.weather.calls{result}`, `context.weather.cache{hit\|miss}` | `WARN` cuando falla el proveedor |
+| Meteorología | `context.weather.calls{result}`, `context.weather.cache{hit\|miss\|error}` | `WARN` cuando falla el proveedor |
 | Datos abiertos | `context.dataset.age.seconds{dataset}`, `context.dataset.features{dataset}`, `context.dataset.refresh{result}` | `INFO` al recargar, `WARN` cuando falla |
 | Fotos | `photos.upload{result}`, `photos.upload.duration` | `WARN` cuando falla Cloudinary |
 | Indicadores | `dashboard.refresh.duration`, `dashboard.indicators.duration` | — |
 | Auditoría | `audit.entries.recorded{type}`, `audit.partitions.created` | `ERROR` si falta la partición del mes |
 
   **Nunca** aparecen en los logs: contraseñas, tokens, las URLs firmadas de Cloudinary, los textos de los reportes, ni nombres o emails sin enmascarar.
-- **Escalado:** fuera de alcance (N6). El diseño no lo impide: los servicios no guardan estado de sesión y la caché meteorológica se puede duplicar por instancia.
+- **Escalado:** fuera de alcance (N6). El diseño no lo impide: los servicios no guardan estado de sesión y la caché meteorológica está en Redis, así que la comparten todas las instancias del servicio de contexto.
 - **Reversión:** cada paso del plan (sección 9) se puede revertir por separado. Como no hay datos en producción, se recrean las bases de datos.
 - **Costes:** planes gratuitos de Cloudinary y OpenWeatherMap; el resto es software libre en contenedores.
 
@@ -554,7 +557,7 @@ Todas son decisiones del equipo, pendientes de la validación del profesor. Los 
 | UUIDv7 en todas las entidades, entero en los catálogos | Identificador global (RA02), no enumerable, idempotencia | Índices más grandes | Sí: **ADR-0023** |
 | Reporte e incidencia normalizada; sumarse, fusionar, separar; estado `MERGED` | RF29 con trazabilidad y sin falsos positivos automáticos | Tabla y flujo nuevos | Sí: **ADR-0024**, modifica el [ADR-0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md) |
 | Fotos en Cloudinary; descarga con 302 a una URL firmada | Sin binarios en el servidor; el backend no transporta las lecturas | Dependencia externa; URL válida unos minutos | Sí: **ADR-0025**, sustituye al [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) |
-| Contexto como instantánea por incidencia; meteorología bajo demanda con caché; datos abiertos con recarga periódica según la frecuencia de cada conjunto | Contexto del momento del aviso; llamadas acotadas | Llega segundos después | Sí: **ADR-0026**, concreta los ADR [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md) y [0009](../adr/0009-openweathermap-para-meteorologia.md) |
+| Contexto como instantánea por incidencia; meteorología bajo demanda con caché en Redis; datos abiertos con recarga periódica según la frecuencia de cada conjunto | Contexto del momento del aviso; llamadas acotadas | Llega segundos después | Sí: **ADR-0026**, concreta los ADR [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md) y [0009](../adr/0009-openweathermap-para-meteorologia.md) |
 | Indicadores con vista materializada refrescada cada minuto | Respuesta constante con millones de incidencias | Hasta 1 minuto de retraso | No: se cambia en horas |
 | Auditoría particionada por mes y de solo inserción | Consultas acotadas; registro inalterable | Tarea que crea particiones | No: interno del servicio |
 | Administrador y Auditor con cuentas sembradas | Cumple RF31 sin gestión de usuarios | Las cuentas se crean por migración | No |
@@ -598,7 +601,7 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 | H-3 | Hipótesis | La caché por celda mantiene las llamadas a OpenWeatherMap dentro del plan gratuito incluso en un pico. | Contexto sin tiempo durante el pico. | Prueba RQ09. |
 | H-4 | Hipótesis | Los SLOs provisionales de 4.2 son alcanzables. | Habrá que renegociarlos. | #149 y los experimentos de la Entrega 4. |
 | R-1 | Riesgo | RabbitMQ, el outbox y la idempotencia son nuevos para el equipo. | Retrasos en los pasos 2-4. | El paso 2 aislado, sin consumidores, sirve de aprendizaje. |
-| R-2 | Riesgo | Tres PostgreSQL, RabbitMQ y tres JVM no caben en la RAM de algún portátil. | No se puede ejecutar todo en local. | Límites de memoria en Compose. Alternativa documentada (6.9): un servidor con tres bases de datos. |
+| R-2 | Riesgo | Tres PostgreSQL, RabbitMQ, Redis y tres JVM no caben en la RAM de algún portátil. | No se puede ejecutar todo en local. | Límites de memoria en Compose. Alternativa documentada (6.9): un servidor con tres bases de datos. |
 | R-3 | Riesgo | Consistencia eventual visible: el auditor no ve un cambio de hace 2 s y el operador ve «contexto pendiente». | Confusión del usuario. | La interfaz muestra «actualizado a las …» y «pendiente». |
 | R-4 | Riesgo | Las condiciones o los límites del plan gratuito de Cloudinary u OpenWeatherMap no bastan para las pruebas de carga. | Pruebas incompletas o con coste. | Simular los proveedores en las pruebas de carga y medir con los reales a baja escala. |
 | R-5 | Riesgo | La BD de incidencias es un punto único de fallo. | Si cae, no se puede registrar. | Aceptado en esta fase (N6). |
