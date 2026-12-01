@@ -80,4 +80,4 @@ Un documento aceptado queda como registro histórico de la decisión; la documen
 
 | DD | Título | Estado |
 | --- | --- | --- |
-| [DD-002](DD-002-segunda-fase.md) | Segunda fase: servicios de contexto y auditoría, incidencia normalizada, fotos externas y dashboard operativo | Borrador |
+| [DD-001](DD-001-segunda-fase.md) | Segunda fase: servicios de contexto y auditoría, incidencia normalizada, fotos externas y dashboard operativo | Borrador |

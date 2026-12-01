@@ -1,4 +1,4 @@
-# DD-002 — Segunda fase: servicios de contexto y auditoría, incidencia normalizada, fotos externas y dashboard operativo
+# DD-001 — Segunda fase: servicios de contexto y auditoría, incidencia normalizada, fotos externas y dashboard operativo
 
 > Versión inicial escrita **sin línea base**: la observabilidad (#143) y las mediciones (#149) todavía no están hechas. Por eso los umbrales de la sección 4 y la sección 10 son **objetivos provisionales propuestos por el equipo**, no mediciones, y se revisarán con los resultados de #149. Las decisiones de este documento las tomó el equipo; quedan pendientes de la validación del profesor.
 
