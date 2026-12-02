@@ -80,7 +80,7 @@ Requisitos adicionales, que el profesor irá completando a lo largo de la asigna
 | RA04 | Observabilidad | Un entorno de observabilidad que combina k6, Micrometer, logs estructurados, Prometheus, Grafana, etc. permite evaluar los atributos de calidad. Los experimentos que pide la práctica están en [Práctica de k6 y observabilidad](course/practica-k6-observabilidad.md). |
 | RA05 | Documento de diseño | Las propuestas de diseño de estas soluciones se plasman en un documento de diseño validado por el cliente. |
 
-El [ADR-0006](adr/0006-arquitectura-monolitica-inicial.md) (monolito) choca con RF30 y RF31: el documento de diseño que los aborde tiene que revisarlo.
+El diseño de estas funcionalidades está en el [DD-001](design-docs/DD-001-segunda-fase.md).
 
 ## Historias de usuario
 
