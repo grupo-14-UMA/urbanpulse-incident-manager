@@ -1,14 +1,15 @@
 # DD-001 — Segunda fase: servicios de contexto y auditoría, incidencia normalizada, fotos externas y dashboard operativo
 
-> Versión inicial escrita **sin línea base**: la observabilidad (#143) y las mediciones (#149) todavía no están hechas. Por eso los umbrales de la sección 4 y la sección 10 son **objetivos provisionales propuestos por el equipo**, no mediciones, y se revisarán con los resultados de #149. Las decisiones de este documento las tomó el equipo; quedan pendientes de la validación del profesor.
+> Versión inicial escrita **sin línea base**: la observabilidad (#143) y las mediciones (#149) todavía no están hechas. Por eso los umbrales de la sección 4 y la sección 10 son **objetivos provisionales propuestos por el equipo**, no mediciones, y se revisarán con los resultados de #149. Las decisiones de este documento las tomó el equipo y el profesor las validó el 2026-12-01.
 
 | Metadato | Valor |
 |---|---|
-| Estado | Borrador |
+| Estado | Aceptado |
 | Autoría | Alfonso, Andrea, Daniel y María (grupo 14) |
-| Fecha / última revisión | 2026-11-30 |
+| Fecha / última revisión | 2026-12-01 |
 | Iteración | Entrega 3: diseño de la segunda fase. Se implementa en la Entrega 4. |
 | Revisores | Todo el equipo (PR) y el profesor (cliente) |
+| Aprobación | Validado por el profesor (cliente) el 2026-12-01 |
 | Enlaces | Issue #170 · Epic #168 · Línea base #149 · [Requisitos](../requirements.md#funcionalidades-de-la-segunda-fase) · [Arquitectura](../architecture.md) · ADR [0006](../adr/0006-arquitectura-monolitica-inicial.md), [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [0009](../adr/0009-openweathermap-para-meteorologia.md), [0014](../adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [0016](../adr/0016-autenticacion-con-jwt-propio.md), [0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md), [0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md), [0020](../adr/0020-paginacion-filtros-e-indices-de-incidencias.md) |
 
 ## 1. Resumen ejecutivo
@@ -248,7 +249,7 @@ En las tres alternativas, la **recarga de los datos abiertos es periódica** (6.
 
 ### 6.12. Datos abiertos
 
-Se cargan los conjuntos del [portal de datos abiertos de Málaga](https://datosabiertos.malaga.eu/) que tengan geometría (GeoJSON o CSV con coordenadas), y se recargan de forma asíncrona con una tarea programada de Spring (`@Scheduled`). Cada conjunto tiene su propia frecuencia de recarga, según lo que tarde en cambiar: los que apenas cambian, como semáforos o arbolado, cada dos semanas; los que cambian a diario, como los cortes de tráfico, cada noche. La **lista concreta sale de la investigación del equipo**, que está documentada aparte, y se completará en la revisión (Q-2). Ejemplos verificados en el portal: contenedores (envases, industriales, ropa, aceite, pilas), «Zona verde» y «Cortes de tráfico». El diseño admite cualquier conjunto con geometría sin cambiar el código: cada conjunto es una fila de configuración.
+Se cargan los conjuntos del [portal de datos abiertos de Málaga](https://datosabiertos.malaga.eu/) que tengan geometría (GeoJSON o CSV con coordenadas), y se recargan de forma asíncrona con una tarea programada de Spring (`@Scheduled`). Cada conjunto tiene su propia frecuencia de recarga, según lo que tarde en cambiar: los que apenas cambian, como semáforos o arbolado, cada dos semanas; los que cambian a diario, como los cortes de tráfico, cada noche. La lista concreta de conjuntos se decide al implementar el paso 4 del plan. Ejemplos verificados en el portal: contenedores (envases, industriales, ropa, aceite, pilas), «Zona verde» y «Cortes de tráfico». El diseño admite cualquier conjunto con geometría sin cambiar el código: cada conjunto es una fila de configuración.
 
 | Alternativa | Ventajas | Inconvenientes |
 |---|---|---|
@@ -548,16 +549,16 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 
 ## 8. Decisiones y trade-offs
 
-Todas son decisiones del equipo, pendientes de la validación del profesor. Los ADR están **propuestos**: se escribirán cuando este documento esté `Aceptado`, y cada uno enlazará a este DD.
+Todas son decisiones del equipo, validadas por el profesor. Cada ADR enlaza a este DD.
 
 | Decisión | Beneficio | Coste / consecuencia | ¿Requiere ADR? |
 |---|---|---|---|
-| Servicios de incidencias, contexto y auditoría; una base de datos por servicio; Nginx como punto de entrada; JWT validado en cada servicio | Cumple RF30 y RF31 con lo mínimo; aislamiento de fallos | Tres servicios, tres bases de datos | Sí: **ADR-0021**, sustituye al [ADR-0006](../adr/0006-arquitectura-monolitica-inicial.md) |
-| Eventos con RabbitMQ y outbox transaccional | No se pierden eventos; los servicios no se bloquean entre sí | Broker nuevo; consistencia eventual; idempotencia | Sí: **ADR-0022** |
-| UUIDv7 en todas las entidades, entero en los catálogos | Identificador global (RA02), no enumerable, idempotencia | Índices más grandes | Sí: **ADR-0023** |
-| Reporte e incidencia normalizada; sumarse, fusionar, separar; estado `MERGED` | RF29 con trazabilidad y sin falsos positivos automáticos | Tabla y flujo nuevos | Sí: **ADR-0024**, modifica el [ADR-0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md) |
-| Fotos en Cloudinary; descarga con 302 a una URL firmada | Sin binarios en el servidor; el backend no transporta las lecturas | Dependencia externa; URL válida unos minutos | Sí: **ADR-0025**, sustituye al [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) |
-| Contexto como instantánea por incidencia; meteorología bajo demanda con caché en Redis; datos abiertos con recarga periódica según la frecuencia de cada conjunto | Contexto del momento del aviso; llamadas acotadas | Llega segundos después | Sí: **ADR-0026**, concreta los ADR [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md) y [0009](../adr/0009-openweathermap-para-meteorologia.md) |
+| Servicios de incidencias, contexto y auditoría; una base de datos por servicio; Nginx como punto de entrada; JWT validado en cada servicio | Cumple RF30 y RF31 con lo mínimo; aislamiento de fallos | Tres servicios, tres bases de datos | Sí: [**ADR-0022**](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md), sustituye al [ADR-0006](../adr/0006-arquitectura-monolitica-inicial.md) |
+| Eventos con RabbitMQ y outbox transaccional | No se pierden eventos; los servicios no se bloquean entre sí | Broker nuevo; consistencia eventual; idempotencia | Sí: [**ADR-0023**](../adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
+| UUIDv7 en todas las entidades, entero en los catálogos | Identificador global (RA02), no enumerable, idempotencia | Índices más grandes | Sí: [**ADR-0024**](../adr/0024-uuidv7-como-identificador-de-entidades.md) |
+| Reporte e incidencia normalizada; sumarse, fusionar, separar; estado `MERGED` | RF29 con trazabilidad y sin falsos positivos automáticos | Tabla y flujo nuevos | Sí: [**ADR-0025**](../adr/0025-reporte-e-incidencia-normalizada.md), modifica el [ADR-0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md) |
+| Fotos en Cloudinary; descarga con 302 a una URL firmada | Sin binarios en el servidor; el backend no transporta las lecturas | Dependencia externa; URL válida unos minutos | Sí: [**ADR-0026**](../adr/0026-fotos-en-cloudinary-con-urls-firmadas.md), sustituye al [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) |
+| Contexto como instantánea por incidencia; meteorología bajo demanda con caché en Redis; datos abiertos con recarga periódica según la frecuencia de cada conjunto | Contexto del momento del aviso; llamadas acotadas | Llega segundos después | Sí: [**ADR-0027**](../adr/0027-contexto-como-instantanea-por-incidencia.md), concreta los ADR [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md) y [0009](../adr/0009-openweathermap-para-meteorologia.md) |
 | Indicadores con vista materializada refrescada cada minuto | Respuesta constante con millones de incidencias | Hasta 1 minuto de retraso | No: se cambia en horas |
 | Auditoría particionada por mes y de solo inserción | Consultas acotadas; registro inalterable | Tarea que crea particiones | No: interno del servicio |
 | Administrador y Auditor con cuentas sembradas | Cumple RF31 sin gestión de usuarios | Las cuentas se crean por migración | No |
@@ -574,7 +575,7 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 6. **Dashboard operativo** (independiente; en paralelo desde el paso 1): vista materializada, endpoint de indicadores, dashboard del panel y «Mi resumen» del técnico. *Demo: E4, E5.*
 7. **Transversal:** reglas de Nginx, Resilience4j, métricas y logs de 7.6, fallos inyectados de la sección 10 y actualización de C4, `architecture.md`, `GLOSSARY.md` y ADRs.
 
-**Dependencias:** el paso 1 va antes que los pasos 2, 3 y 4 (UUID y eventos de reporte); el 2 antes que el 3 y el 4. El paso 7 cierra cada uno de los anteriores. Los datos abiertos concretos dependen de Q-2. **Impacto en versiones anteriores:** cambian rutas (`/api/reports`, `/api/reports/mine`, identificadores UUID), así que la app móvil y el panel se actualizan a la vez que el servicio. Como no hay usuarios en producción, no hace falta mantener las dos versiones de la API.
+**Dependencias:** el paso 1 va antes que los pasos 2, 3 y 4 (UUID y eventos de reporte); el 2 antes que el 3 y el 4. El paso 7 cierra cada uno de los anteriores. **Impacto en versiones anteriores:** cambian rutas (`/api/reports`, `/api/reports/mine`, identificadores UUID), así que la app móvil y el panel se actualizan a la vez que el servicio. Como no hay usuarios en producción, no hace falta mantener las dos versiones de la API.
 
 ## 10. Estrategia de verificación y evaluación
 
@@ -605,15 +606,14 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 | R-3 | Riesgo | Consistencia eventual visible: el auditor no ve un cambio de hace 2 s y el operador ve «contexto pendiente». | Confusión del usuario. | La interfaz muestra «actualizado a las …» y «pendiente». |
 | R-4 | Riesgo | Las condiciones o los límites del plan gratuito de Cloudinary u OpenWeatherMap no bastan para las pruebas de carga. | Pruebas incompletas o con coste. | Simular los proveedores en las pruebas de carga y medir con los reales a baja escala. |
 | R-5 | Riesgo | La BD de incidencias es un punto único de fallo. | Si cae, no se puede registrar. | Aceptado en esta fase (N6). |
-| Q-2 | Pregunta | Lista concreta de conjuntos de datos abiertos. | Paso 4 del plan. | Completar 6.12 con la investigación del equipo antes de la revisión. Equipo. |
 | Q-3 | Pregunta | ¿Hay un plazo de conservación legal para el registro de auditoría? | Archivado de particiones antiguas. | Preguntar al profesor. PO. |
 | Q-4 | Pregunta | Radio de «incidencias cercanas» (100 m provisional). | Calidad de la deduplicación. | Ajustar en la Entrega 4 con pruebas de uso. |
 
 ## 12. Revisión y resultado
 
 - **Comentarios de revisión:** el profesor validó el documento. Sobre RF30 aclaró que la actualización periódica se refiere a los datos que cambian poco (elementos urbanos), que se guardan y se recargan con una tarea programada, y que los que cambian en el momento (el tiempo) se piden bajo demanda y se cachean (6.11, 6.12).
-- **Resolución:** pendiente.
-- **Decisiones registradas:** ADR-0021 a ADR-0026, propuestos (sección 8).
+- **Resolución:** aceptado. El profesor validó el documento el 2026-12-01.
+- **Decisiones registradas:** [ADR-0022](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) a [ADR-0027](../adr/0027-contexto-como-instantanea-por-incidencia.md) (sección 8).
 - **Diferencias observadas tras implementar:** pendiente.
 
 ## Glosario de este diseño
@@ -638,4 +638,4 @@ Términos nuevos o que cambian. `GLOSSARY.md` se actualizará al implementarlos.
 - [x] Fallos, seguridad, operación y costes considerados en proporción al cambio.
 - [ ] Criterios de aceptación verificables y plan de pruebas reproducible. *Los umbrales están pendientes de la línea base (#149).*
 - [x] Riesgos y cuestiones abiertas explícitos.
-- [ ] Revisión técnica realizada; ADR enlazados cuando corresponde. *Pendiente de la revisión del PR y del profesor.*
+- [x] Revisión técnica realizada; ADR enlazados cuando corresponde.
