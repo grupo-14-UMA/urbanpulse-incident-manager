@@ -33,6 +33,7 @@ La pantalla de inicio de sesión es la excepción del 401: allí significa que e
 - Toda respuesta de error usa `ApiErrorResponse`: `message`, un texto general, y `errors`, un mapa de campo a mensaje que puede estar vacío.
 - Los mensajes de las respuestas 4xx están escritos para el usuario final, en español y sin nombres de campos, rutas ni detalles de implementación. El cliente muestra los valores de `errors`, nunca sus claves.
 - Las respuestas 5xx llevan un `message` genérico, sin el mensaje de la excepción, trazas ni nombres de clases. El detalle queda en el log del backend.
+- Toda respuesta, también las de error, lleva la cabecera `X-Request-Id`, que identifica la petición en el log del backend ([logs del backend](observability.md#logs)).
 
 ## Reintentos
 
@@ -83,6 +84,6 @@ Cada petición fallida deja una sola línea de log, al nivel de aviso, con:
 
 Nunca se registran los cuerpos de las peticiones ni de las respuestas, el título ni la descripción de una incidencia, la posición del ciudadano, tokens ni cabeceras de autenticación.
 
-Los logs del cliente solo se ven en la consola de desarrollo (la de `npx expo start` o la del navegador) y no se envían a ningún servidor.
+Los logs del cliente solo se ven en la consola de desarrollo (la de `npx expo start` o la del navegador) y no se envían a ningún servidor. Lo que registra el backend está en los [logs del backend](observability.md#logs).
 
 Si falla la descarga o la decodificación de una foto en la app móvil, el cliente registra el método, la ruta sin host, el estado HTTP o el error técnico resumido; nunca registra el token ni una URL completa. El detalle muestra el estado de carga y ofrece volver a intentarlo.

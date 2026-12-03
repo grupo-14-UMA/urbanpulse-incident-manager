@@ -34,7 +34,6 @@ public class AuthService {
 	public AuthResponse register(RegisterRequest request) {
 		String email = User.normalizeEmail(request.email());
 		if (userRepository.existsByEmail(email)) {
-			log.info("Registration rejected, email already registered: email={}", EmailMask.mask(email));
 			throw new EmailAlreadyRegisteredException();
 		}
 		User user = new User(request.name().trim(), email, passwordEncoder.encode(request.password()), Role.CITIZEN);
@@ -42,10 +41,12 @@ public class AuthService {
 			user = userRepository.saveAndFlush(user);
 		}
 		catch (DataIntegrityViolationException exception) {
-			log.info("Registration rejected, email registered concurrently: email={}", EmailMask.mask(email));
 			throw new EmailAlreadyRegisteredException();
 		}
-		log.info("Citizen registered: userId={}, email={}", user.getId(), EmailMask.mask(email));
+		log.atInfo().setMessage("Citizen registered")
+				.addKeyValue("userId", user.getId())
+				.addKeyValue("email", EmailMask.mask(email))
+				.log();
 		return authResponse(user);
 	}
 
@@ -58,9 +59,8 @@ public class AuthService {
 		String hash = user == null || tooLong ? unknownUserHash : user.getPasswordHash();
 		boolean matches = passwordEncoder.matches(request.password(), hash);
 		if (user == null || tooLong || !matches) {
-			log.warn("Login failed: email={}, reason={}", EmailMask.mask(email),
+			throw new InvalidCredentialsException(EmailMask.mask(email),
 					user == null ? "unknown email" : tooLong ? "password too long" : "wrong password");
-			throw new InvalidCredentialsException();
 		}
 		return authResponse(user);
 	}

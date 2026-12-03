@@ -3,21 +3,17 @@ package es.uma.urbanpulse.auth;
 import java.io.IOException;
 import java.util.Map;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
 import es.uma.urbanpulse.api.ApiErrorResponse;
+import es.uma.urbanpulse.api.RequestLog;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
@@ -28,10 +24,6 @@ class SecurityErrorHandlers implements AuthenticationEntryPoint, AccessDeniedHan
 
 	static final String FORBIDDEN_MESSAGE = "No tienes permiso para hacer esto.";
 
-	private static final String ROLE_PREFIX = "ROLE_";
-
-	private static final Logger log = LoggerFactory.getLogger(SecurityErrorHandlers.class);
-
 	private final ObjectMapper objectMapper;
 
 	SecurityErrorHandlers(ObjectMapper objectMapper) {
@@ -41,7 +33,7 @@ class SecurityErrorHandlers implements AuthenticationEntryPoint, AccessDeniedHan
 	@Override
 	public void commence(HttpServletRequest request, HttpServletResponse response,
 			AuthenticationException exception) throws IOException {
-		log.debug("Unauthenticated request: {} {}", request.getMethod(), request.getRequestURI());
+		RequestLog.unauthenticated(request);
 		response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
 		write(response, HttpStatus.UNAUTHORIZED, InvalidSessionException.MESSAGE);
 	}
@@ -49,22 +41,8 @@ class SecurityErrorHandlers implements AuthenticationEntryPoint, AccessDeniedHan
 	@Override
 	public void handle(HttpServletRequest request, HttpServletResponse response,
 			AccessDeniedException exception) throws IOException {
-		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		log.warn("Forbidden request: {} {}, userId={}, role={}", request.getMethod(), request.getRequestURI(),
-				authentication == null ? null : authentication.getName(), roleOf(authentication));
+		RequestLog.rejected(request, 403, exception, Map.of());
 		write(response, HttpStatus.FORBIDDEN, FORBIDDEN_MESSAGE);
-	}
-
-	private static String roleOf(Authentication authentication) {
-		if (authentication == null) {
-			return null;
-		}
-		return authentication.getAuthorities().stream()
-			.map(GrantedAuthority::getAuthority)
-			.filter((authority) -> authority.startsWith(ROLE_PREFIX))
-			.map((authority) -> authority.substring(ROLE_PREFIX.length()))
-			.findFirst()
-			.orElse(null);
 	}
 
 	private void write(HttpServletResponse response, HttpStatus status, String message) throws IOException {
