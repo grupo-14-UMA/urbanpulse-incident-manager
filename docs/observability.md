@@ -44,7 +44,7 @@ Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/e
 - Cuerpos de petición o respuesta, *query strings* ni el contenido de las fotos.
 - `exception.getMessage()` en líneas `WARN`.
 
-Claves permitidas: `incidentId`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado) y `reason`.
+Claves permitidas: `incidentId`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado) y `reason`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
 
 La traza de una línea `ERROR` puede contener datos que venían en el mensaje de la excepción; por ejemplo, una violación de restricción de PostgreSQL incluye el valor en conflicto. Por eso el log del backend se trata como información sensible: no se comparte ni se pega en issues, PR o chats sin revisarlo antes.
 
@@ -67,7 +67,7 @@ Estas son todas las líneas que escribe el backend.
 
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
 
-Con el nivel por defecto (`INFO`), las lecturas que salen bien no dejan línea. Con `DEBUG`, cada petición deja su `Request completed`, así que ningún endpoint queda sin rastro durante el desarrollo.
+Con el nivel por defecto (`INFO`), las lecturas que salen bien no dejan línea. Con `DEBUG`, cada petición deja su `Request completed`, así que ningún endpoint queda sin rastro durante el desarrollo. Contar las lecturas y medir cuánto tardan es tarea de las métricas, que todavía no están implementadas.
 
 ### Request id
 
@@ -91,7 +91,7 @@ Cualquier otro logger se ajusta con `logging.level.<paquete>` en `application.ya
 
 ### Leer los logs en local
 
-`jq` convierte el JSON en algo legible. `--no-log-prefix` quita el prefijo que Compose añade a cada línea, y `-R 'fromjson?'` salta las que no son JSON, como el banner de arranque:
+Los logs todavía no se recogen de forma centralizada: se leen en la salida del contenedor del backend. `jq` convierte el JSON en algo legible. `--no-log-prefix` quita el prefijo que Compose añade a cada línea, y `-R 'fromjson?'` salta las que no son JSON, como el banner de arranque:
 
 ```bash
 # Seguir los logs: hora, nivel y mensaje

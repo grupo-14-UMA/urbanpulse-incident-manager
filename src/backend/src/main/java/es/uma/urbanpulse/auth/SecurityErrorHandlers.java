@@ -22,8 +22,6 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 class SecurityErrorHandlers implements AuthenticationEntryPoint, AccessDeniedHandler {
 
-	static final String FORBIDDEN_MESSAGE = "No tienes permiso para hacer esto.";
-
 	private final ObjectMapper objectMapper;
 
 	SecurityErrorHandlers(ObjectMapper objectMapper) {
@@ -41,8 +39,8 @@ class SecurityErrorHandlers implements AuthenticationEntryPoint, AccessDeniedHan
 	@Override
 	public void handle(HttpServletRequest request, HttpServletResponse response,
 			AccessDeniedException exception) throws IOException {
-		RequestLog.rejected(request, 403, exception, Map.of());
-		write(response, HttpStatus.FORBIDDEN, FORBIDDEN_MESSAGE);
+		RequestLog.rejected(request, 403, exception);
+		write(response, HttpStatus.FORBIDDEN, ApiErrorResponse.FORBIDDEN_MESSAGE);
 	}
 
 	private void write(HttpServletResponse response, HttpStatus status, String message) throws IOException {

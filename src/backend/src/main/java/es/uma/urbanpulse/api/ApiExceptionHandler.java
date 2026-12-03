@@ -1,5 +1,12 @@
 package es.uma.urbanpulse.api;
 
+import static es.uma.urbanpulse.api.RequestLog.ContextKey.CURRENT_STATUS;
+import static es.uma.urbanpulse.api.RequestLog.ContextKey.EMAIL;
+import static es.uma.urbanpulse.api.RequestLog.ContextKey.FIELDS;
+import static es.uma.urbanpulse.api.RequestLog.ContextKey.INCIDENT_ID;
+import static es.uma.urbanpulse.api.RequestLog.ContextKey.REASON;
+import static es.uma.urbanpulse.api.RequestLog.context;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +46,6 @@ import jakarta.servlet.http.HttpServletRequest;
 public class ApiExceptionHandler {
 
 	static final String INVALID_REQUEST_MESSAGE = "La solicitud contiene datos no válidos.";
-	static final String FORBIDDEN_MESSAGE = "No tienes permiso para hacer esto.";
 	static final String NOT_FOUND_MESSAGE = "El recurso solicitado no existe.";
 	static final String NOT_VALID_MESSAGE = "La solicitud no es válida.";
 	static final String UNEXPECTED_MESSAGE = "Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.";
@@ -51,7 +57,7 @@ public class ApiExceptionHandler {
 		exception.getBindingResult().getFieldErrors().forEach(error ->
 				errors.putIfAbsent(error.getField(),
 						error.isBindingFailure() ? "Formato no válido." : error.getDefaultMessage()));
-		RequestLog.rejected(request, 400, exception, Map.of("fields", errors.keySet()));
+		RequestLog.rejected(request, 400, exception, context(FIELDS, errors.keySet()));
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse(INVALID_REQUEST_MESSAGE, errors));
 	}
@@ -63,7 +69,7 @@ public class ApiExceptionHandler {
 		exception.getParameterValidationResults().forEach(result -> result.getResolvableErrors()
 				.forEach(error -> errors.putIfAbsent(
 						result.getMethodParameter().getParameterName(), error.getDefaultMessage())));
-		RequestLog.rejected(request, 400, exception, Map.of("fields", errors.keySet()));
+		RequestLog.rejected(request, 400, exception, context(FIELDS, errors.keySet()));
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse(INVALID_REQUEST_MESSAGE, errors));
 	}
@@ -71,7 +77,7 @@ public class ApiExceptionHandler {
 	@ExceptionHandler({ InvalidCategoryException.class, InvalidIncidentPhotoException.class })
 	public ResponseEntity<ApiErrorResponse> handleBadRequestDomainException(RuntimeException exception,
 			HttpServletRequest request) {
-		RequestLog.rejected(request, 400, exception, Map.of());
+		RequestLog.rejected(request, 400, exception);
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
 	}
@@ -79,21 +85,21 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(MaxUploadSizeExceededException.class)
 	public ResponseEntity<ApiErrorResponse> handleMaxUploadSizeExceeded(MaxUploadSizeExceededException exception,
 			HttpServletRequest request) {
-		RequestLog.rejected(request, 400, exception, Map.of());
+		RequestLog.rejected(request, 400, exception);
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse("Cada fotografía puede ocupar como máximo 5 MB.", Map.of()));
 	}
 
 	@ExceptionHandler({ MissingServletRequestPartException.class, MultipartException.class })
 	public ResponseEntity<ApiErrorResponse> handleMultipartError(Exception exception, HttpServletRequest request) {
-		RequestLog.rejected(request, 400, exception, Map.of());
+		RequestLog.rejected(request, 400, exception);
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse("Debes adjuntar al menos una fotografía.", Map.of()));
 	}
 
 	@ExceptionHandler({ IncidentNotFoundException.class, IncidentPhotoNotFoundException.class })
 	public ResponseEntity<ApiErrorResponse> handleNotFound(RuntimeException exception, HttpServletRequest request) {
-		RequestLog.rejected(request, 404, exception, Map.of());
+		RequestLog.rejected(request, 404, exception);
 		return ResponseEntity.status(HttpStatus.NOT_FOUND)
 				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
 	}
@@ -101,7 +107,7 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(EmailAlreadyRegisteredException.class)
 	public ResponseEntity<ApiErrorResponse> handleEmailAlreadyRegistered(EmailAlreadyRegisteredException exception,
 			HttpServletRequest request) {
-		RequestLog.rejected(request, 409, exception, Map.of());
+		RequestLog.rejected(request, 409, exception);
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
 	}
@@ -109,10 +115,8 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(InvalidCredentialsException.class)
 	public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(InvalidCredentialsException exception,
 			HttpServletRequest request) {
-		Map<String, Object> context = new LinkedHashMap<>();
-		context.put("email", exception.getMaskedEmail());
-		context.put("reason", exception.getReason());
-		RequestLog.rejected(request, 401, exception, context);
+		RequestLog.rejected(request, 401, exception,
+				context(EMAIL, exception.getMaskedEmail()).and(REASON, exception.getReason()));
 		return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
 				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
 	}
@@ -128,7 +132,7 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<ApiErrorResponse> handleUnreadableBody(HttpMessageNotReadableException exception,
 			HttpServletRequest request) {
-		RequestLog.rejected(request, 400, exception, Map.of());
+		RequestLog.rejected(request, 400, exception);
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse("El cuerpo de la solicitud no contiene JSON válido.", Map.of()));
 	}
@@ -137,7 +141,7 @@ public class ApiExceptionHandler {
 	public ResponseEntity<ApiErrorResponse> handleArgumentTypeMismatch(MethodArgumentTypeMismatchException exception,
 			HttpServletRequest request) {
 		String parameter = exception.getName();
-		RequestLog.rejected(request, 400, exception, Map.of("fields", List.of(parameter)));
+		RequestLog.rejected(request, 400, exception, context(FIELDS, List.of(parameter)));
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse(INVALID_REQUEST_MESSAGE, Map.of(parameter, "Formato no válido.")));
 	}
@@ -145,7 +149,7 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(InvalidIncidentRequestException.class)
 	public ResponseEntity<ApiErrorResponse> handleInvalidIncidentRequest(InvalidIncidentRequestException exception,
 			HttpServletRequest request) {
-		RequestLog.rejected(request, 400, exception, Map.of("fields", List.of(exception.getField())));
+		RequestLog.rejected(request, 400, exception, context(FIELDS, List.of(exception.getField())));
 		return ResponseEntity.badRequest()
 				.body(new ApiErrorResponse(exception.getMessage(),
 						Map.of(exception.getField(), exception.getFieldMessage())));
@@ -154,7 +158,7 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(IncidentAccessDeniedException.class)
 	public ResponseEntity<ApiErrorResponse> handleIncidentAccessDenied(IncidentAccessDeniedException exception,
 			HttpServletRequest request) {
-		RequestLog.rejected(request, 403, exception, Map.of());
+		RequestLog.rejected(request, 403, exception);
 		return ResponseEntity.status(HttpStatus.FORBIDDEN)
 				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
 	}
@@ -162,18 +166,16 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(AccessDeniedException.class)
 	public ResponseEntity<ApiErrorResponse> handleAccessDenied(AccessDeniedException exception,
 			HttpServletRequest request) {
-		RequestLog.rejected(request, 403, exception, Map.of());
+		RequestLog.rejected(request, 403, exception);
 		return ResponseEntity.status(HttpStatus.FORBIDDEN)
-				.body(new ApiErrorResponse(FORBIDDEN_MESSAGE, Map.of()));
+				.body(new ApiErrorResponse(ApiErrorResponse.FORBIDDEN_MESSAGE, Map.of()));
 	}
 
 	@ExceptionHandler(InvalidStatusTransitionException.class)
 	public ResponseEntity<ApiErrorResponse> handleInvalidTransition(InvalidStatusTransitionException exception,
 			HttpServletRequest request) {
-		Map<String, Object> context = new LinkedHashMap<>();
-		context.put("incidentId", exception.getIncidentId());
-		context.put("currentStatus", exception.getCurrentStatus());
-		RequestLog.rejected(request, 409, exception, context);
+		RequestLog.rejected(request, 409, exception,
+				context(INCIDENT_ID, exception.getIncidentId()).and(CURRENT_STATUS, exception.getCurrentStatus()));
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
 	}
@@ -181,10 +183,9 @@ public class ApiExceptionHandler {
 	@ExceptionHandler(OptimisticLockingFailureException.class)
 	public ResponseEntity<ApiErrorResponse> handleConcurrentChange(OptimisticLockingFailureException exception,
 			HttpServletRequest request) {
-		Map<String, Object> context = new LinkedHashMap<>();
-		context.put("incidentId", exception instanceof ObjectOptimisticLockingFailureException locking
-				? locking.getIdentifier() : null);
-		RequestLog.rejected(request, 409, exception, context);
+		Object incidentId = exception instanceof ObjectOptimisticLockingFailureException locking
+				? locking.getIdentifier() : null;
+		RequestLog.rejected(request, 409, exception, context(INCIDENT_ID, incidentId));
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiErrorResponse(
 						"Otra persona ha cambiado esta incidencia. Recárgala e inténtalo de nuevo.", Map.of()));
@@ -201,7 +202,7 @@ public class ApiExceptionHandler {
 	public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception, HttpServletRequest request) {
 		if (exception instanceof ErrorResponse errorResponse && errorResponse.getStatusCode().is4xxClientError()) {
 			HttpStatusCode status = errorResponse.getStatusCode();
-			RequestLog.rejected(request, status.value(), exception, Map.of());
+			RequestLog.rejected(request, status.value(), exception);
 			return ResponseEntity.status(status).body(new ApiErrorResponse(clientErrorMessage(status), Map.of()));
 		}
 		RequestLog.failed(request, exception);
