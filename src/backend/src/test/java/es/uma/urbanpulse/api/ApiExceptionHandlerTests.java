@@ -30,11 +30,13 @@ class ApiExceptionHandlerTests {
 			.isEqualTo("Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.");
 		assertThat(response.getBody().errors()).isEmpty();
 		assertThat(response.getBody().toString()).doesNotContain("secret detail").doesNotContain("IllegalStateException");
+		// Plain text or ECS JSON, depending on whether a Spring test configured Logback first: check what both share.
 		assertThat(output.getAll())
 			.contains("ERROR")
 			.contains("Request failed")
 			.contains("IllegalStateException")
-			.contains("\tat ");
+			.as("the stack trace is printed")
+			.contains("ApiExceptionHandlerTests.anUnexpectedErrorAnswersAGeneric500AndLogsItWithItsStackTrace");
 	}
 
 	@Test
