@@ -12,7 +12,16 @@ Por ahora UrbanPulse solo se despliega en local con Docker Compose. Esta guía s
 
 Cada entrega se publica con una etiqueta y una release de GitHub siguiendo [SemVer](https://semver.org/lang/es/): `v0.1.0` para la Entrega 1, `v0.2.0` para la siguiente, etc.
 
-La release la crea el Maintainer cuando todos los PR de la entrega están fusionados en `main`:
+Antes de crear una release, actualiza mediante una pull request las versiones de los cuatro artefactos para que coincidan con la versión de la entrega:
+
+- `src/frontend/package.json`
+- `src/frontend/app.json`
+- `src/management-panel/package.json`
+- `src/backend/pom.xml`
+
+Fusiona esa pull request en `main` antes de crear la etiqueta. No muevas etiquetas de releases anteriores.
+
+La release la crea el Maintainer cuando todos los PR de la entrega, incluida la actualización de versiones, están fusionados en `main`:
 
 ```bash
 gh release create v0.1.0 --target main --title "v0.1.0 - Entrega 1" --generate-notes
