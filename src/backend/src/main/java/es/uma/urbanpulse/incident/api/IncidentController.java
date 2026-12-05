@@ -47,7 +47,7 @@ public class IncidentController {
 	private static final Set<String> MAP_BOUNDS_PARAMETERS = Set.of("west", "south", "east", "north");
 
 	private static final String INVALID_DATA = "La solicitud contiene datos no válidos.";
-	private static final String NOT_ALLOWED = "No tienes permiso para hacer esto.";
+	private static final String NOT_ALLOWED = ApiErrorResponse.FORBIDDEN_MESSAGE;
 	private static final String NOT_FOUND = "La incidencia no existe.";
 	private static final String CONFLICT = "El estado actual no admite la acción, o la incidencia ha cambiado.";
 

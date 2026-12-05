@@ -15,6 +15,14 @@ spring:
       max-file-size: 6MB
       max-request-size: 25MB
 
+logging:
+  structured:
+    format:
+      console: ecs
+  level:
+    root: INFO
+    es.uma.urbanpulse: ${LOG_LEVEL:INFO}
+
 server:
   port: ${SERVER_PORT:8080}
 

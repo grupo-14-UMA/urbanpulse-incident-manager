@@ -19,7 +19,7 @@ When designing an issue, implementing it or reviewing a change, check for:
 - List endpoints or screens without a limit, pagination or bounding area.
 - Queries without an index that supports them.
 - Collections or tables that grow without limit.
-- New operations without metrics or logs.
+- New operations without logs that follow docs/observability.md, or without metrics.
 
 If a concern is deferred, propose a follow-up issue (title and body) and create it only after the user confirms.
 
