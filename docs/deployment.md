@@ -10,12 +10,20 @@ Por ahora UrbanPulse solo se despliega en local con Docker Compose. Esta guía s
 
 ## Versionado
 
-Cada entrega se publica con una etiqueta y una release de GitHub siguiendo [SemVer](https://semver.org/lang/es/): `v0.1.0` para la Entrega 1, `v0.2.0` para la siguiente, etc.
+Cada entrega se publica con una etiqueta y una release de GitHub siguiendo [SemVer](https://semver.org/lang/es/): `v0.1.0` para la Entrega 1, `v0.2.0` para la siguiente, etc. La etiqueta lleva el prefijo `v`; los archivos del proyecto declaran solo la versión SemVer, por ejemplo `0.2.0`.
 
-La release la crea el Maintainer cuando todos los PR de la entrega están fusionados en `main`:
+Cuando los demás PR de la entrega ya estén fusionados en `main`, abre una PR de versionado con la versión de esa entrega. Hay cuatro archivos de versión repartidos entre tres componentes:
+
+- **Aplicación móvil**: `src/frontend/package.json` y `src/frontend/app.json`.
+- **Panel de gestión**: `src/management-panel/package.json`.
+- **Backend**: `src/backend/pom.xml`.
+
+Mantén también sincronizados `src/frontend/package-lock.json` y `src/management-panel/package-lock.json`. Desde `src/frontend` y `src/management-panel`, ejecuta `npm version 0.2.0 --no-git-tag-version` (sustituye `0.2.0` por la versión de la entrega); el comando actualiza `package.json` y su lockfile sin crear una etiqueta. Actualiza manualmente el campo `expo.version` de `src/frontend/app.json` y `<version>` de `src/backend/pom.xml` con la misma versión, sin el prefijo `v`.
+
+Fusiona la PR de versionado en `main` antes de crear la etiqueta. No muevas etiquetas de releases anteriores. La release la crea el Maintainer cuando todos los PR de la entrega, incluida la actualización de versiones, están fusionados en `main`. Para la Entrega 2, por ejemplo:
 
 ```bash
-gh release create v0.1.0 --target main --title "v0.1.0 - Entrega 1" --generate-notes
+gh release create v0.2.0 --target main --title "v0.2.0 - Entrega 2" --generate-notes
 ```
 
 El comando crea la etiqueta sobre `main` y genera las notas a partir de los PR fusionados.
@@ -23,8 +31,8 @@ El comando crea la etiqueta sobre `main` y genera las notas a partir de los PR f
 Cada entrega tiene un issue de release (`chore: release vX.Y.Z`) bloqueado por todos los issues de la entrega, así que solo se puede empezar cuando están cerrados. Tras publicar la release, el Maintainer cierra el issue de release, el epic de la entrega y su milestone:
 
 ```bash
-gh issue close <release> --comment "Publicada v0.1.0"
-gh issue close <epic> --comment "Entrega publicada en v0.1.0"
+gh issue close <release> --comment "Publicada v0.2.0"
+gh issue close <epic> --comment "Entrega 2 publicada en v0.2.0"
 gh api --method PATCH repos/{owner}/{repo}/milestones/<n> -f state=closed
 ```
 
