@@ -157,7 +157,7 @@ Cada usuario tiene un único rol. Los ciudadanos crean su cuenta con `/api/auth/
 
 Una petición sin token válido recibe 401 y una petición de un rol no permitido recibe 403, ambas con `ApiErrorResponse` y un mensaje en español. Las contraseñas se guardan con BCrypt y se normalizan a Unicode NFC, así que una letra con tilde coincide la envíe el teclado compuesta o descompuesta. Al registrarse deben tener al menos 8 caracteres y no pueden estar formadas solo por espacios; no hay reglas de composición. El backend rechaza también contraseñas que exceden el límite interno de BCrypt con un mensaje para elegir una más corta. El inicio de sesión no aplica las reglas de registro, solo compara: cualquier contraseña que no coincida recibe 401. El backend quita los espacios al principio y al final del email y lo compara sin distinguir mayúsculas y minúsculas. Los clientes envían la contraseña tal como la escribe el usuario, sin recortarla.
 
-El backend registra en el log los registros de ciudadanos, los inicios de sesión fallidos y las peticiones rechazadas con 403, con el email enmascarado (`a***@mail.com`). Nunca registra contraseñas, hashes ni tokens.
+El backend registra en el log los registros de ciudadanos (`INFO`) y, como peticiones rechazadas (`WARN`), los inicios de sesión fallidos y los 403, con el email enmascarado (`a***@mail.com`). Nunca registra contraseñas, hashes ni tokens. El detalle está en los [logs del backend](observability.md#logs).
 
 ## Modelo de datos
 
@@ -211,7 +211,7 @@ Los siguientes atributos orientan el diseño. Son objetivos arquitectónicos y n
 | Desplegabilidad | Reproducir el entorno local y separar la configuración del código. | Usar Docker Compose para backend y base de datos, y configurar puertos y credenciales mediante variables de entorno ([ADR-0012](adr/0012-docker-compose-para-desarrollo-local.md)). |
 | Escalabilidad | Seguir siendo fluida con millones de incidencias. | Acotar las consultas (paginación, zona visible) y respaldarlas con índices. El backend se despliega como una única unidad; escalarlo o separar módulos en servicios solo se hará cuando una medición lo justifique, mediante una decisión arquitectónica posterior. |
 | Disponibilidad cartográfica | Evitar que la disponibilidad del proveedor de mapas determine la persistencia de una incidencia. | Guardar las coordenadas independientemente de la carga de teselas; la cartografía base es una ayuda visual y tiene atribución visible ([ADR-0004](adr/0004-openstreetmap-como-fuente-de-mapas.md)). |
-| Observabilidad | Medir el comportamiento del sistema y comparar los cambios frente a una línea base. | Incorporar métricas, logs centralizados y pruebas de carga (Grafana, Loki y k6). Estas capacidades todavía no están implementadas. |
+| Observabilidad | Medir el comportamiento del sistema y comparar los cambios frente a una línea base. | El backend escribe logs en JSON (ECS) con un identificador por petición ([logs del backend](observability.md#logs)). Las métricas, los logs centralizados y las pruebas de carga (Prometheus, Grafana, Loki y k6) todavía no están implementados. |
 
 ### Escenarios de calidad
 

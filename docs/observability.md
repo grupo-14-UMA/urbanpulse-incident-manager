@@ -1,0 +1,105 @@
+# Observabilidad
+
+Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan lo que ocurre; las mediciones de tiempos y volúmenes son tarea de las métricas, que todavía no están implementadas.
+
+## Logs
+
+El log del backend es el log técnico de la aplicación: lo escribe Spring Boot por la salida estándar. No es el **Historial de estados** de una incidencia, que se guarda auditado en la base de datos (`StatusChange`).
+
+### Formato
+
+Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/ecs/current/index.html) (*Elastic Common Schema*), generado por el *structured logging* de Spring Boot (`logging.structured.format.console: ecs`). La salida es JSON en todos los entornos, también en local.
+
+```json
+{"@timestamp":"2026-12-03T14:10:00.097Z","log":{"level":"INFO","logger":"es.uma.urbanpulse.incident.IncidentService"},"process":{"pid":1,"thread":{"name":"http-nio-8080-exec-2"}},"service":{"name":"urbanpulse-backend"},"message":"Incident created","incidentId":42,"categoryId":3,"userId":7,"requestId":"5f0c…","ecs":{"version":"8.11"}}
+```
+
+- `@timestamp`, `log.level`, `log.logger`, `process` y `service` los pone Spring Boot.
+- `message` es una frase corta en inglés y en pasado que nombra el evento, sin datos.
+- Cada dato del evento es un campo propio (`incidentId`, `status`…).
+- `requestId` identifica la petición (ver [Request id](#request-id)).
+- Una línea `ERROR` incluye la excepción en `error.type`, `error.message` y `error.stack_trace`.
+
+### Reglas
+
+1. Solo se registra con SLF4J. Nunca `System.out`, `System.err` ni `printStackTrace()`.
+2. Cada clase declara `private static final Logger log = LoggerFactory.getLogger(<Clase>.class);`.
+3. Mensajes y claves en inglés; las claves en camelCase.
+4. Toda llamada usa la API fluida de SLF4J: `log.atInfo().setMessage("Incident created").addKeyValue("incidentId", id).log();`. Nunca marcadores `{}`, concatenación ni `String.format`. La excepción, cuando se registra, va en `setCause(...)`.
+5. Niveles:
+   - `ERROR`: un fallo inesperado que el sistema no sabe tratar, siempre con la excepción.
+   - `WARN`: una petición rechazada con un 4xx, salvo los 401 por token ausente o inválido.
+   - `INFO`: un evento de negocio que cambia el estado.
+   - `DEBUG`: el rastro de cada petición y el detalle de diagnóstico.
+   - `TRACE` no se usa.
+6. Un evento, una línea. Los servicios registran los éxitos. Los rechazos y fallos los registran solo `ApiExceptionHandler` y `SecurityErrorHandlers`, a través de `RequestLog`. Un servicio que lanza una excepción no la registra, y un `catch` o registra o relanza, nunca las dos cosas.
+7. Los logs no miden: ninguna línea lleva duraciones.
+
+### Qué nunca se registra
+
+- El texto libre que escriben los usuarios: título, descripción, notas, justificación de la prioridad, motivo del rechazo y nombre.
+- Las coordenadas de una incidencia y los límites del mapa.
+- Emails completos: solo enmascarados (`a***@mail.com`).
+- Contraseñas, hashes, tokens ni la cabecera `Authorization`.
+- Cuerpos de petición o respuesta, *query strings* ni el contenido de las fotos.
+- `exception.getMessage()` en líneas `WARN`.
+
+Claves permitidas: `incidentId`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado) y `reason`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
+
+La traza de una línea `ERROR` puede contener datos que venían en el mensaje de la excepción; por ejemplo, una violación de restricción de PostgreSQL incluye el valor en conflicto. Por eso el log del backend se trata como información sensible: no se comparte ni se pega en issues, PR o chats sin revisarlo antes.
+
+### Catálogo
+
+Estas son todas las líneas que escribe el backend.
+
+| Nivel | Dónde | `message` | Campos |
+| --- | --- | --- | --- |
+| INFO | `IncidentService.create` | `Incident created` | `incidentId`, `categoryId` (puede ser `null`), `userId` |
+| INFO | `IncidentService`, cambio de estado | `Incident status changed` | `incidentId`, `from`, `to`, `role`, `userId` |
+| INFO | `IncidentService.changePriority` | `Incident priority changed` | `incidentId`, `from`, `to`, `role`, `userId` |
+| INFO | `IncidentService`, subida de fotos | `Incident photo stored` | `incidentId`, `photoId`, `contentType`, `sizeBytes` |
+| INFO | `AuthService.register` | `Citizen registered` | `userId`, `email` |
+| WARN | `RequestLog.rejected` | `Request rejected` | `method`, `path`, `status`, `errorType`, `userId` y `role` si hay usuario autenticado, y el contexto del error (`fields`, `incidentId`, `currentStatus`, `email`, `reason`) |
+| ERROR | `RequestLog.failed` | `Request failed` | `method`, `path`, `status` (500), `errorType` y la excepción |
+| DEBUG | `RequestLog.unauthenticated` | `Request unauthenticated` | `method`, `path` |
+| DEBUG | `RequestLog.aborted` | `Request aborted` | `method`, `path` |
+| DEBUG | `RequestIdFilter` | `Request completed` | `method`, `path`, `status` |
+
+Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
+
+Con el nivel por defecto (`INFO`), las lecturas que salen bien no dejan línea. Con `DEBUG`, cada petición deja su `Request completed`, así que ningún endpoint queda sin rastro durante el desarrollo. Contar las lecturas y medir cuánto tardan es tarea de las métricas, que todavía no están implementadas.
+
+### Request id
+
+Cada petición recibe un identificador:
+
+- Si llega la cabecera `X-Request-Id` y cumple `^[A-Za-z0-9._-]{1,64}$`, se usa ese valor; si no, se genera un UUID.
+- Todas las líneas de esa petición lo llevan en el campo `requestId`.
+- La respuesta lo devuelve en la cabecera `X-Request-Id`, también en los errores y en los 401 y 403 de Spring Security. CORS la expone al panel de gestión.
+
+Lo asigna `RequestIdFilter`, que se ejecuta antes que Spring Security.
+
+### Nivel de log
+
+`application.yaml` fija `root` en `INFO` y el nivel del código propio (`es.uma.urbanpulse`) con la variable `LOG_LEVEL` (por defecto `INFO`). Para ver el rastro de cada petición:
+
+```bash
+LOG_LEVEL=DEBUG docker compose up -d backend
+```
+
+Cualquier otro logger se ajusta con `logging.level.<paquete>` en `application.yaml` o con su variable de entorno equivalente (`LOGGING_LEVEL_<PAQUETE>`).
+
+### Leer los logs en local
+
+Los logs todavía no se recogen de forma centralizada: se leen en la salida del contenedor del backend. `jq` convierte el JSON en algo legible. `--no-log-prefix` quita el prefijo que Compose añade a cada línea, y `-R 'fromjson?'` salta las que no son JSON, como el banner de arranque:
+
+```bash
+# Seguir los logs: hora, nivel y mensaje
+docker compose logs -f --no-log-prefix backend | jq -rR 'fromjson? | "\(.["@timestamp"]) \(.log.level) \(.message)"'
+
+# Todas las líneas de una petición, con el id que devolvió X-Request-Id
+docker compose logs --no-log-prefix backend | jq -R 'fromjson? | select(.requestId == "5f0c…")'
+
+# Solo los errores
+docker compose logs --no-log-prefix backend | jq -R 'fromjson? | select(.log.level == "ERROR")'
+```
