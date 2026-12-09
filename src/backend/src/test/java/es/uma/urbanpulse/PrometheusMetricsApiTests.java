@@ -101,8 +101,8 @@ class PrometheusMetricsApiTests {
 		assertThat(scrape.body().lines()
 			.filter(line -> line.startsWith("spring_data_repository_invocations_seconds_bucket{")).count())
 			.isLessThan(1_000);
-		assertManagementEndpoint(client, "/actuator/health", this.managementPort, 200);
-		assertManagementEndpoint(client, "/actuator/env", this.managementPort, 404);
+		assertManagementEndpoint(client, "/actuator/health", this.managementPort, null, 200);
+		assertManagementEndpoint(client, "/actuator/env", this.managementPort, token, 404);
 
 		HttpResponse<String> unauthenticatedPublicActuator = client.send(HttpRequest.newBuilder()
 			.uri(URI.create("http://localhost:" + this.serverPort + "/actuator/prometheus"))
@@ -117,10 +117,13 @@ class PrometheusMetricsApiTests {
 	}
 
 	private static void assertManagementEndpoint(
-			HttpClient client, String path, int port, int expectedStatus) throws Exception {
-		HttpResponse<String> response = client.send(HttpRequest.newBuilder()
-			.uri(URI.create("http://localhost:" + port + path))
-			.GET().build(), HttpResponse.BodyHandlers.ofString());
+			HttpClient client, String path, int port, String token, int expectedStatus) throws Exception {
+		HttpRequest.Builder request = HttpRequest.newBuilder()
+			.uri(URI.create("http://localhost:" + port + path));
+		if (token != null) {
+			request.header("Authorization", "Bearer " + token);
+		}
+		HttpResponse<String> response = client.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
 		assertThat(response.statusCode()).isEqualTo(expectedStatus);
 		if (path.equals("/actuator/health")) {
 			assertThat(response.body()).contains("\"status\":\"UP\"").doesNotContain("components");
