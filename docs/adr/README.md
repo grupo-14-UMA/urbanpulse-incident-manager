@@ -19,7 +19,7 @@ Cada ADR recoge una decisión relevante: su contexto, las opciones consideradas,
 | [0003](0003-react-native-con-expo-para-frontend.md) | React Native con Expo para la aplicación móvil | accepted |
 | [0004](0004-openstreetmap-como-fuente-de-mapas.md) | OpenStreetMap como fuente de mapas | accepted |
 | [0005](0005-react-native-maps-como-renderizador.md) | react-native-maps como renderizador | accepted |
-| [0006](0006-arquitectura-monolitica-inicial.md) | Arquitectura monolítica inicial | accepted |
+| [0006](0006-arquitectura-monolitica-inicial.md) | Arquitectura monolítica inicial | superseded por [0022](0022-servicios-de-incidencias-contexto-y-auditoria.md) |
 | [0007](0007-postgis-para-datos-geoespaciales.md) | PostGIS para datos geoespaciales | accepted |
 | [0008](0008-datos-abiertos-del-ayuntamiento-de-malaga.md) | Datos abiertos del Ayuntamiento de Málaga | accepted |
 | [0009](0009-openweathermap-para-meteorologia.md) | OpenWeatherMap para meteorología | accepted |
@@ -31,7 +31,13 @@ Cada ADR recoge una decisión relevante: su contexto, las opciones consideradas,
 | [0015](0015-react-vite-y-leaflet-para-panel-de-gestion.md) | React con Vite y Leaflet para el panel de gestión | accepted |
 | [0016](0016-autenticacion-con-jwt-propio.md) | Autenticación con JWT emitidos por el propio backend | accepted |
 | [0017](0017-instantes-en-utc-con-zona-explicita.md) | Instantes en UTC con zona explícita | accepted |
-| [0018](0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) | Almacenamiento de fotografías en un volumen detrás de una interfaz | accepted |
+| [0018](0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) | Almacenamiento de fotografías en un volumen detrás de una interfaz | superseded por [0026](0026-fotos-en-cloudinary-con-urls-firmadas.md) |
 | [0019](0019-ciclo-de-vida-de-la-incidencia.md) | Ciclo de vida de la incidencia | accepted |
 | [0020](0020-paginacion-filtros-e-indices-de-incidencias.md) | Paginación y filtros de incidencias en el servidor | proposed |
 | [0021](0021-carga-sintetica-por-lotes-con-postgresql.md) | Generar datos sintéticos con SQL por lotes | proposed |
+| [0022](0022-servicios-de-incidencias-contexto-y-auditoria.md) | Servicios de incidencias, contexto y auditoría | accepted |
+| [0023](0023-eventos-con-rabbitmq-y-outbox-transaccional.md) | Eventos con RabbitMQ y outbox transaccional | accepted |
+| [0024](0024-uuidv7-como-identificador-de-entidades.md) | UUIDv7 como identificador de las entidades | accepted |
+| [0025](0025-reporte-e-incidencia-normalizada.md) | Reporte e incidencia normalizada | accepted |
+| [0026](0026-fotos-en-cloudinary-con-urls-firmadas.md) | Fotos en Cloudinary con descarga por URL firmada | accepted |
+| [0027](0027-contexto-como-instantanea-por-incidencia.md) | Contexto como instantánea por incidencia | accepted |
