@@ -14,10 +14,10 @@ docker compose --profile observability up -d --build --wait
 
 La interfaz está en `http://localhost:9090` y los objetivos de scrape en `/targets`. La serie `http_server_requests_seconds_bucket` mide latencia HTTP y usa las etiquetas de baja cardinalidad `uri` (ruta de plantilla), `method` y `status`; permite calcular p50/p95/p99 con `histogram_quantile`. Los histogramas Spring Data (`spring_data_repository_invocations_seconds_bucket`, etiquetas `repository`, `method` y `state`) separan el tiempo dentro del repositorio del tiempo total de la petición. Se publican:
 
-- JVM: memoria usada, comprometida y máxima; pausas y actividad de GC; número y estado de hilos.
-- Proceso y sistema: uso de CPU (`process_cpu_usage`, `system_cpu_usage`), tiempo de CPU del proceso y cantidad de procesadores.
-- HikariCP: conexiones activas, libres, pendientes, máximas y esperas agotadas (`hikaricp_connections_timeout_total`), además de tiempos de adquisición, creación y uso.
-- Negocio: incidencias creadas por categoría, cambios de estado, fotos subidas e intentos de login fallidos.
+- JVM: memoria usada, comprometida y máxima; pausas y actividad de GC; número y estado de hilos. Responde si la latencia o los fallos coinciden con presión de memoria, pausas de recolección o saturación de hilos.
+- Proceso y sistema: uso de CPU (`process_cpu_usage`, `system_cpu_usage`), tiempo de CPU del proceso y cantidad de procesadores. Permite distinguir saturación de cómputo en la aplicación de presión de CPU en el equipo.
+- HikariCP: conexiones activas, libres, pendientes, máximas y esperas agotadas (`hikaricp_connections_timeout_total`), además de tiempos de adquisición, creación y uso. Ayuda a detectar contención en el pool y a separarla de consultas lentas en la base de datos.
+- Negocio: incidencias creadas por categoría, cambios de estado, fotos subidas e intentos de login fallidos. Muestra el ritmo de actividad funcional y permite detectar picos de fallos de autenticación.
 
 Todas las métricas incluyen `application="urbanpulse-backend"`. Las series de las métricas HTTP y de repositorios crecen con rutas, métodos y estados observados, pero no con IDs, emails ni texto libre.
 

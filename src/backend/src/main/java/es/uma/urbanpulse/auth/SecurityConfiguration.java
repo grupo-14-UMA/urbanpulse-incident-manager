@@ -25,7 +25,9 @@ public class SecurityConfiguration {
 	static final Duration TOKEN_LIFETIME = Duration.ofDays(7);
 
 	@Bean
-	SecurityFilterChain apiSecurity(HttpSecurity http, SecurityErrorHandlers errorHandlers) throws Exception {
+	SecurityFilterChain apiSecurity(
+			HttpSecurity http, SecurityErrorHandlers errorHandlers, ManagementPortRequestMatcher managementPortMatcher)
+			throws Exception {
 		http
 			// Stateless API authenticated with bearer tokens: no session and no cookies, so no CSRF.
 			.csrf((csrf) -> csrf.disable())
@@ -33,7 +35,7 @@ public class SecurityConfiguration {
 			// Uses the Spring MVC CORS mappings of ManagementPanelCorsConfiguration.
 			.cors(Customizer.withDefaults())
 			.authorizeHttpRequests((requests) -> requests
-				.requestMatchers("/actuator/health", "/actuator/info", "/actuator/prometheus").permitAll()
+				.requestMatchers(managementPortMatcher).permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
 				.requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/error").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/incidents").hasRole(Role.CITIZEN.name())

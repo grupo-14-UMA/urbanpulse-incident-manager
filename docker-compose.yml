@@ -27,6 +27,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-urbanpulse}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-urbanpulse}
       MANAGEMENT_PANEL_ORIGIN: ${MANAGEMENT_PANEL_ORIGIN:-http://localhost:${MANAGEMENT_PANEL_PORT:-8081}}
+      MANAGEMENT_SERVER_PORT: ${MANAGEMENT_SERVER_PORT:-8081}
       SERVER_PORT: 8080
       PHOTOS_DIR: /var/lib/urbanpulse/photos
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -39,7 +40,7 @@ services:
     volumes:
       - incident_photos:/var/lib/urbanpulse/photos
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:8081/actuator/health"]
+      test: ["CMD-SHELL", "curl --fail --silent --output /dev/null http://127.0.0.1:$${MANAGEMENT_SERVER_PORT:-8081}/actuator/health"]
       interval: 5s
       timeout: 3s
       retries: 30
