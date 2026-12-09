@@ -4,7 +4,7 @@ Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan ev
 
 ## Métricas
 
-Actuator sirve `health`, `info` y `prometheus` en el puerto de gestión 8081. La aplicación sirve la API en 8080 y no publica allí los endpoints de Actuator; Compose tampoco publica el puerto de gestión. Prometheus consulta `backend:8081/actuator/prometheus` cada 15 segundos.
+Actuator sirve `health`, `info` y `prometheus` en el puerto de gestión 8081 por defecto (`MANAGEMENT_SERVER_PORT`). La aplicación sirve la API en 8080 y no publica allí los endpoints de Actuator; Compose tampoco publica el puerto de gestión. Al iniciar, Prometheus genera su configuración con el valor de `MANAGEMENT_SERVER_PORT` y consulta `backend:<puerto>/actuator/prometheus` cada 15 segundos. Si cambias el puerto en `.env`, recrea backend y Prometheus para que ambos usen el mismo valor.
 
 Arranca el entorno con Prometheus:
 
