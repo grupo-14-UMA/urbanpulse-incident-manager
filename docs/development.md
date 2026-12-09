@@ -52,6 +52,8 @@ Compose espera a que PostgreSQL acepte conexiones y a que el backend responda po
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y reenvía las peticiones `/api/` al backend dentro de Compose. Los logs de acceso se consultan con `docker compose logs -f panel`.
 
+Para iniciar además Prometheus y observar las métricas del backend, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` (configurable con `PROMETHEUS_PORT`). El backend expone health, info y métricas en su puerto interno 8081; Compose no publica ese puerto. Consulta [observabilidad](observability.md) para las métricas y consultas.
+
 Para ejecutar el backend fuera de Docker con la base de datos en Docker:
 
 ```bash

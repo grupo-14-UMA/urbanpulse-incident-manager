@@ -33,6 +33,7 @@ public class SecurityConfiguration {
 			// Uses the Spring MVC CORS mappings of ManagementPanelCorsConfiguration.
 			.cors(Customizer.withDefaults())
 			.authorizeHttpRequests((requests) -> requests
+				.requestMatchers("/actuator/health", "/actuator/info", "/actuator/prometheus").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
 				.requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**", "/error").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/incidents").hasRole(Role.CITIZEN.name())

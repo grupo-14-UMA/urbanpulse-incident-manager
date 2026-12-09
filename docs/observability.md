@@ -1,6 +1,27 @@
 # Observabilidad
 
-Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan lo que ocurre; las mediciones de tiempos y volúmenes son tarea de las métricas, que todavía no están implementadas.
+Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan eventos y las métricas miden tiempos y volúmenes. El backend expone métricas Micrometer en formato Prometheus por un puerto de gestión separado. El perfil `observability` de Compose ejecuta Prometheus localmente.
+
+## Métricas
+
+Actuator sirve `health`, `info` y `prometheus` en el puerto de gestión 8081. La aplicación sirve la API en 8080 y no publica allí los endpoints de Actuator; Compose tampoco publica el puerto de gestión. Prometheus consulta `backend:8081/actuator/prometheus` cada 15 segundos.
+
+Arranca el entorno con Prometheus:
+
+```bash
+docker compose --profile observability up -d --build --wait
+```
+
+La interfaz está en `http://localhost:9090` y los objetivos de scrape en `/targets`. La serie `http_server_requests_seconds_bucket` mide latencia HTTP y usa las etiquetas de baja cardinalidad `uri` (ruta de plantilla), `method` y `status`; permite calcular p50/p95/p99 con `histogram_quantile`. Los histogramas Spring Data (`spring_data_repository_invocations_seconds_bucket`, etiquetas `repository`, `method` y `state`) separan el tiempo dentro del repositorio del tiempo total de la petición. Se publican:
+
+- JVM: memoria usada, comprometida y máxima; pausas y actividad de GC; número y estado de hilos.
+- Proceso y sistema: uso de CPU (`process_cpu_usage`, `system_cpu_usage`), tiempo de CPU del proceso y cantidad de procesadores.
+- HikariCP: conexiones activas, libres, pendientes, máximas y esperas agotadas (`hikaricp_connections_timeout_total`), además de tiempos de adquisición, creación y uso.
+- Negocio: incidencias creadas por categoría, cambios de estado, fotos subidas e intentos de login fallidos.
+
+Todas las métricas incluyen `application="urbanpulse-backend"`. Las series de las métricas HTTP y de repositorios crecen con rutas, métodos y estados observados, pero no con IDs, emails ni texto libre.
+
+Los contadores de negocio son `incidents_created_events_total` (etiqueta `category`), `incidents_status_changes_total` (`from`, `to`), `incidents_photos_uploaded_total` y `auth_login_failures_total`. Se usa `incidents_created_events_total` porque la versión actual del registro Prometheus de Micrometer reserva el sufijo `created` para su marca temporal de creación. Los tres primeros avanzan después de confirmar la transacción; los fallos de login no llevan etiquetas de usuario. Ninguna métrica HTTP usa IDs de incidencias como URI. La retención local de Prometheus es de 15 días y el receptor remote-write está habilitado para los generadores de carga.
 
 ## Logs
 
@@ -67,7 +88,7 @@ Estas son todas las líneas que escribe el backend.
 
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
 
-Con el nivel por defecto (`INFO`), las lecturas que salen bien no dejan línea. Con `DEBUG`, cada petición deja su `Request completed`, así que ningún endpoint queda sin rastro durante el desarrollo. Contar las lecturas y medir cuánto tardan es tarea de las métricas, que todavía no están implementadas.
+Con el nivel por defecto (`INFO`), las lecturas que salen bien no dejan línea. Con `DEBUG`, cada petición deja su `Request completed`, así que ningún endpoint queda sin rastro durante el desarrollo. El volumen y duración de las lecturas se observan con las métricas descritas arriba.
 
 ### Request id
 

@@ -1,0 +1,31 @@
+---
+status: proposed
+---
+
+# ADR-0028: Métricas del backend con Micrometer y Prometheus
+
+## Contexto
+
+La siguiente fase necesita una línea base medible antes de cambiar consultas, índices o arquitectura. Los logs actuales describen eventos, pero no permiten cuantificar de forma agregable la latencia HTTP, el trabajo de repositorio, el uso de recursos ni los contadores de negocio. La instrumentación debe ser accesible al scrape sin publicar endpoints de gestión junto a la API.
+
+## Opciones consideradas
+
+1. Instrumentar con Actuator/Micrometer, almacenar con Prometheus, visualizar con Grafana y recopilar logs con Loki/Alloy; k6 envía las métricas de carga mediante Prometheus remote write.
+2. Añadir un OpenTelemetry Collector como capa de recepción y traducción. Se descarta porque para esta práctica añade otro servicio sin una fuente de telemetría que lo necesite y duplica la recepción que ya cubre Prometheus.
+3. Usar InfluxDB para las métricas k6. Se descarta porque obligaría a mantener un segundo almacén y un segundo lenguaje de consulta junto al Prometheus que ya recoge las métricas del backend.
+4. Usar ELK para centralizar los logs. Se descarta porque los logs ya son JSON y Loki con Alloy cubre su recogida y consulta con menos infraestructura para el entorno local.
+
+## Decisión
+
+La pila local de observabilidad se ejecuta bajo el perfil Compose `observability`: Actuator/Micrometer en el backend, Prometheus, Grafana, Loki, Alloy y k6. Prometheus recoge las métricas de aplicación y acepta las métricas de k6 mediante remote write. Las tareas de la milestone añaden los servicios y dashboards en entregas separadas; la configuración actual incorpora backend y Prometheus.
+
+La API y Actuator escuchan en puertos separados; Actuator expone únicamente `health`, `info` y `prometheus`. Docker Compose no publica el puerto de gestión. Prometheus scrapea cada 15 segundos, conserva 15 días en un volumen nombrado y arranca con `--web.enable-remote-write-receiver`.
+
+Se habilitan histogramas de latencia HTTP y de repositorios Spring Data, con etiquetas de rutas de plantilla y nombres de métodos. Los contadores de negocio usan categorías y estados, nunca identificadores de entidades. Las métricas de creación, cambio de estado y subida de fotos avanzan después del commit.
+
+## Consecuencias
+
+- Las latencias y recursos pueden consultarse y compararse con PromQL y alimentar el baseline y los experimentos k6.
+- Los histogramas generan varias series por combinación de etiquetas; se mantiene acotada la cardinalidad y se mide antes de interpretar el coste.
+- Prometheus local conserva datos durante 15 días en un volumen nombrado; no sustituye el almacenamiento de métricas de producción.
+- Grafana y Loki/Alloy forman parte de la misma pila local, y se habilitan con sus tareas correspondientes de la milestone.
