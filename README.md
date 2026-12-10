@@ -8,8 +8,12 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] Detalle de una incidencia: título, descripción, categoría, estado, fecha, fotos adjuntas e historial; el operador puede validar, rechazar, priorizar y asignar según el estado.
 - [x] Registro de incidencias con ubicación (GPS o seleccionada en el mapa), categoría opcional y subida de hasta 3 fotografías en el backend.
 - [x] "Mis incidencias" en la app móvil: el ciudadano consulta en páginas acotadas todas las incidencias que ha registrado, incluidas las rechazadas y resueltas, y en su detalle ve el historial completo de cambios de estado, con el motivo del rechazo y la nota de resolución.
+- [x] Lista de incidencias en el panel con filtros por estado, categoría, prioridad y fechas, orden por fecha o prioridad y paginación por cursor (máximo 100 por página).
+- [x] Trabajo del técnico en la app móvil: consulta las incidencias que tiene asignadas, las empieza y las resuelve con una nota de resolución.
 - [x] Cuentas de usuario con roles (ciudadano, operador y técnico) y autenticación con token en la API.
-- [ ] Documentación interactiva de la API (Swagger UI).
+- [x] Documentación interactiva de la API (Swagger UI).
+- [x] Observabilidad del backend: logs estructurados en JSON (ECS) con `X-Request-Id` por petición y métricas de HTTP, JVM, pool de conexiones y negocio en formato Prometheus.
+- [x] Generador de un dataset sintético de millones de incidencias para medir el sistema con carga.
 
 ## Tecnologías
 
@@ -20,6 +24,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 | Spring Security + JWT | Autenticación y permisos por rol en la API | [ADR-0016](docs/adr/0016-autenticacion-con-jwt-propio.md) |
 | Hibernate Spatial | Mapeo JPA de geometrías PostGIS | [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
 | Flyway | Migraciones del esquema de base de datos | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
+| Spring Boot Actuator + Micrometer + Prometheus | Métricas del backend y su recogida en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | springdoc-openapi | Documentación de la API y Swagger UI | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
 | Testcontainers | Pruebas del backend contra PostgreSQL con PostGIS | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
 | React Native + Expo | Aplicación móvil | [ADR-0003](docs/adr/0003-react-native-con-expo-para-frontend.md) |
@@ -35,6 +40,8 @@ docker compose up -d --build  # base de datos + backend + panel web
 cd src/frontend && npx expo start
 ```
 
+Para levantar también Prometheus (`http://localhost:9090`), añade el perfil `observability`: `docker compose --profile observability up -d --build`.
+
 La guía completa está en [docs/development.md](docs/development.md).
 El panel web queda disponible en `http://localhost:8081`. Para desarrollarlo con Vite, se puede ejecutar aparte desde `src/management-panel` con `npm ci` y `npm run dev`.
 
@@ -44,6 +51,8 @@ El panel web queda disponible en `http://localhost:8081`. Para desarrollarlo con
 src/backend/    Backend Spring Boot (sus pruebas están en src/backend/src/test/)
 src/frontend/   Aplicación móvil React Native (Expo)
 src/management-panel/ Panel web React (Vite + Leaflet)
+scripts/        Generador del dataset sintético de incidencias
+observability/  Configuración de Prometheus para el entorno local
 docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, documentos de diseño, requisitos y material de la asignatura
 ```
 
@@ -52,6 +61,9 @@ docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, docu
 - [Arquitectura](docs/architecture.md)
 - [Guía de desarrollo](docs/development.md)
 - [Gestión de errores](docs/error-handling.md)
+- [Observabilidad: logs y métricas](docs/observability.md)
+- [Modelo de datos](docs/data-model/)
+- [Mediciones de rendimiento](docs/benchmarks/)
 - [Guía de despliegue](docs/deployment.md)
 - [Decisiones de arquitectura (ADRs)](docs/adr/)
 - [Documentos de diseño](docs/design-docs/)
