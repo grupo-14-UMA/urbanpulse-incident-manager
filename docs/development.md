@@ -31,10 +31,12 @@ Variables de `.env`:
 | `POSTGRES_USER` | Usuario de la base de datos (compartido con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `SERVER_PORT` | Puerto HTTP del backend | `8080` |
+| `MANAGEMENT_SERVER_PORT` | Puerto interno del backend para health, info y métricas; no se publica al host | `8081` |
 | `LOG_LEVEL` | Nivel de log del código propio del backend (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`); ver [logs del backend](observability.md#logs) | `INFO` |
 | `PHOTOS_DIR` | Carpeta local donde el backend guarda las fotografías cuando se ejecuta fuera de Docker | `./data/photos` |
 | `MANAGEMENT_PANEL_ORIGIN` | Origen permitido por CORS; en Compose sigue el puerto del panel, y para Vite se establece a `http://localhost:5173` | Derivado de `MANAGEMENT_PANEL_PORT` |
 | `MANAGEMENT_PANEL_PORT` | Puerto publicado para el panel en Docker Compose | `8081` |
+| `PROMETHEUS_PORT` | Puerto publicado para Prometheus con el perfil `observability` | `9090` |
 | `JWT_SECRET` | Secreto que firma los tokens de acceso, de al menos 32 bytes. Obligatorio | Valor solo para desarrollo en `.env.example` y Docker Compose |
 
 El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
@@ -48,9 +50,11 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose espera a que PostgreSQL acepte conexiones y a que el backend responda por HTTP antes de iniciar el panel.
+Compose espera a que PostgreSQL acepte conexiones y a que el backend responda en `/actuator/health` por el puerto de gestión antes de iniciar el panel.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y reenvía las peticiones `/api/` al backend dentro de Compose. Los logs de acceso se consultan con `docker compose logs -f panel`.
+
+Para iniciar además Prometheus y observar las métricas del backend, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` (configurable con `PROMETHEUS_PORT`). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. Consulta [observabilidad](observability.md) para las métricas y consultas.
 
 Para ejecutar el backend fuera de Docker con la base de datos en Docker:
 
@@ -73,7 +77,7 @@ La API REST permite registrarse e iniciar sesión, crear y consultar incidencias
 
 ### Cargar incidencias sintéticas
 
-Para explorar las consultas del backend y el panel con muchos datos, asegúrate de que Docker Desktop o Docker Engine esté en ejecución. Arranca todo el entorno y espera a que el backend responda en Swagger UI; su estado saludable solo se alcanza después de aplicar las migraciones y las cuentas locales de desarrollo:
+Para explorar las consultas del backend y el panel con muchos datos, asegúrate de que Docker Desktop o Docker Engine esté en ejecución. Arranca todo el entorno y espera a que el healthcheck de Actuator (`/actuator/health` en el puerto de gestión) indique que el backend está listo; solo alcanza ese estado después de aplicar las migraciones y las cuentas locales de desarrollo:
 
 ```bash
 docker compose up -d --build --wait --wait-timeout 300

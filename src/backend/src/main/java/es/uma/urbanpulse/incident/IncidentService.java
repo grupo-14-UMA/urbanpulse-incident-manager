@@ -25,6 +25,7 @@ import org.springframework.data.domain.Slice;
 import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.category.Category;
 import es.uma.urbanpulse.category.CategoryRepository;
+import es.uma.urbanpulse.observability.BusinessMetrics;
 import es.uma.urbanpulse.incident.api.AssignIncidentRequest;
 import es.uma.urbanpulse.incident.api.AssignedIncidentPageResponse;
 import es.uma.urbanpulse.incident.api.CitizenIncidentPageResponse;
@@ -72,6 +73,7 @@ public class IncidentService {
 	private final UserRepository userRepository;
 	private final StatusChangeRepository statusChangeRepository;
 	private final PhotoStorage photoStorage;
+	private final BusinessMetrics businessMetrics;
 
 	public IncidentService(
 			IncidentRepository incidentRepository,
@@ -79,13 +81,15 @@ public class IncidentService {
 			CategoryRepository categoryRepository,
 			UserRepository userRepository,
 			StatusChangeRepository statusChangeRepository,
-			PhotoStorage photoStorage) {
+			PhotoStorage photoStorage,
+			BusinessMetrics businessMetrics) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
 		this.categoryRepository = categoryRepository;
 		this.userRepository = userRepository;
 		this.statusChangeRepository = statusChangeRepository;
 		this.photoStorage = photoStorage;
+		this.businessMetrics = businessMetrics;
 	}
 
 	/** Registers an incident reported by the given citizen, taken from the token. */
@@ -108,6 +112,7 @@ public class IncidentService {
 		Incident saved = incidentRepository.save(incident);
 		statusChangeRepository.save(new StatusChange(
 				saved, null, IncidentStatus.REPORTED, saved.getReporter(), saved.getCreatedAt(), null));
+		businessMetrics.incidentCreated(category == null ? "uncategorized" : category.getName());
 		log.atInfo().setMessage("Incident created")
 				.addKeyValue("incidentId", saved.getId())
 				.addKeyValue("categoryId", category == null ? null : category.getId())
@@ -280,6 +285,7 @@ public class IncidentService {
 			}
 			throw exception;
 		}
+		businessMetrics.incidentPhotosUploaded(responses.size());
 		return responses;
 	}
 
@@ -418,6 +424,7 @@ public class IncidentService {
 			TokenSubject caller) {
 		statusChangeRepository.save(new StatusChange(incident, previous, incident.getStatus(),
 				userRepository.getReferenceById(caller.userId()), Instant.now().truncatedTo(ChronoUnit.MILLIS), note));
+		businessMetrics.incidentStatusChanged(previous.name(), incident.getStatus().name());
 		log.atInfo().setMessage("Incident status changed")
 				.addKeyValue("incidentId", incident.getId())
 				.addKeyValue("from", previous)

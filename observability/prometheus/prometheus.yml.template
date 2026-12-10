@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: urbanpulse-backend
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [backend:__MANAGEMENT_SERVER_PORT__]

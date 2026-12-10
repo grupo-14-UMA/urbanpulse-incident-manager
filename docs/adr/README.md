@@ -35,3 +35,4 @@ Cada ADR recoge una decisión relevante: su contexto, las opciones consideradas,
 | [0019](0019-ciclo-de-vida-de-la-incidencia.md) | Ciclo de vida de la incidencia | accepted |
 | [0020](0020-paginacion-filtros-e-indices-de-incidencias.md) | Paginación y filtros de incidencias en el servidor | proposed |
 | [0021](0021-carga-sintetica-por-lotes-con-postgresql.md) | Generar datos sintéticos con SQL por lotes | proposed |
+| [0028](0028-metricas-del-backend-con-prometheus.md) | Métricas del backend con Micrometer y Prometheus | proposed |

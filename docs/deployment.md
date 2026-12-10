@@ -55,6 +55,8 @@ docker compose ps
 
 Compose construye la imagen del backend y la del panel, y arranca PostgreSQL con PostGIS (`postgis/postgis`). El backend espera a que la base de datos esté lista antes de arrancar. El panel se compila en una etapa Node y se sirve con Nginx; el navegador lo abre en `http://localhost:8081`. Nginx sirve las rutas de React y reenvía `/api/` al backend dentro de la red de Compose.
 
+Compose comprueba la disponibilidad del backend con `GET /actuator/health` en el puerto de gestión interno (8081 por defecto); este puerto no se publica al host. Para ejecutar Prometheus junto al resto de servicios, usa `docker compose --profile observability up -d --build --wait`; la interfaz se publica en `http://localhost:9090` por defecto. Los puertos se pueden cambiar con `MANAGEMENT_SERVER_PORT` y `PROMETHEUS_PORT` en `.env`. Consulta [observabilidad](observability.md) para las métricas y la configuración del perfil.
+
 Las migraciones V7 y V8 del listado de incidencias requieren una ventana de mantenimiento en bases de datos con información. V7 añade columnas generadas almacenadas y PostgreSQL puede reescribir toda la tabla `Incident`; V8 crea los índices de paginación. Detén las instancias del backend que aceptan escrituras mientras se aplican ambas migraciones y vuelve a iniciarlas cuando Flyway termine. La duración depende del tamaño de la tabla y del almacenamiento.
 
 El panel también puede ejecutarse en modo desarrollo con Vite en `http://localhost:5173`. Para ese modo, establece `MANAGEMENT_PANEL_ORIGIN=http://localhost:5173` en `.env` y recrea el backend; el valor predeterminado autoriza el origen del panel servido por Compose (`http://localhost:8081`).
@@ -77,7 +79,9 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos | `urbanpulse` |
 | `DB_PORT` | Puerto del equipo en el que se publica PostgreSQL | `5432` |
 | `SERVER_PORT` | Puerto del equipo en el que se publica el backend | `8080` |
+| `MANAGEMENT_SERVER_PORT` | Puerto de gestión del backend dentro del contenedor; no se publica | `8081` |
 | `MANAGEMENT_PANEL_PORT` | Puerto del equipo en el que se publica el panel | `8081` |
+| `PROMETHEUS_PORT` | Puerto del equipo para Prometheus con el perfil `observability` | `9090` |
 | `MANAGEMENT_PANEL_ORIGIN` | Origen permitido por CORS para el panel; por defecto sigue `MANAGEMENT_PANEL_PORT` | `http://localhost:8081` |
 
 Dentro de Compose el backend siempre se conecta a `db:5432` y escucha en el puerto `8080`; `DB_HOST` solo se usa al ejecutar el backend fuera de Docker.
@@ -88,6 +92,8 @@ El fichero `.env` no se versiona. Los valores por defecto solo sirven para el en
 
 - [ ] `docker compose ps` muestra `db` como `healthy`, `backend` y `panel` en marcha.
 - [ ] El panel carga en `http://localhost:8081` y puede iniciar sesión y consultar la API.
+- [ ] El healthcheck de Compose consulta `/actuator/health` en el puerto de gestión del backend.
+- [ ] Si se activa el perfil `observability`, Prometheus carga en `http://localhost:9090` y su objetivo del backend aparece `UP` en `/targets`.
 - [ ] Swagger UI carga en `http://localhost:8080/swagger-ui.html`.
 - [ ] `docker compose logs panel` muestra los logs de acceso de Nginx.
 - [ ] No hay errores en `docker compose logs backend`.
