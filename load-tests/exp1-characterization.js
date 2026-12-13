@@ -37,7 +37,8 @@ export function setup() {
   const citizens = [], operators = [], technicians = [];
   if (vus > 200) throw new Error('VUS cannot exceed the 200 seeded benchmark actors per role');
   if (['mine', 'photos'].includes(operation)) {
-    for (let i = 1; i <= vus; i++) citizens.push(login('ciudadano.sintetico.000001@urbanpulse.test'));
+    const token = login('ciudadano.sintetico.000001@urbanpulse.test');
+    for (let i = 1; i <= vus; i++) citizens.push(token);
   } else if (operation === 'create') {
     for (let i = 1; i <= vus; i++) citizens.push(login(`ciudadano.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
   }
