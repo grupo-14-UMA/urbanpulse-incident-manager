@@ -124,3 +124,23 @@ docker compose logs --no-log-prefix backend | jq -R 'fromjson? | select(.request
 # Solo los errores
 docker compose logs --no-log-prefix backend | jq -R 'fromjson? | select(.log.level == "ERROR")'
 ```
+
+## Pruebas de carga
+
+El benchmark se ejecuta en una única máquina con Docker Compose y un proyecto aislado (`urbanpulse-bench`). En ese proyecto, `backend` y `db` tienen **2 CPU y 2 GB de memoria cada uno** (`cpus: 2`, `mem_limit: 2g` en `docker-compose.benchmark.yml`). k6 corre en su propio contenedor, sin esos límites. Los resultados incluyen los límites, el commit, la operación, el tamaño de datos y la repetición. Hace falta Docker con Compose, Node.js para el generador y espacio libre para cuatro dumps; no hace falta instalar k6.
+
+Desde la raíz del repositorio:
+
+```bash
+scripts/bench/prepare.sh
+scripts/bench/run.sh exp1 1m
+scripts/bench/run.sh exp1 1m
+scripts/bench/run.sh exp1 1m
+node scripts/bench/report.mjs
+```
+
+`prepare.sh` crea una base vacía para cada tamaño (1k, 10k, 100k y 1M incidencias), aplica las migraciones, añade usuarios de benchmark, ejecuta el generador sintético y guarda un `pg_dump -Fc` en `data/bench/`. Esa carpeta está ignorada por Git. El script usa puertos 15432, 18080, 18081 y 19090 para no interferir con el entorno habitual. Solo se debe ejecutar sobre el proyecto Docker aislado `urbanpulse-bench`.
+
+`run.sh` elige automáticamente la siguiente repetición. Cada operación se mide sola: restaura el dump, espera a `/actuator/health`, calienta durante 30 s, restaura de nuevo y mide con 10 VUs durante 2 min, con una pausa de 1 s por iteración. La restauración también elimina las fotos del volumen aislado. Las nueve operaciones de exp1 se ejecutan secuencialmente. Los JSON y los informes HTML quedan en `docs/benchmarks/results/exp1/<tamaño>/<repetición>/`. El JSON contiene métricas de la operación medida (`bench_duration`, `bench_requests`, `bench_errors`); la autenticación y las consultas de preparación se etiquetan como `stage=setup` y no se usan en la tabla. El script `report.mjs` calcula la media y el intervalo mínimo–máximo de las tres repeticiones de 1M.
+
+k6 envía las métricas de la medición al receptor Prometheus remote write del perfil `observability`, con p50, p95 y p99. El receptor de Prometheus está habilitado por Compose. Prometheus conserva esas series junto a las métricas del backend; el dashboard de Grafana corresponde a #144. Los informes HTML se conservan solo si su tamaño es razonable; los dumps y los datos de fotos no se versionan.
