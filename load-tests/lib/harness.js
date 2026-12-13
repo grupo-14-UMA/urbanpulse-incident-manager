@@ -52,8 +52,13 @@ export function payload(vu, iteration) {
 export function summary(data) {
   if (__ENV.WARMUP === '1') return {};
   const path = `/results/${__ENV.EXPERIMENT}/${__ENV.SIZE}/${__ENV.REPETITION}/${__ENV.OPERATION}.json`;
+  const duration = __ENV.DURATION || '2m';
+  const match = duration.match(/^(\d+)(ms|s|m|h)$/);
+  if (!match) throw new Error(`Unsupported DURATION: ${duration}`);
+  const measurementDurationMs = Number(match[1]) * ({ ms: 1, s: 1000, m: 60000, h: 3600000 })[match[2]];
   return { [path]: JSON.stringify({ experiment: __ENV.EXPERIMENT, size: __ENV.SIZE,
     repetition: __ENV.REPETITION, commit: __ENV.GIT_COMMIT, operation: __ENV.OPERATION,
+    measurementDurationMs,
     limits: { backend: { cpus: 2, memory: '2g' }, db: { cpus: 2, memory: '2g' } },
     metrics: data.metrics, state: data.state }, null, 2) };
 }

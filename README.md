@@ -45,6 +45,7 @@ src/backend/    Backend Spring Boot (sus pruebas están en src/backend/src/test/
 src/frontend/   Aplicación móvil React Native (Expo)
 src/management-panel/ Panel web React (Vite + Leaflet)
 docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, documentos de diseño, requisitos y material de la asignatura
+load-tests/     Escenarios k6 y utilidades para pruebas de carga
 ```
 
 ## Documentación

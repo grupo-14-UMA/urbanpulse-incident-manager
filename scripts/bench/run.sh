@@ -8,7 +8,7 @@ size=${2:-}
 size_count "$size" >/dev/null
 cd "$BENCH_ROOT"
 test -s "$BENCH_DATA/$size.dump" || { echo "Missing dump for $size; run scripts/bench/prepare.sh" >&2; exit 1; }
-"${COMPOSE[@]}" up -d --wait db prometheus
+"${COMPOSE[@]}" up -d --build --wait db prometheus backend
 commit=$(git rev-parse HEAD)
 results="$BENCH_ROOT/docs/benchmarks/results/$experiment/$size"
 repetition=1

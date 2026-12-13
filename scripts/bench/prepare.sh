@@ -14,7 +14,6 @@ for size in 1k 10k 100k 1m; do
   wait_backend
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/bench/seed-benchmark-actors.sql
   node scripts/generate-synthetic-incidents.mjs "$count"
-  "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/bench/seed-benchmark-actors.sql
   "${COMPOSE[@]}" exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$BENCH_DATA/$size.dump.tmp"
   mv "$BENCH_DATA/$size.dump.tmp" "$BENCH_DATA/$size.dump"
   echo "Saved $BENCH_DATA/$size.dump"
