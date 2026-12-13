@@ -13,6 +13,9 @@ const durationSeconds = (() => {
   return Number(match[1]) * ({ ms: 0.001, s: 1, m: 60, h: 3600 })[match[2]];
 })();
 const maxIterationsPerVu = Math.ceil(durationSeconds) + 1;
+const incidentCount = ({ '1k': 1_000, '10k': 10_000, '100k': 100_000, '1m': 1_000_000 })[__ENV.SIZE || '1m'];
+if (!incidentCount) throw new Error(`Unknown SIZE: ${__ENV.SIZE}`);
+const syntheticCitizenCount = Math.min(1_000, Math.ceil(incidentCount / 1_000));
 export const options = {
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
   scenarios: { [operation]: { executor: 'constant-vus', vus, duration } },
@@ -37,8 +40,14 @@ export function setup() {
   const citizens = [], operators = [], technicians = [];
   if (vus > 200) throw new Error('VUS cannot exceed the 200 seeded benchmark actors per role');
   if (['mine', 'photos'].includes(operation)) {
-    const token = login('ciudadano.sintetico.000001@urbanpulse.test');
-    for (let i = 1; i <= vus; i++) citizens.push(token);
+    const tokensByCitizen = new Map();
+    for (let i = 0; i < vus; i++) {
+      const citizenNumber = (i % syntheticCitizenCount) + 1;
+      if (!tokensByCitizen.has(citizenNumber)) {
+        tokensByCitizen.set(citizenNumber, login(`ciudadano.sintetico.${String(citizenNumber).padStart(6, '0')}@urbanpulse.test`));
+      }
+      citizens.push(tokensByCitizen.get(citizenNumber));
+    }
   } else if (operation === 'create') {
     for (let i = 1; i <= vus; i++) citizens.push(login(`ciudadano.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
   }
@@ -63,17 +72,30 @@ export function setup() {
     if (state.validateIds.length < requiredIds) throw new Error(`Insufficient REPORTED incidents: need ${requiredIds} for ${duration} at ${vus} VUs, found ${state.validateIds.length}`);
   }
   if (operation === 'photos') {
-    state.photoIds = [];
-    for (let i = 0; i < vus; i++) {
+    const vuCitizens = Array.from({ length: vus }, (_, i) => (i % syntheticCitizenCount) + 1);
+    const incidentsPerVu = Math.ceil(maxIterationsPerVu / 3);
+    const vusPerCitizen = new Map();
+    for (const citizenNumber of vuCitizens) vusPerCitizen.set(citizenNumber, (vusPerCitizen.get(citizenNumber) || 0) + 1);
+    const idsByCitizen = new Map();
+    for (const [citizenNumber, vuCount] of vusPerCitizen) {
       const ids = [];
-      for (let page = 0; page < 4; page++) {
-        const result = setupGet(`/api/incidents/mine?page=${page}&size=50`, citizens[i], '/api/incidents/mine');
+      const requiredIds = vuCount * incidentsPerVu;
+      let page = 0, hasMore = true;
+      while (ids.length < requiredIds && hasMore) {
+        const result = setupGet(`/api/incidents/mine?page=${page++}&size=100`, citizens[vuCitizens.indexOf(citizenNumber)], '/api/incidents/mine');
         ids.push(...result.incidents.map(item => item.id));
-        if (!result.hasMore) break;
+        hasMore = result.hasMore;
       }
-      if (ids.length === 0) throw new Error(`No owned incidents available for citizen ${i + 1}`);
-      state.photoIds.push(ids);
+      if (ids.length < requiredIds) throw new Error(`Insufficient owned incidents for citizen ${citizenNumber}: need ${requiredIds} disjoint IDs for ${duration} at ${vus} VUs, found ${ids.length}`);
+      idsByCitizen.set(citizenNumber, ids);
     }
+    const usedPerCitizen = new Map();
+    state.photoIds = vuCitizens.map(citizenNumber => {
+      const offset = usedPerCitizen.get(citizenNumber) || 0;
+      usedPerCitizen.set(citizenNumber, offset + 1);
+      const start = offset * incidentsPerVu;
+      return idsByCitizen.get(citizenNumber).slice(start, start + incidentsPerVu);
+    });
   }
   if (operation === 'detail') {
     const page = setupGet('/api/incidents?size=100&sortBy=createdAt&sortDirection=asc', operators[0], '/api/incidents');
@@ -122,8 +144,7 @@ export default function (state) {
     }
     case 'photos': {
       route = '/api/incidents/{id}/photos'; expected = 201;
-      const pool = state.photoIds[index];
-      const id = pool[__ITER % pool.length];
+      const id = state.photoIds[index][Math.floor(__ITER / 3)];
       if (!id) throw new Error('Photo pool exhausted');
       const body = { photos: http.file(jpeg, 'photo.jpg', 'image/jpeg') };
       response = http.post(url(`/api/incidents/${id}/photos`), body,
@@ -132,7 +153,7 @@ export default function (state) {
     }
     case 'login':
       route = '/api/auth/login';
-      response = http.post(url(route), JSON.stringify({ email: 'ciudadano.bench.001@urbanpulse.test', password: 'urbanpulse-dev' }),
+      response = http.post(url(route), JSON.stringify({ email: `ciudadano.bench.${String(__VU).padStart(3, '0')}@urbanpulse.test`, password: 'urbanpulse-dev' }),
         { headers: { 'Content-Type': 'application/json' }, tags: { name: route, stage: 'measured' } });
       break;
   }
