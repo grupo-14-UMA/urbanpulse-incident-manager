@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # ADR-0020: Paginar y filtrar las incidencias en el servidor
