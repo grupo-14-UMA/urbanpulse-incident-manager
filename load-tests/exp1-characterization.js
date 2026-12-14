@@ -82,7 +82,7 @@ export function setup() {
       const requiredIds = vuCount * incidentsPerVu;
       let page = 0, hasMore = true;
       while (ids.length < requiredIds && hasMore) {
-        const result = setupGet(`/api/incidents/mine?page=${page++}&size=100`, citizens[vuCitizens.indexOf(citizenNumber)], '/api/incidents/mine');
+        const result = setupGet(`/api/incidents/mine?page=${page++}&size=50`, citizens[vuCitizens.indexOf(citizenNumber)], '/api/incidents/mine');
         ids.push(...result.incidents.map(item => item.id));
         hasMore = result.hasMore;
       }
