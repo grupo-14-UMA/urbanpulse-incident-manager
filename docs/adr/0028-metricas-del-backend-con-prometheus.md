@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 ---
 
 # ADR-0028: Métricas del backend con Micrometer y Prometheus
