@@ -17,7 +17,7 @@ La siguiente fase necesita una línea base medible antes de cambiar consultas, �
 
 ## Decisión
 
-La pila local de observabilidad se ejecuta bajo el perfil Compose `observability`: Actuator/Micrometer en el backend, Prometheus, Grafana, Loki, Alloy y k6. Prometheus recoge las métricas de aplicación y acepta las métricas de k6 mediante remote write. Las tareas de la milestone añaden los servicios y dashboards en entregas separadas; la configuración actual incorpora backend y Prometheus.
+El perfil Compose `observability` ejecuta Prometheus junto al backend instrumentado con Actuator/Micrometer. El archivo `docker-compose.benchmark.yml` limita backend y base de datos, y ejecuta k6 en un contenedor aparte; k6 envía sus métricas a Prometheus mediante remote write. Grafana, Loki y Alloy corresponden a tareas posteriores.
 
 La API y Actuator escuchan en puertos separados; Actuator expone únicamente `health`, `info` y `prometheus`. Docker Compose no publica el puerto de gestión. Prometheus scrapea cada 15 segundos, conserva 15 días en un volumen nombrado y arranca con `--web.enable-remote-write-receiver`.
 
