@@ -13,7 +13,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] Cuentas de usuario con roles (ciudadano, operador y técnico) y autenticación con token en la API.
 - [x] Documentación interactiva de la API (Swagger UI).
 - [x] Observabilidad del backend: logs estructurados en JSON (ECS) con `X-Request-Id` por petición y métricas de HTTP, JVM, pool de conexiones y negocio en formato Prometheus.
-- [x] Generador de un dataset sintético de millones de incidencias para medir el sistema con carga.
+- [x] Generador de un dataset sintético de millones de incidencias y pruebas de carga reproducibles con k6 sobre 1k, 10k, 100k y 1M incidencias.
 
 ## Tecnologías
 
@@ -25,6 +25,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 | Hibernate Spatial | Mapeo JPA de geometrías PostGIS | [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
 | Flyway | Migraciones del esquema de base de datos | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
 | Spring Boot Actuator + Micrometer + Prometheus | Métricas del backend y su recogida en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
+| k6 | Pruebas de carga cuyas métricas recoge Prometheus | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | springdoc-openapi | Documentación de la API y Swagger UI | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
 | Testcontainers | Pruebas del backend contra PostgreSQL con PostGIS | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
 | React Native + Expo | Aplicación móvil | [ADR-0003](docs/adr/0003-react-native-con-expo-para-frontend.md) |
@@ -51,10 +52,10 @@ El panel web queda disponible en `http://localhost:8081`. Para desarrollarlo con
 src/backend/    Backend Spring Boot (sus pruebas están en src/backend/src/test/)
 src/frontend/   Aplicación móvil React Native (Expo)
 src/management-panel/ Panel web React (Vite + Leaflet)
-scripts/        Generador del dataset sintético de incidencias
+scripts/        Generador del dataset sintético y scripts que preparan y ejecutan las pruebas de carga
+load-tests/     Escenarios k6 y utilidades para pruebas de carga
 observability/  Configuración de Prometheus para el entorno local
 docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, documentos de diseño, requisitos y material de la asignatura
-load-tests/     Escenarios k6 y utilidades para pruebas de carga
 ```
 
 ## Documentación
@@ -62,7 +63,7 @@ load-tests/     Escenarios k6 y utilidades para pruebas de carga
 - [Arquitectura](docs/architecture.md)
 - [Guía de desarrollo](docs/development.md)
 - [Gestión de errores](docs/error-handling.md)
-- [Observabilidad: logs y métricas](docs/observability.md)
+- [Observabilidad: logs, métricas y pruebas de carga](docs/observability.md)
 - [Modelo de datos](docs/data-model/)
 - [Mediciones de rendimiento](docs/benchmarks/)
 - [Guía de despliegue](docs/deployment.md)
