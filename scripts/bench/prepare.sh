@@ -20,7 +20,14 @@ for size in "${sizes[@]}"; do
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/bench/seed-benchmark-actors.sql
-  node scripts/generate-synthetic-incidents.mjs "$count"
+  node_command=node
+  if ! command -v "$node_command" >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
+    windows_node=$(cmd.exe /c where node 2>/dev/null | tr -d '\r' | head -n 1)
+    if [[ -n "$windows_node" ]] && command -v cygpath >/dev/null 2>&1; then
+      node_command=$(cygpath -u "$windows_node")
+    fi
+  fi
+  "$node_command" scripts/generate-synthetic-incidents.mjs "$count"
   "${COMPOSE[@]}" exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$BENCH_DATA/$size.dump.tmp"
   mv "$BENCH_DATA/$size.dump.tmp" "$BENCH_DATA/$size.dump"
   echo "Saved $BENCH_DATA/$size.dump"
