@@ -30,11 +30,10 @@ urbanpulse_indexes:
     - table_name: {usage: "LABEL", description: "Table"}
     - idx_scan: {usage: "COUNTER", description: "Index scans"}
 urbanpulse_stat_statements:
-  query: "SELECT queryid::text AS query_id, left(min(query), 200) AS query, sum(calls) AS calls, sum(total_exec_time) AS total_time_ms, sum(total_exec_time) / NULLIF(sum(calls), 0) AS mean_time_ms, sum(rows) AS rows FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) GROUP BY queryid ORDER BY sum(total_exec_time) DESC LIMIT 50"
+  query: "SELECT 'top_50' AS query_group, COALESCE(sum(calls), 0) AS calls, COALESCE(sum(total_time_ms), 0) AS total_time_ms, COALESCE(sum(total_time_ms) / NULLIF(sum(calls), 0), 0) AS mean_time_ms, COALESCE(sum(rows), 0) AS rows FROM (SELECT calls, total_exec_time AS total_time_ms, rows FROM pg_stat_statements WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database()) ORDER BY total_exec_time DESC LIMIT 50) AS top_queries"
   metrics:
-    - query_id: {usage: "LABEL", description: "Query identifier"}
-    - query: {usage: "LABEL", description: "Normalized query"}
-    - calls: {usage: "COUNTER", description: "Calls"}
-    - total_time_ms: {usage: "COUNTER", description: "Total execution time in milliseconds"}
+    - query_group: {usage: "LABEL", description: "Fixed group of the 50 queries with the highest total execution time"}
+    - calls: {usage: "GAUGE", description: "Calls across the current top 50 queries"}
+    - total_time_ms: {usage: "GAUGE", description: "Total execution time in milliseconds across the current top 50 queries"}
     - mean_time_ms: {usage: "GAUGE", description: "Mean execution time in milliseconds"}
-    - rows: {usage: "COUNTER", description: "Rows returned or affected"}
+    - rows: {usage: "GAUGE", description: "Rows returned or affected across the current top 50 queries"}
