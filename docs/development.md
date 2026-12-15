@@ -30,6 +30,8 @@ Variables de `.env`:
 | `POSTGRES_DB` | Nombre de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_USER` | Usuario de la base de datos (compartido con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
+| `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
+| `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
 | `SERVER_PORT` | Puerto HTTP del backend | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto interno del backend para health, info y métricas; no se publica al host | `8081` |
 | `LOG_LEVEL` | Nivel de log del código propio del backend (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`); ver [logs del backend](observability.md#logs) | `INFO` |
@@ -54,7 +56,7 @@ Compose espera a que PostgreSQL acepte conexiones y a que el backend responda en
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y reenvía las peticiones `/api/` al backend dentro de Compose. Los logs de acceso se consultan con `docker compose logs -f panel`.
 
-Para iniciar además Prometheus y observar las métricas del backend, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` (configurable con `PROMETHEUS_PORT`). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. Consulta [observabilidad](observability.md) para las métricas y consultas.
+Para iniciar Prometheus, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` (configurable con `PROMETHEUS_PORT`). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol `pg_monitor` y activa `pg_stat_statements`; Flyway intenta crear su extensión con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas y consultas.
 
 Para ejecutar el backend fuera de Docker con la base de datos en Docker:
 
