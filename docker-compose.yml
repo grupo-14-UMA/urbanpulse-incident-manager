@@ -108,6 +108,22 @@ services:
       db:
         condition: service_healthy
 
+  # Same exporter image, only for pg_stat_statements: Prometheus scrapes it once an hour.
+  postgres-exporter-statements:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    profiles: [observability]
+    command: ["--disable-default-metrics", "--disable-settings-metrics"]
+    environment:
+      DATA_SOURCE_URI: db:5432/${POSTGRES_DB:-urbanpulse}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_MONITOR_USER:-urbanpulse_monitor}
+      DATA_SOURCE_PASS: ${POSTGRES_MONITOR_PASSWORD:-urbanpulse_monitor}
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres-exporter/queries.yaml
+    volumes:
+      - ./observability/postgres/queries-statements.yaml:/etc/postgres-exporter/queries.yaml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.51.0
     profiles: [observability]

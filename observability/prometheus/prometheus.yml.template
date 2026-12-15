@@ -9,6 +9,15 @@ scrape_configs:
   - job_name: postgres
     static_configs:
       - targets: [postgres-exporter:9187]
+  - job_name: postgres-statements
+    scrape_interval: 1h
+    scrape_timeout: 30s
+    static_configs:
+      - targets: [postgres-exporter-statements:9187]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: urbanpulse_stat_statements_.*
+        action: keep
   - job_name: cadvisor
     static_configs:
       - targets: [cadvisor:8080]
