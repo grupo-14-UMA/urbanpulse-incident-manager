@@ -34,8 +34,22 @@ restore_dump() {
   local size=$1
   test -s "$BENCH_DATA/$size.dump" || { echo "Missing $BENCH_DATA/$size.dump; run prepare.sh" >&2; return 1; }
   "${COMPOSE[@]}" stop backend >/dev/null
-  # pg_restore cleans all database objects and recreates the exact saved snapshot.
-  "${COMPOSE[@]}" exec -T db sh -c 'pg_restore --exit-on-error --clean --if-exists --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BENCH_DATA/$size.dump"
+  if "${COMPOSE[@]}" exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''${POSTGRES_DB}_bench_template'\''" | grep -q 1'; then
+    "${COMPOSE[@]}" exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" --template "$POSTGRES_DB"_bench_template "$POSTGRES_DB"'
+    "${COMPOSE[@]}" up -d backend >/dev/null
+    wait_backend
+    return
+  fi
+  # Migrate an empty database first, then replace only application data with
+  # the snapshot. Restoring the schema before Flyway starts makes Flyway try
+  # to apply V1 over tables that already exist.
+  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+  "${COMPOSE[@]}" up -d backend >/dev/null
+  wait_backend
+  "${COMPOSE[@]}" stop backend >/dev/null
+  "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c '\''TRUNCATE TABLE "StatusChange", "Incident", "Attachment", "Category", "User", "Role", "Status", flyway_schema_history CASCADE'\''' >/dev/null
+  "${COMPOSE[@]}" exec -T db sh -c 'pg_restore --data-only --disable-triggers --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BENCH_DATA/$size.dump"
+  "${COMPOSE[@]}" exec -T db sh -c 'createdb -U "$POSTGRES_USER" --template "$POSTGRES_DB" "${POSTGRES_DB}_bench_template"'
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend
 }

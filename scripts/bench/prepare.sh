@@ -4,7 +4,14 @@ source "$(dirname "$0")/common.sh"
 mkdir -p "$BENCH_DATA"
 cd "$BENCH_ROOT"
 
-for size in 1k 10k 100k 1m; do
+if (( $# == 0 )); then
+  sizes=(1k 10k 100k 1m)
+else
+  sizes=("$@")
+  for size in "${sizes[@]}"; do size_count "$size" >/dev/null; done
+fi
+
+for size in "${sizes[@]}"; do
   count=$(size_count "$size")
   echo "Preparing $size ($count incidents)"
   "${COMPOSE[@]}" up -d --build --wait db backend prometheus
