@@ -13,7 +13,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./observability/postgres/monitor-role.sh:/docker-entrypoint-initdb.d/10-monitor-role.sh:ro
-      - ./observability/postgres/extension.sql:/docker-entrypoint-initdb.d/20-pg-stat-statements.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
