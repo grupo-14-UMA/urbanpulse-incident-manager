@@ -1,14 +1,18 @@
 services:
   db:
     image: postgis/postgis:17-3.5
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top", "-c", "pg_stat_statements.max=5000"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-urbanpulse}
       POSTGRES_USER: ${POSTGRES_USER:-urbanpulse}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-urbanpulse}
+      POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER:-urbanpulse_monitor}
+      POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD:-urbanpulse_monitor}
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./observability/postgres/monitor-role.sh:/docker-entrypoint-initdb.d/10-monitor-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -26,6 +30,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-urbanpulse}
       POSTGRES_USER: ${POSTGRES_USER:-urbanpulse}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-urbanpulse}
+      POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER:-urbanpulse_monitor}
+      POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD:-urbanpulse_monitor}
       MANAGEMENT_PANEL_ORIGIN: ${MANAGEMENT_PANEL_ORIGIN:-http://localhost:${MANAGEMENT_PANEL_PORT:-8081}}
       MANAGEMENT_SERVER_PORT: ${MANAGEMENT_SERVER_PORT:-8081}
       SERVER_PORT: 8080
@@ -87,6 +93,50 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    profiles: [observability]
+    environment:
+      DATA_SOURCE_URI: db:5432/${POSTGRES_DB:-urbanpulse}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_MONITOR_USER:-urbanpulse_monitor}
+      DATA_SOURCE_PASS: ${POSTGRES_MONITOR_PASSWORD:-urbanpulse_monitor}
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres-exporter/queries.yaml
+    volumes:
+      - ./observability/postgres/queries.yaml:/etc/postgres-exporter/queries.yaml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Same exporter image, only for pg_stat_statements: Prometheus scrapes it once an hour.
+  postgres-exporter-statements:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    profiles: [observability]
+    command: ["--disable-default-metrics", "--disable-settings-metrics"]
+    environment:
+      DATA_SOURCE_URI: db:5432/${POSTGRES_DB:-urbanpulse}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_MONITOR_USER:-urbanpulse_monitor}
+      DATA_SOURCE_PASS: ${POSTGRES_MONITOR_PASSWORD:-urbanpulse_monitor}
+      PG_EXPORTER_EXTEND_QUERY_PATH: /etc/postgres-exporter/queries.yaml
+    volumes:
+      - ./observability/postgres/queries-statements.yaml:/etc/postgres-exporter/queries.yaml:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.51.0
+    profiles: [observability]
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    command: ["--docker_only=true", "--store_container_labels=true", "--housekeeping_interval=15s"]
 
 volumes:
   postgres_data:
