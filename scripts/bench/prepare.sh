@@ -21,10 +21,18 @@ for size in "${sizes[@]}"; do
   wait_backend
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/bench/seed-benchmark-actors.sql
   node_command=node
-  if ! command -v "$node_command" >/dev/null 2>&1 && command -v cmd.exe >/dev/null 2>&1; then
-    windows_node=$(cmd.exe /c where node 2>/dev/null | tr -d '\r' | head -n 1)
-    if [[ -n "$windows_node" ]] && command -v cygpath >/dev/null 2>&1; then
-      node_command=$(cygpath -u "$windows_node")
+  if ! command -v "$node_command" >/dev/null 2>&1; then
+    for candidate in "/c/Program Files/nodejs/node.exe" "/c/Program Files (x86)/nodejs/node.exe"; do
+      if [[ -x "$candidate" ]]; then
+        node_command=$candidate
+        break
+      fi
+    done
+    if [[ "$node_command" == node ]] && command -v cmd.exe >/dev/null 2>&1; then
+      windows_node=$(cmd.exe /c where node 2>/dev/null | tr -d '\r' | head -n 1)
+      if [[ -n "$windows_node" ]] && command -v cygpath >/dev/null 2>&1; then
+        node_command=$(cygpath -u "$windows_node")
+      fi
     fi
   fi
   "$node_command" scripts/generate-synthetic-incidents.mjs "$count"
