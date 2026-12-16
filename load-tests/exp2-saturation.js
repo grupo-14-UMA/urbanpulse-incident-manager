@@ -56,7 +56,7 @@ function scenarioFor(variantName) {
     },
   };
   if (variantName === '2b') {
-    if (!Number.isInteger(rate) || rate < 25 || rate > 200) throw new Error('RATE must be 25, 50, 100 or 200');
+    if (!Number.isInteger(rate) || rate < 10 || rate > 200) throw new Error('RATE must be an integer from 10 to 200');
     const allocation = arrivalVUs(rate);
     return {
       capacity: {

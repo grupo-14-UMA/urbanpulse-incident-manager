@@ -19,8 +19,8 @@ if [[ "$experiment" == exp2 ]]; then
   }
   rate=${BENCH_RATE:-25}
   if [[ "$variant" == 2b ]]; then
-    [[ "$rate" == 25 || "$rate" == 50 || "$rate" == 100 || "$rate" == 200 ]] || {
-      echo 'BENCH_RATE must be 25, 50, 100 or 200' >&2; exit 2;
+    [[ "$rate" =~ ^[0-9]+$ ]] && (( rate >= 10 && rate <= 200 )) || {
+      echo 'BENCH_RATE must be an integer from 10 to 200' >&2; exit 2;
     }
     configuration="$variant-rate-$rate"
   else
