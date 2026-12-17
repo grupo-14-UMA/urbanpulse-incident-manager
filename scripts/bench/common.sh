@@ -39,3 +39,32 @@ restore_dump() {
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend
 }
+
+psql_db() {
+  "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
+}
+
+# Experiment 4 variant "index": the partial GiST index proposed in #132, on the same restored dump.
+apply_variant() {
+  [[ "$1" == index ]] || return 0
+  psql_db -f - < "$BENCH_ROOT/scripts/bench/exp4-partial-index.sql" >/dev/null
+}
+
+# Statistics of the measured run only: restores leave counters from the restore itself.
+reset_db_stats() {
+  psql_db -q -c 'SELECT pg_stat_reset()' >/dev/null
+  if [[ "$(psql_db -At -c "SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements'")" == 1 ]]; then
+    psql_db -q -c 'SELECT pg_stat_statements_reset()' >/dev/null
+  fi
+}
+
+# Index usage always; per-query statistics when pg_stat_statements is installed (#145).
+dump_db_stats() {
+  local prefix=$1
+  psql_db -c 'SELECT relname, indexrelname, idx_scan, idx_tup_read, idx_tup_fetch, pg_size_pretty(pg_relation_size(indexrelid)) AS size FROM pg_stat_user_indexes WHERE relname = '"'Incident'"' ORDER BY idx_scan DESC' > "$prefix.index-usage.txt"
+  if [[ "$(psql_db -At -c "SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements'")" == 1 ]]; then
+    psql_db -c 'SELECT calls, round(mean_exec_time::numeric, 3) AS mean_ms, round(total_exec_time::numeric, 1) AS total_ms, rows, shared_blks_hit, shared_blks_read, left(query, 200) AS query FROM pg_stat_statements WHERE query ILIKE '"'%Incident%'"' ORDER BY total_exec_time DESC LIMIT 20' > "$prefix.pg-stat-statements.txt"
+  else
+    echo 'pg_stat_statements is not installed in this database' > "$prefix.pg-stat-statements.txt"
+  fi
+}
