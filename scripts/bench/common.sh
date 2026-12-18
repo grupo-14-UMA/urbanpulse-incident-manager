@@ -34,7 +34,7 @@ restore_dump() {
   local size=$1
   test -s "$BENCH_DATA/$size.dump" || { echo "Missing $BENCH_DATA/$size.dump; run prepare.sh" >&2; return 1; }
   "${COMPOSE[@]}" stop backend >/dev/null
-  if "${COMPOSE[@]}" exec -T db sh -c 'template="${POSTGRES_DB}_bench_template_$1"; psql -v template="$template" -U "$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = :'\''template'\''" | grep -q 1' sh "$size"; then
+  if "${COMPOSE[@]}" exec -T db sh -c 'template="${POSTGRES_DB}_bench_template_$1"; psql -U "$POSTGRES_USER" -d postgres -tAc "SELECT datname FROM pg_database" | grep -Fxq "$template"' sh "$size"; then
     "${COMPOSE[@]}" exec -T db sh -c 'template="${POSTGRES_DB}_bench_template_$1"; dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" --template "$template" "$POSTGRES_DB"' sh "$size"
     "${COMPOSE[@]}" up -d backend >/dev/null
     wait_backend

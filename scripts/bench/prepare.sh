@@ -23,7 +23,7 @@ for size in "${sizes[@]}"; do
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/bench/seed-benchmark-actors.sql
   node_command=node
   if ! command -v "$node_command" >/dev/null 2>&1; then
-    for candidate in "/c/Program Files/nodejs/node.exe" "/c/Program Files (x86)/nodejs/node.exe"; do
+    for candidate in "/c/Program Files/nodejs/node.exe" "/c/Program Files (x86)/nodejs/node.exe" "/mnt/c/Program Files/nodejs/node.exe" "/mnt/c/Program Files (x86)/nodejs/node.exe"; do
       if [[ -x "$candidate" ]]; then
         node_command=$candidate
         break
