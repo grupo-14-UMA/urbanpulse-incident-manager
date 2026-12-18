@@ -16,6 +16,7 @@ for size in "${sizes[@]}"; do
   echo "Preparing $size ($count incidents)"
   "${COMPOSE[@]}" up -d --build --wait db backend prometheus
   "${COMPOSE[@]}" stop backend >/dev/null
+  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "${POSTGRES_DB}_bench_template_$1"' sh "$size"
   "${COMPOSE[@]}" exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend

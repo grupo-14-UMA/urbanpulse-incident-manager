@@ -34,8 +34,8 @@ restore_dump() {
   local size=$1
   test -s "$BENCH_DATA/$size.dump" || { echo "Missing $BENCH_DATA/$size.dump; run prepare.sh" >&2; return 1; }
   "${COMPOSE[@]}" stop backend >/dev/null
-  if "${COMPOSE[@]}" exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '\''${POSTGRES_DB}_bench_template'\''" | grep -q 1'; then
-    "${COMPOSE[@]}" exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" --template "$POSTGRES_DB"_bench_template "$POSTGRES_DB"'
+  if "${COMPOSE[@]}" exec -T db sh -c 'template="${POSTGRES_DB}_bench_template_$1"; psql -v template="$template" -U "$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = :'\''template'\''" | grep -q 1' sh "$size"; then
+    "${COMPOSE[@]}" exec -T db sh -c 'template="${POSTGRES_DB}_bench_template_$1"; dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" --template "$template" "$POSTGRES_DB"' sh "$size"
     "${COMPOSE[@]}" up -d backend >/dev/null
     wait_backend
     return
@@ -49,7 +49,7 @@ restore_dump() {
   "${COMPOSE[@]}" stop backend >/dev/null
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c '\''TRUNCATE TABLE "StatusChange", "Incident", "Attachment", "Category", "User", "Role", "Status", flyway_schema_history CASCADE'\''' >/dev/null
   "${COMPOSE[@]}" exec -T db sh -c 'pg_restore --data-only --disable-triggers --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BENCH_DATA/$size.dump"
-  "${COMPOSE[@]}" exec -T db sh -c 'createdb -U "$POSTGRES_USER" --template "$POSTGRES_DB" "${POSTGRES_DB}_bench_template"'
+  "${COMPOSE[@]}" exec -T db sh -c 'createdb -U "$POSTGRES_USER" --template "$POSTGRES_DB" "${POSTGRES_DB}_bench_template_$1"' sh "$size"
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend
 }

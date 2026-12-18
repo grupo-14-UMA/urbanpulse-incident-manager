@@ -54,6 +54,10 @@ if [[ "$experiment" == exp2 ]]; then
     -e K6_WEB_DASHBOARD=true \
     -e K6_WEB_DASHBOARD_EXPORT \
     k6 run --include-system-env-vars --out experimental-prometheus-rw /scripts/exp2-saturation.js || run_status=$?
+  if [[ "$run_status" -ne 0 && "$run_status" -ne 99 ]]; then
+    echo "k6 failed with exit code $run_status" >&2
+    exit "$run_status"
+  fi
   test -s "$results/run-$repetition/summary.json"
   test -s "$results/run-$repetition/summary.html"
   test -s "$results/run-$repetition/k6-dashboard.html"
