@@ -5,4 +5,3 @@
 CREATE INDEX IF NOT EXISTS "idx_incident_location_open_gist"
     ON "Incident" USING GIST ("location")
     WHERE "status_id" IN (1, 2, 4, 5);
-ANALYZE "Incident";

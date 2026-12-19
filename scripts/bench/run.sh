@@ -36,7 +36,10 @@ mkdir -p "$results/$repetition"
 # Plans and index statistics are only collected by experiment 4.
 prepare_state() {
   restore_dump "$size"
-  [[ "$experiment" != exp4 ]] || apply_variant "$variant"
+  if [[ "$experiment" == exp4 ]]; then
+    apply_variant "$variant"
+    analyze_db
+  fi
   "${COMPOSE[@]}" run --rm --no-deps --user 0:0 --entrypoint sh photo-storage-init -c 'rm -rf /photos/incidents' >/dev/null
 }
 

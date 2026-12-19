@@ -20,7 +20,14 @@ const load = (label, operation) => {
   const runs = repetitionsOf(directory).slice(0, 3);
   if (runs.length === 0) return null;
   if (runs.length !== 3) throw new Error(`${label}: three completed repetitions are required, found ${runs.length}`);
-  return runs.map(run => JSON.parse(readFileSync(resolve(directory, String(run), `${operation}.json`), 'utf8')));
+  return runs.map(run => {
+    const summary = JSON.parse(readFileSync(resolve(directory, String(run), `${operation}.json`), 'utf8'));
+    // A run that lasts far longer than configured was interrupted (the machine was suspended).
+    if (summary.state.testRunDurationMs > summary.measurementDurationMs * 1.5) {
+      throw new Error(`${label}/${run}/${operation}: lasted ${Math.round(summary.state.testRunDurationMs / 1000)} s; delete the repetition and run it again`);
+    }
+    return summary;
+  });
 };
 const stats = (summaries, extract) => {
   const values = summaries.map(extract);
@@ -107,7 +114,7 @@ if (measured['1m'] && measured['1m-index']) {
     markdown += `### ${name}\n\n| Variante | p50 | p95 | p99 | peticiones/s | errores |\n| --- | ---: | ---: | ---: | ---: | ---: |\n`
       + `${row('esquema actual', measured['1m'][operation]).replace(/^\|/, '|')}\n${row('con índice parcial', measured['1m-index'][operation])}\n\n`;
   }
-  markdown += `Planes (\`EXPLAIN (ANALYZE, BUFFERS)\`) e uso de índices:\n\n`;
+  markdown += `Planes (\`EXPLAIN (ANALYZE, BUFFERS)\`) y uso de índices:\n\n`;
   for (const label of ['1m', '1m-index']) {
     markdown += `- ${label === '1m' ? 'Esquema actual' : 'Con índice parcial'}: [\`${label}/explain/\`](${label}/explain/) y \`${label}/<repetición>/<operación>.index-usage.txt\`\n`;
   }

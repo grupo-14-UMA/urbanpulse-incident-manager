@@ -2,6 +2,10 @@
 set -euo pipefail
 
 BENCH_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+if command -v cygpath >/dev/null 2>&1; then
+  BENCH_ROOT=$(cygpath -m "$BENCH_ROOT")
+  export MSYS_NO_PATHCONV=1
+fi
 export COMPOSE_PROJECT_NAME=urbanpulse-bench
 export BENCH_UID=$(id -u) BENCH_GID=$(id -g)
 export DB_PORT=15432 SERVER_PORT=18080 MANAGEMENT_PANEL_PORT=18081 PROMETHEUS_PORT=19090
@@ -48,6 +52,12 @@ psql_db() {
 apply_variant() {
   [[ "$1" == index ]] || return 0
   psql_db -f - < "$BENCH_ROOT/scripts/bench/exp4-partial-index.sql" >/dev/null
+}
+
+# pg_restore does not restore planner statistics, and reset_db_stats also clears the counters that
+# trigger autovacuum: without this, the planner would work blind for the whole run.
+analyze_db() {
+  psql_db -q -c 'VACUUM ANALYZE' >/dev/null
 }
 
 # Statistics of the measured run only: restores leave counters from the restore itself.

@@ -19,7 +19,7 @@ mkdir -p "$out"
 "${COMPOSE[@]}" up -d --wait db
 restore_dump "$size"
 apply_variant "$variant"
-psql_db -q -c 'VACUUM ANALYZE "Incident"' >/dev/null
+analyze_db
 reset_db_stats
 
 # Map query of IncidentRepository.findWithinBounds, as an operator, without optional filters.
