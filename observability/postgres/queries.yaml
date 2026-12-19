@@ -1,0 +1,31 @@
+database_stats:
+  query: "SELECT datname, numbackends, xact_commit, xact_rollback, blks_hit, blks_read, deadlocks, pg_database_size(datname) AS size_bytes FROM pg_stat_database WHERE datname = current_database()"
+  metrics:
+    - datname: {usage: "LABEL", description: "Database"}
+    - numbackends: {usage: "GAUGE", description: "Connections"}
+    - xact_commit: {usage: "COUNTER", description: "Commits"}
+    - xact_rollback: {usage: "COUNTER", description: "Rollbacks"}
+    - blks_hit: {usage: "COUNTER", description: "Cache hits"}
+    - blks_read: {usage: "COUNTER", description: "Disk reads"}
+    - deadlocks: {usage: "COUNTER", description: "Deadlocks"}
+    - size_bytes: {usage: "GAUGE", description: "Database size"}
+database_connections:
+  query: "SELECT state, count(*) AS connections FROM pg_stat_activity WHERE datname = current_database() GROUP BY state"
+  metrics:
+    - state: {usage: "LABEL", description: "Connection state"}
+    - connections: {usage: "GAUGE", description: "Connections by state"}
+urbanpulse_tables:
+  query: "SELECT relname AS table_name, seq_scan, idx_scan, n_live_tup, n_dead_tup, pg_total_relation_size(relid) AS size_bytes FROM pg_stat_user_tables WHERE relname IN ('Incident','StatusChange','Attachment','User')"
+  metrics:
+    - table_name: {usage: "LABEL", description: "Table"}
+    - seq_scan: {usage: "COUNTER", description: "Sequential scans"}
+    - idx_scan: {usage: "COUNTER", description: "Index scans"}
+    - n_live_tup: {usage: "GAUGE", description: "Live tuples"}
+    - n_dead_tup: {usage: "GAUGE", description: "Dead tuples"}
+    - size_bytes: {usage: "GAUGE", description: "Table and index size"}
+urbanpulse_indexes:
+  query: "SELECT indexrelname AS index_name, relname AS table_name, idx_scan FROM pg_stat_user_indexes WHERE relname IN ('Incident','StatusChange','Attachment','User')"
+  metrics:
+    - index_name: {usage: "LABEL", description: "Index"}
+    - table_name: {usage: "LABEL", description: "Table"}
+    - idx_scan: {usage: "COUNTER", description: "Index scans"}
