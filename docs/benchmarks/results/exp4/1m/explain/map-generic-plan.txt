@@ -1,0 +1,28 @@
+SET
+PREPARE
+                                                                      QUERY PLAN                                                                       
+-------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=6.31..1654.00 rows=49 width=155) (actual time=20.615..32.370 rows=501 loops=1)
+   Buffers: shared hit=152 read=653
+   ->  Hash Left Join  (cost=6.31..1654.00 rows=49 width=155) (actual time=20.614..32.318 rows=501 loops=1)
+         Hash Cond: (incident.category_id = category.id)
+         Buffers: shared hit=152 read=653
+         ->  Bitmap Heap Scan on "Incident" incident  (cost=5.17..1652.42 rows=49 width=159) (actual time=20.582..31.942 rows=501 loops=1)
+               Filter: ((status_id = ANY ('{1,2,4,5}'::integer[])) AND st_intersects(location, st_makeenvelope($1, $2, $3, $4, 4326)))
+               Rows Removed by Filter: 495
+               Heap Blocks: exact=434
+               Buffers: shared hit=151 read=653
+               ->  Bitmap Index Scan on idx_incident_location_gist  (cost=0.00..5.16 rows=100 width=0) (actual time=17.828..17.829 rows=64746 loops=1)
+                     Index Cond: (location && st_makeenvelope($1, $2, $3, $4, 4326))
+                     Buffers: shared hit=21 read=349
+         ->  Hash  (cost=1.06..1.06 rows=6 width=16) (actual time=0.016..0.017 rows=6 loops=1)
+               Buckets: 1024  Batches: 1  Memory Usage: 9kB
+               Buffers: shared hit=1
+               ->  Seq Scan on "Category" category  (cost=0.00..1.06 rows=6 width=16) (actual time=0.011..0.012 rows=6 loops=1)
+                     Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=578
+ Planning Time: 7.758 ms
+ Execution Time: 32.668 ms
+(22 rows)
+
