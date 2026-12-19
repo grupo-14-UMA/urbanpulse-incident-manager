@@ -26,6 +26,9 @@ const load = (label, operation) => {
     if (summary.state.testRunDurationMs > summary.measurementDurationMs * 1.5) {
       throw new Error(`${label}/${run}/${operation}: lasted ${Math.round(summary.state.testRunDurationMs / 1000)} s; delete the repetition and run it again`);
     }
+    // Runs whose summary lacks the latency by depth keep it in cursor-depth.json, read from Prometheus.
+    const depthPath = resolve(directory, String(run), 'cursor-depth.json');
+    if (operation === 'cursor' && existsSync(depthPath)) Object.assign(summary.metrics, JSON.parse(readFileSync(depthPath, 'utf8')).metrics);
     return summary;
   });
 };
@@ -58,7 +61,7 @@ const row = (label, summaries) => `| ${label} | ${cell(trend(summaries, 'bench_d
 const chart = (title, unit, valueOf) => {
   const width = 640, height = 360, left = 70, right = 150, top = 40, bottom = 50;
   const colours = ['#1f77b4', '#d62728', '#2ca02c'];
-  const series = operations.map(([operation, name], i) => ({ name, colour: colours[i],
+  const series = operations.map(([operation], i) => ({ name: operation, colour: colours[i],
     points: present.filter(size => measured[size][operation]).map(size => [Math.log10(sizeValues[size]), valueOf(measured[size][operation])]) }));
   const maxValue = Math.max(...series.flatMap(s => s.points.map(p => p[1]))) * 1.1 || 1;
   const x = value => left + (value - 3) / 3 * (width - left - right);
@@ -75,11 +78,13 @@ const chart = (title, unit, valueOf) => {
   series.forEach((s, i) => {
     parts.push(`<polyline fill="none" stroke="${s.colour}" stroke-width="2" points="${s.points.map(p => `${x(p[0])},${y(p[1])}`).join(' ')}"/>`);
     for (const p of s.points) parts.push(`<circle cx="${x(p[0])}" cy="${y(p[1])}" r="3.5" fill="${s.colour}"/>`);
-    parts.push(`<rect x="${width - right + 12}" y="${top + i * 36}" width="12" height="12" fill="${s.colour}"/><text x="${width - right + 30}" y="${top + 11 + i * 36}">${s.name.replace(/ \(.*/, '')}</text>`);
+    parts.push(`<rect x="${width - right + 12}" y="${top + i * 36}" width="12" height="12" fill="${s.colour}"/><text x="${width - right + 30}" y="${top + 11 + i * 36}">${s.name}</text>`);
   });
   return parts.join('\n') + '\n</svg>\n';
 };
-writeFileSync(resolve(root, 'p95-vs-size.svg'), chart('p95 frente al tamaño de datos', 'ms', summaries => trend(summaries, 'bench_duration', 'p(95)').mean));
+for (const [name, stat] of [['p50', 'med'], ['p95', 'p(95)'], ['p99', 'p(99)']]) {
+  writeFileSync(resolve(root, `${name}-vs-size.svg`), chart(`${name} frente al tamaño de datos`, 'ms', summaries => trend(summaries, 'bench_duration', stat).mean));
+}
 writeFileSync(resolve(root, 'throughput-vs-size.svg'), chart('Peticiones/s frente al tamaño de datos', 'peticiones/s', summaries => rate(summaries).mean));
 
 let markdown = `# Experimento 4: influencia del volumen de datos\n\n`
@@ -90,19 +95,19 @@ let markdown = `# Experimento 4: influencia del volumen de datos\n\n`
   + `- \`map\`: centros sintéticos aleatorios con tres niveles de zoom (medio lado de 0,003, 0,008 y 0,015 grados).\n`
   + `- \`list\`: \`status=VALIDATED\`, una **Categoría**, creada entre hace 180 y 7 días, ordenada por fecha, primera página de 20.\n`
   + `- \`cursor\`: \`status=VALIDATED\` ordenada por fecha siguiendo \`nextCursor\` durante 25 páginas de 20 y vuelta a empezar.\n\n`
-  + `![p95 frente al tamaño](p95-vs-size.svg)\n\n![peticiones/s frente al tamaño](throughput-vs-size.svg)\n\n`
+  + `![p50 frente al tamaño](p50-vs-size.svg)\n\n![p95 frente al tamaño](p95-vs-size.svg)\n\n![p99 frente al tamaño](p99-vs-size.svg)\n\n![peticiones/s frente al tamaño](throughput-vs-size.svg)\n\n`
   + `## Resultados por tamaño\n\n`;
 for (const [operation, name] of operations) {
   markdown += `### ${name}\n\n${header}\n${present.filter(size => measured[size][operation]).map(size => row(size, measured[size][operation])).join('\n')}\n\n`;
 }
 
-markdown += `## Paginación por cursor según la profundidad\n\nLatencia (ms) de cada página de la cadena de \`nextCursor\`, para comprobar que se mantiene plana. Cada celda es el p95 medio de las tres repeticiones.\n\n`
+markdown += `## Paginación por cursor según la profundidad\n\nLatencia (ms) de cada página de la cadena de \`nextCursor\`, para comprobar que se mantiene plana. Cada celda es p50 / p95, media de las tres repeticiones; \`n/d\` indica que ese tamaño no tiene tantas páginas.\n\n`
   + `| Tamaño | ${depths.map(d => `página ${d}`).join(' | ')} |\n| --- | ${depths.map(() => '---:').join(' | ')} |\n`;
 for (const size of present.filter(s => measured[s].cursor)) {
   const cells = depths.map(depth => {
     const name = `bench_cursor_depth_duration{depth:${depth}}`;
-    const summaries = measured[size].cursor.filter(s => s.metrics[name]);
-    return summaries.length === 0 ? 'n/d' : stats(summaries, s => s.metrics[name].values['p(95)']).mean.toFixed(2);
+    const summaries = measured[size].cursor.filter(s => s.metrics[name]?.values.max > 0);
+    return summaries.length === 0 ? 'n/d' : ['med', 'p(95)'].map(stat => stats(summaries, s => s.metrics[name].values[stat]).mean.toFixed(2)).join(' / ');
   });
   markdown += `| ${size} | ${cells.join(' | ')} |\n`;
 }

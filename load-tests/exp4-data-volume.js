@@ -10,6 +10,7 @@ const operations = ['map', 'list', 'cursor'];
 if (!operations.includes(operation)) throw new Error(`Unknown operation: ${operation}`);
 const vus = Number(__ENV.VUS || 10);
 const duration = __ENV.DURATION || '2m';
+const depths = ['01', '02-05', '06-10', '11-20', '21+'];
 const cursorPages = Number(__ENV.CURSOR_PAGES || 25);
 if (!['1k', '10k', '100k', '1m'].includes(__ENV.SIZE || '1m')) throw new Error(`Unknown SIZE: ${__ENV.SIZE}`);
 
@@ -21,6 +22,8 @@ export const options = {
   thresholds: {
     'http_req_failed{stage:measured}': ['rate<0.01'],
     'checks{stage:measured}': ['rate>0.99'],
+    // k6 only writes a tagged sub-metric to the summary when it has a threshold: these always pass.
+    ...(operation === 'cursor' ? Object.fromEntries(depths.map(depth => [`bench_cursor_depth_duration{depth:${depth}}`, ['max>=0']])) : {}),
   },
 };
 
