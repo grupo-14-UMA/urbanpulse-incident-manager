@@ -1,0 +1,33 @@
+                                                                                                                             QUERY PLAN                                                                                                                             
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=157.20..5361.81 rows=388 width=155) (actual time=0.531..1.556 rows=385 loops=1)
+   Buffers: shared hit=283
+   ->  Nested Loop Left Join  (cost=157.20..5361.81 rows=388 width=155) (actual time=0.530..1.515 rows=385 loops=1)
+         Buffers: shared hit=283
+         ->  Bitmap Heap Scan on "Incident" incident  (cost=157.05..5349.53 rows=388 width=159) (actual time=0.510..1.223 rows=385 loops=1)
+               Recheck Cond: (status_id = ANY ('{1,2,4,5}'::integer[]))
+               Filter: st_intersects(location, '0103000020E610000001000000050000000F9C33A2B4B711C0B37BF2B0505B42400F9C33A2B4B711C0E8D9ACFA5C5D424065AA605452A711C0E8D9ACFA5C5D424065AA605452A711C0B37BF2B0505B42400F9C33A2B4B711C0B37BF2B0505B4240'::geometry)
+               Heap Blocks: exact=237
+               Buffers: shared hit=271
+               ->  BitmapAnd  (cost=157.05..157.05 rows=388 width=0) (actual time=0.462..0.463 rows=0 loops=1)
+                     Buffers: shared hit=34
+                     ->  Bitmap Index Scan on idx_incident_location_gist  (cost=0.00..25.97 rows=776 width=0) (actual time=0.112..0.112 rows=770 loops=1)
+                           Index Cond: (location && '0103000020E610000001000000050000000F9C33A2B4B711C0B37BF2B0505B42400F9C33A2B4B711C0E8D9ACFA5C5D424065AA605452A711C0E8D9ACFA5C5D424065AA605452A711C0B37BF2B0505B42400F9C33A2B4B711C0B37BF2B0505B4240'::geometry)
+                           Buffers: shared hit=6
+                     ->  Bitmap Index Scan on idx_incident_status_created_at_id  (cost=0.00..130.64 rows=5000 width=0) (actual time=0.334..0.334 rows=5000 loops=1)
+                           Index Cond: (status_id = ANY ('{1,2,4,5}'::integer[]))
+                           Buffers: shared hit=28
+         ->  Memoize  (cost=0.14..0.19 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=385)
+               Cache Key: incident.category_id
+               Cache Mode: logical
+               Hits: 378  Misses: 7  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+               Buffers: shared hit=12
+               ->  Index Scan using "Category_pkey" on "Category" category  (cost=0.13..0.18 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=7)
+                     Index Cond: (id = incident.category_id)
+                     Buffers: shared hit=12
+ Planning:
+   Buffers: shared hit=567
+ Planning Time: 8.536 ms
+ Execution Time: 1.762 ms
+(29 rows)
+

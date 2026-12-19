@@ -1,0 +1,18 @@
+                                                                                                                                                   QUERY PLAN                                                                                                                                                   
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.14..21.80 rows=1 width=155) (actual time=0.055..0.056 rows=0 loops=1)
+   Buffers: shared hit=25
+   ->  Nested Loop Left Join  (cost=0.14..21.80 rows=1 width=155) (actual time=0.054..0.055 rows=0 loops=1)
+         Join Filter: (category.id = incident.category_id)
+         Buffers: shared hit=25
+         ->  Index Scan using idx_incident_location_gist on "Incident" incident  (cost=0.14..20.66 rows=1 width=159) (actual time=0.054..0.054 rows=0 loops=1)
+               Index Cond: (location && '0103000020E610000001000000050000008AB0E1E995B211C024B9FC87F45B42408AB0E1E995B211C0789CA223B95C4240EA95B20C71AC11C0789CA223B95C4240EA95B20C71AC11C024B9FC87F45B42408AB0E1E995B211C024B9FC87F45B4240'::geometry)
+               Filter: ((status_id = ANY ('{1,2,4,5}'::integer[])) AND st_intersects(location, '0103000020E610000001000000050000008AB0E1E995B211C024B9FC87F45B42408AB0E1E995B211C0789CA223B95C4240EA95B20C71AC11C0789CA223B95C4240EA95B20C71AC11C024B9FC87F45B42408AB0E1E995B211C024B9FC87F45B4240'::geometry))
+               Buffers: shared hit=25
+         ->  Seq Scan on "Category" category  (cost=0.00..1.06 rows=6 width=16) (never executed)
+ Planning:
+   Buffers: shared hit=566 read=1
+ Planning Time: 6.742 ms
+ Execution Time: 0.113 ms
+(14 rows)
+

@@ -1,0 +1,23 @@
+SET
+PREPARE
+                                                                           QUERY PLAN                                                                           
+----------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.28..22.06 rows=1 width=155) (actual time=0.213..0.492 rows=43 loops=1)
+   Buffers: shared hit=127
+   ->  Nested Loop Left Join  (cost=0.28..22.06 rows=1 width=155) (actual time=0.212..0.486 rows=43 loops=1)
+         Join Filter: (category.id = incident.category_id)
+         Rows Removed by Join Filter: 140
+         Buffers: shared hit=127
+         ->  Index Scan using idx_incident_location_gist on "Incident" incident  (cost=0.28..20.92 rows=1 width=159) (actual time=0.198..0.394 rows=43 loops=1)
+               Index Cond: (location && st_makeenvelope($1, $2, $3, $4, 4326))
+               Filter: ((status_id = ANY ('{1,2,4,5}'::integer[])) AND st_intersects(location, st_makeenvelope($1, $2, $3, $4, 4326)))
+               Rows Removed by Filter: 44
+               Buffers: shared hit=84
+         ->  Seq Scan on "Category" category  (cost=0.00..1.06 rows=6 width=16) (actual time=0.001..0.001 rows=4 loops=43)
+               Buffers: shared hit=43
+ Planning:
+   Buffers: shared hit=575
+ Planning Time: 9.439 ms
+ Execution Time: 0.604 ms
+(17 rows)
+

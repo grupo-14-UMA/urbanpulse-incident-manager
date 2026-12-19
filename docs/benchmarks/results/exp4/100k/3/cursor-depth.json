@@ -1,0 +1,61 @@
+{
+  "source": "Prometheus remote write of the same run (k6_bench_cursor_depth_duration_*), last value; milliseconds",
+  "commit": "a2183f9fe1a098474c15f2feaa6520bc36961f4f",
+  "metrics": {
+    "bench_cursor_depth_duration{depth:01}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 11.6021535,
+        "p(95)": 1296.73733445,
+        "p(99)": 1297.69211134,
+        "min": 6.197558,
+        "max": 1297.695215
+      }
+    },
+    "bench_cursor_depth_duration{depth:02-05}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 9.4146515,
+        "p(95)": 22.836913099999983,
+        "p(99)": 101.79611079,
+        "min": 5.571263,
+        "max": 103.936914
+      }
+    },
+    "bench_cursor_depth_duration{depth:06-10}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 9.4278135,
+        "p(95)": 18.972229099999996,
+        "p(99)": 40.198842570000004,
+        "min": 5.85232,
+        "max": 40.718653
+      }
+    },
+    "bench_cursor_depth_duration{depth:11-20}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 9.1899125,
+        "p(95)": 15.53073525,
+        "p(99)": 17.990300719999915,
+        "min": 5.381147,
+        "max": 26.797262
+      }
+    },
+    "bench_cursor_depth_duration{depth:21+}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 9.291355500000002,
+        "p(95)": 14.464478549999999,
+        "p(99)": 26.76659322,
+        "min": 5.754607,
+        "max": 27.606455
+      }
+    }
+  }
+}
