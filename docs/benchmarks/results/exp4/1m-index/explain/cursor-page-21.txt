@@ -1,13 +1,13 @@
-                                                                                QUERY PLAN                                                                                
---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=0.42..26.98 rows=21 width=241) (actual time=0.087..0.368 rows=21 loops=1)
+                                                                               QUERY PLAN                                                                                
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.42..27.42 rows=21 width=241) (actual time=0.021..0.095 rows=21 loops=1)
    Buffers: shared hit=17 read=7
-   ->  Index Scan using idx_incident_status_created_at_id on "Incident" incident  (cost=0.42..128141.31 rows=101343 width=241) (actual time=0.086..0.365 rows=21 loops=1)
-         Index Cond: ((status_id = 2) AND (ROW(created_at, id) < ROW('2026-12-16 05:55:40.642909+00'::timestamp with time zone, 228815)))
+   ->  Index Scan using idx_incident_status_created_at_id on "Incident" incident  (cost=0.42..127975.66 rows=99544 width=241) (actual time=0.020..0.092 rows=21 loops=1)
+         Index Cond: ((status_id = 2) AND (ROW(created_at, id) < ROW('2026-12-16 05:56:41.541995+00'::timestamp with time zone, 127612)))
          Buffers: shared hit=17 read=7
  Planning:
    Buffers: shared hit=69
- Planning Time: 0.317 ms
- Execution Time: 0.398 ms
+ Planning Time: 0.351 ms
+ Execution Time: 0.132 ms
 (9 rows)
 

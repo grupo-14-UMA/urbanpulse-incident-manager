@@ -1,18 +1,18 @@
                                                                                                                                                    QUERY PLAN                                                                                                                                                   
 ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=0.14..21.80 rows=1 width=155) (actual time=0.048..0.049 rows=0 loops=1)
+ Limit  (cost=0.14..21.80 rows=1 width=155) (actual time=0.123..0.124 rows=0 loops=1)
    Buffers: shared hit=25
-   ->  Nested Loop Left Join  (cost=0.14..21.80 rows=1 width=155) (actual time=0.047..0.047 rows=0 loops=1)
+   ->  Nested Loop Left Join  (cost=0.14..21.80 rows=1 width=155) (actual time=0.122..0.123 rows=0 loops=1)
          Join Filter: (category.id = incident.category_id)
          Buffers: shared hit=25
-         ->  Index Scan using idx_incident_location_gist on "Incident" incident  (cost=0.14..20.66 rows=1 width=159) (actual time=0.047..0.047 rows=0 loops=1)
+         ->  Index Scan using idx_incident_location_gist on "Incident" incident  (cost=0.14..20.66 rows=1 width=159) (actual time=0.121..0.121 rows=0 loops=1)
                Index Cond: (location && '0103000020E61000000100000005000000560E2DB29D6F11C06ABC7493185C4240560E2DB29D6F11C0BE9F1A2FDD5C4240B6F3FDD4786911C0BE9F1A2FDD5C4240B6F3FDD4786911C06ABC7493185C4240560E2DB29D6F11C06ABC7493185C4240'::geometry)
                Filter: ((status_id = ANY ('{1,2,4,5}'::integer[])) AND st_intersects(location, '0103000020E61000000100000005000000560E2DB29D6F11C06ABC7493185C4240560E2DB29D6F11C0BE9F1A2FDD5C4240B6F3FDD4786911C0BE9F1A2FDD5C4240B6F3FDD4786911C06ABC7493185C4240560E2DB29D6F11C06ABC7493185C4240'::geometry))
                Buffers: shared hit=25
          ->  Seq Scan on "Category" category  (cost=0.00..1.06 rows=6 width=16) (never executed)
  Planning:
-   Buffers: shared hit=567
- Planning Time: 6.219 ms
- Execution Time: 0.093 ms
+   Buffers: shared hit=565
+ Planning Time: 17.710 ms
+ Execution Time: 0.226 ms
 (14 rows)
 

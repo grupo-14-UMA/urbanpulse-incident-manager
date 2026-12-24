@@ -63,11 +63,13 @@ ORDER BY incident."created_at" DESC, incident."id" DESC
 LIMIT 21;
 SQL
 
-# Page 21 of the cursor chain: the keyset predicate at the position after 20 pages of 20,
-# or the last page when the size has fewer matching rows (1k).
+# Page 21 of the cursor chain, or the last page when the size has fewer (1k). The cursor is the last
+# row of the previous page: with 20 rows per page, page 21 starts after row 400, which is OFFSET 399.
+# With a single page there is no cursor: the offset is negative and the query fails.
 psql_db -f - > "$out/cursor-page-21.txt" <<'SQL'
 SELECT created_at AS cursor_created_at, id AS cursor_id FROM "Incident"
-WHERE status_id = 2 ORDER BY created_at DESC, id DESC OFFSET (SELECT LEAST(400, GREATEST((count(*) - 1) / 20 * 20 - 1, 0)) FROM "Incident" WHERE status_id = 2) LIMIT 1 \gset
+WHERE status_id = 2 ORDER BY created_at DESC, id DESC
+  OFFSET (SELECT LEAST(20, (count(*) - 1) / 20) * 20 - 1 FROM "Incident" WHERE status_id = 2) LIMIT 1 \gset
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT incident.* FROM "Incident" incident
 WHERE incident."status_id" = 2

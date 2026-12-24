@@ -1,24 +1,24 @@
 SET
 PREPARE
-                                                                               QUERY PLAN                                                                                
--------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=0.41..841.91 rows=50 width=155) (actual time=0.333..15.642 rows=501 loops=1)
+                                                                               QUERY PLAN                                                                               
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.41..841.91 rows=50 width=155) (actual time=0.232..3.716 rows=501 loops=1)
    Buffers: shared hit=80 read=320
-   ->  Nested Loop Left Join  (cost=0.41..841.91 rows=50 width=155) (actual time=0.332..15.568 rows=501 loops=1)
+   ->  Nested Loop Left Join  (cost=0.41..841.91 rows=50 width=155) (actual time=0.231..3.666 rows=501 loops=1)
          Join Filter: (category.id = incident.category_id)
          Rows Removed by Join Filter: 1494
          Buffers: shared hit=80 read=320
-         ->  Index Scan using idx_incident_location_open_gist on "Incident" incident  (cost=0.41..836.53 rows=50 width=159) (actual time=0.313..14.801 rows=501 loops=1)
+         ->  Index Scan using idx_incident_location_open_gist on "Incident" incident  (cost=0.41..836.53 rows=50 width=159) (actual time=0.218..3.156 rows=501 loops=1)
                Index Cond: (location && st_makeenvelope($1, $2, $3, $4, 4326))
                Filter: st_intersects(location, st_makeenvelope($1, $2, $3, $4, 4326))
                Buffers: shared hit=79 read=320
          ->  Materialize  (cost=0.00..1.09 rows=6 width=16) (actual time=0.000..0.000 rows=4 loops=501)
                Buffers: shared hit=1
-               ->  Seq Scan on "Category" category  (cost=0.00..1.06 rows=6 width=16) (actual time=0.012..0.013 rows=6 loops=1)
+               ->  Seq Scan on "Category" category  (cost=0.00..1.06 rows=6 width=16) (actual time=0.008..0.009 rows=6 loops=1)
                      Buffers: shared hit=1
  Planning:
-   Buffers: shared hit=586
- Planning Time: 7.851 ms
- Execution Time: 15.768 ms
+   Buffers: shared hit=587
+ Planning Time: 7.452 ms
+ Execution Time: 3.821 ms
 (18 rows)
 

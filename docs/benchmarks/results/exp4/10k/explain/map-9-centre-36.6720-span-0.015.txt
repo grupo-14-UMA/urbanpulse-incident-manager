@@ -1,20 +1,20 @@
                                                                                                                              QUERY PLAN                                                                                                                             
 --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=153.14..5320.03 rows=385 width=155) (actual time=0.494..1.624 rows=386 loops=1)
+ Limit  (cost=153.14..5320.03 rows=385 width=155) (actual time=0.438..1.158 rows=386 loops=1)
    Buffers: shared hit=283
-   ->  Nested Loop Left Join  (cost=153.14..5320.03 rows=385 width=155) (actual time=0.493..1.585 rows=386 loops=1)
+   ->  Nested Loop Left Join  (cost=153.14..5320.03 rows=385 width=155) (actual time=0.437..1.131 rows=386 loops=1)
          Buffers: shared hit=283
-         ->  Bitmap Heap Scan on "Incident" incident  (cost=153.00..5307.84 rows=385 width=159) (actual time=0.454..1.281 rows=386 loops=1)
+         ->  Bitmap Heap Scan on "Incident" incident  (cost=153.00..5307.84 rows=385 width=159) (actual time=0.421..0.883 rows=386 loops=1)
                Recheck Cond: (status_id = ANY ('{1,2,4,5}'::integer[]))
                Filter: st_intersects(location, '0103000020E610000001000000050000007D3F355EBA4912C06ABC7493185442407D3F355EBA4912C00E2DB29DEF5742405EBA490C022B12C00E2DB29DEF5742405EBA490C022B12C06ABC7493185442407D3F355EBA4912C06ABC749318544240'::geometry)
                Heap Blocks: exact=238
                Buffers: shared hit=271
-               ->  BitmapAnd  (cost=153.00..153.00 rows=385 width=0) (actual time=0.410..0.411 rows=0 loops=1)
+               ->  BitmapAnd  (cost=153.00..153.00 rows=385 width=0) (actual time=0.378..0.379 rows=0 loops=1)
                      Buffers: shared hit=33
-                     ->  Bitmap Index Scan on idx_incident_location_gist  (cost=0.00..21.92 rows=769 width=0) (actual time=0.091..0.092 rows=769 loops=1)
+                     ->  Bitmap Index Scan on idx_incident_location_gist  (cost=0.00..21.92 rows=769 width=0) (actual time=0.103..0.103 rows=769 loops=1)
                            Index Cond: (location && '0103000020E610000001000000050000007D3F355EBA4912C06ABC7493185442407D3F355EBA4912C00E2DB29DEF5742405EBA490C022B12C00E2DB29DEF5742405EBA490C022B12C06ABC7493185442407D3F355EBA4912C06ABC749318544240'::geometry)
                            Buffers: shared hit=5
-                     ->  Bitmap Index Scan on idx_incident_status_created_at_id  (cost=0.00..130.64 rows=5000 width=0) (actual time=0.305..0.305 rows=5000 loops=1)
+                     ->  Bitmap Index Scan on idx_incident_status_created_at_id  (cost=0.00..130.64 rows=5000 width=0) (actual time=0.261..0.261 rows=5000 loops=1)
                            Index Cond: (status_id = ANY ('{1,2,4,5}'::integer[]))
                            Buffers: shared hit=28
          ->  Memoize  (cost=0.14..0.19 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=386)
@@ -22,12 +22,12 @@
                Cache Mode: logical
                Hits: 379  Misses: 7  Evictions: 0  Overflows: 0  Memory Usage: 1kB
                Buffers: shared hit=12
-               ->  Index Scan using "Category_pkey" on "Category" category  (cost=0.13..0.18 rows=1 width=16) (actual time=0.004..0.004 rows=1 loops=7)
+               ->  Index Scan using "Category_pkey" on "Category" category  (cost=0.13..0.18 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=7)
                      Index Cond: (id = incident.category_id)
                      Buffers: shared hit=12
  Planning:
    Buffers: shared hit=567
- Planning Time: 7.587 ms
- Execution Time: 1.825 ms
+ Planning Time: 10.883 ms
+ Execution Time: 1.313 ms
 (29 rows)
 

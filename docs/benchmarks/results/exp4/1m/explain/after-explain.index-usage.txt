@@ -1,7 +1,7 @@
  relname  |                 indexrelname                 | idx_scan | idx_tup_read | idx_tup_fetch | size  
 ----------+----------------------------------------------+----------+--------------+---------------+-------
  Incident | idx_incident_location_gist                   |       10 |        73793 |          9047 | 39 MB
- Incident | idx_incident_status_created_at_id            |        3 |          570 |           169 | 39 MB
+ Incident | idx_incident_status_created_at_id            |        4 |       100580 |           180 | 39 MB
  Incident | idx_incident_created_at_id                   |        2 |            2 |             0 | 30 MB
  Incident | idx_incident_category_created_at_id          |        0 |            0 |             0 | 39 MB
  Incident | idx_incident_active_assignee_created_at      |        0 |            0 |             0 | 19 MB

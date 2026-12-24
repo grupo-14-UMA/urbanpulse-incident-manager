@@ -1,23 +1,23 @@
                                                                        QUERY PLAN                                                                       
 --------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=39.95..39.98 rows=12 width=241) (actual time=0.087..0.089 rows=11 loops=1)
-   Buffers: shared hit=15 read=2
-   ->  Sort  (cost=39.95..39.98 rows=12 width=241) (actual time=0.086..0.087 rows=11 loops=1)
+ Limit  (cost=40.76..40.80 rows=14 width=241) (actual time=0.272..0.315 rows=14 loops=1)
+   Buffers: shared hit=18 read=2
+   ->  Sort  (cost=40.76..40.80 rows=14 width=241) (actual time=0.270..0.311 rows=14 loops=1)
          Sort Key: created_at DESC, id DESC
          Sort Method: quicksort  Memory: 29kB
-         Buffers: shared hit=15 read=2
-         ->  Bitmap Heap Scan on "Incident" incident  (cost=5.30..39.73 rows=12 width=241) (actual time=0.032..0.069 rows=11 loops=1)
+         Buffers: shared hit=18 read=2
+         ->  Bitmap Heap Scan on "Incident" incident  (cost=5.53..40.50 rows=14 width=241) (actual time=0.080..0.163 rows=14 loops=1)
                Recheck Cond: ((status_id = 2) AND (created_at >= (now() - '180 days'::interval)) AND (created_at < (now() - '7 days'::interval)))
                Filter: (category_id = 1)
-               Rows Removed by Filter: 59
-               Heap Blocks: exact=9
-               Buffers: shared hit=9 read=2
-               ->  Bitmap Index Scan on idx_incident_status_created_at_id  (cost=0.00..5.30 rows=81 width=0) (actual time=0.019..0.019 rows=70 loops=1)
+               Rows Removed by Filter: 82
+               Heap Blocks: exact=12
+               Buffers: shared hit=12 read=2
+               ->  Bitmap Index Scan on idx_incident_status_created_at_id  (cost=0.00..5.52 rows=99 width=0) (actual time=0.063..0.063 rows=96 loops=1)
                      Index Cond: ((status_id = 2) AND (created_at >= (now() - '180 days'::interval)) AND (created_at < (now() - '7 days'::interval)))
                      Buffers: shared read=2
  Planning:
-   Buffers: shared hit=374 read=2
- Planning Time: 0.685 ms
- Execution Time: 0.118 ms
+   Buffers: shared hit=376 read=3
+ Planning Time: 1.422 ms
+ Execution Time: 0.504 ms
 (19 rows)
 

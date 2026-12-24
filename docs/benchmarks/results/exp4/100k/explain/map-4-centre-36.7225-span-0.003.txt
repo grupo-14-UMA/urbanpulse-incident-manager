@@ -1,25 +1,25 @@
                                                                                                                                 QUERY PLAN                                                                                                                                
 --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=2256.58..6972.24 rows=501 width=154) (actual time=3.680..10.404 rows=501 loops=1)
-   Buffers: shared hit=593 read=20
-   ->  Nested Loop Left Join  (cost=2256.58..14135.14 rows=1262 width=154) (actual time=3.679..10.374 rows=501 loops=1)
-         Buffers: shared hit=593 read=20
-         ->  Gather  (cost=2256.44..14098.12 rows=1262 width=158) (actual time=3.644..10.121 rows=501 loops=1)
+ Limit  (cost=2241.96..6955.46 rows=501 width=155) (actual time=5.533..16.525 rows=501 loops=1)
+   Buffers: shared hit=613
+   ->  Nested Loop Left Join  (cost=2241.96..13936.32 rows=1243 width=155) (actual time=5.531..16.470 rows=501 loops=1)
+         Buffers: shared hit=613
+         ->  Gather  (cost=2241.82..13899.83 rows=1243 width=159) (actual time=5.491..16.009 rows=501 loops=1)
                Workers Planned: 1
                Workers Launched: 1
-               Buffers: shared hit=581 read=20
-               ->  Parallel Bitmap Heap Scan on "Incident" incident  (cost=1256.44..12971.92 rows=742 width=158) (actual time=1.732..2.256 rows=251 loops=2)
+               Buffers: shared hit=601
+               ->  Parallel Bitmap Heap Scan on "Incident" incident  (cost=1241.82..12775.53 rows=731 width=159) (actual time=2.557..3.332 rows=251 loops=2)
                      Recheck Cond: (status_id = ANY ('{1,2,4,5}'::integer[]))
                      Filter: st_intersects(location, '0103000020E61000000100000005000000560E2DB29D6F11C06ABC7493185C4240560E2DB29D6F11C0BE9F1A2FDD5C4240B6F3FDD4786911C0BE9F1A2FDD5C4240B6F3FDD4786911C06ABC7493185C4240560E2DB29D6F11C06ABC7493185C4240'::geometry)
                      Rows Removed by Filter: 1
                      Heap Blocks: exact=326
-                     Buffers: shared hit=581 read=20
-                     ->  BitmapAnd  (cost=1256.44..1256.44 rows=1262 width=0) (actual time=3.289..3.290 rows=0 loops=1)
-                           Buffers: shared hit=254 read=20
-                           ->  Bitmap Index Scan on idx_incident_location_gist  (cost=0.00..71.22 rows=2525 width=0) (actual time=1.108..1.109 rows=2425 loops=1)
+                     Buffers: shared hit=601
+                     ->  BitmapAnd  (cost=1241.82..1241.82 rows=1243 width=0) (actual time=4.905..4.906 rows=0 loops=1)
+                           Buffers: shared hit=274
+                           ->  Bitmap Index Scan on idx_incident_location_gist  (cost=0.00..71.07 rows=2505 width=0) (actual time=1.096..1.096 rows=2425 loops=1)
                                  Index Cond: (location && '0103000020E61000000100000005000000560E2DB29D6F11C06ABC7493185C4240560E2DB29D6F11C0BE9F1A2FDD5C4240B6F3FDD4786911C0BE9F1A2FDD5C4240B6F3FDD4786911C06ABC7493185C4240560E2DB29D6F11C06ABC7493185C4240'::geometry)
-                                 Buffers: shared hit=2 read=20
-                           ->  Bitmap Index Scan on idx_incident_status_created_at_id  (cost=0.00..1184.34 rows=49957 width=0) (actual time=2.103..2.103 rows=50000 loops=1)
+                                 Buffers: shared hit=22
+                           ->  Bitmap Index Scan on idx_incident_status_created_at_id  (cost=0.00..1169.88 rows=49627 width=0) (actual time=3.719..3.719 rows=50000 loops=1)
                                  Index Cond: (status_id = ANY ('{1,2,4,5}'::integer[]))
                                  Buffers: shared hit=252
          ->  Memoize  (cost=0.14..0.17 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=501)
@@ -32,7 +32,7 @@
                      Buffers: shared hit=12
  Planning:
    Buffers: shared hit=566
- Planning Time: 6.814 ms
- Execution Time: 10.537 ms
+ Planning Time: 10.113 ms
+ Execution Time: 16.810 ms
 (34 rows)
 

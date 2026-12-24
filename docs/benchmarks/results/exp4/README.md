@@ -94,7 +94,7 @@ Cada ejecución guarda junto a su JSON `<operación>.index-usage.txt` (`pg_stat_
 
 ### Qué ocurre al crecer los datos
 
-- **Lista filtrada y cursor: planos.** Con mil veces más incidencias, el p50 sigue entre 7 y 14 ms en todos los tamaños. Con 1M, PostgreSQL resuelve la página 21 leyendo solo 21 filas de `idx_incident_status_created_at_id` (0,26 ms en el plan guardado). No se ha medido el esquema sin esos índices, así que la ventaja se apoya en los planes y en que la latencia no crece, no en un antes y después.
+- **Lista filtrada y cursor: planos.** Con mil veces más incidencias, el p50 sigue entre 7 y 14 ms en todos los tamaños. Con 1M, PostgreSQL resuelve la página 21 leyendo solo 21 filas de `idx_incident_status_created_at_id` (0,10 ms en el plan guardado). No se ha medido el esquema sin esos índices, así que la ventaja se apoya en los planes y en que la latencia no crece, no en un antes y después.
 - **Mapa: crece, pero mucho menos que los datos.** El p50 pasa de 6,3 a 26,9 ms y el p95 de 14,9 a 52,4 ms, muy por debajo del umbral de 5 s de EC01. Hasta 100k parte del aumento se debe a que la respuesta es mayor; desde ahí siempre se leen 501 filas y lo que crece es la búsqueda:
 
 | Tamaño | filas por petición | entradas del índice leídas por búsqueda | tiempo medio en PostgreSQL |
@@ -118,7 +118,7 @@ Con 1M, cada búsqueda lee de media unas 90.000 entradas del índice GiST para d
 
 - No hay mejora medible: el p50 es igual, los intervalos del p95 se solapan y el tiempo en PostgreSQL es algo mayor.
 - La aplicación casi no usa el índice. Los estados llegan como parámetros y un plan genérico no puede demostrar que cumplen el predicado `status_id IN (1, 2, 4, 5)`, como anticipa #132.
-- Con los estados escritos como literales, el planificador sí lo usa en los nueve visores de `1m-index/explain/`, pero sin una ventaja uniforme. En el plan genérico con literales, la consulta baja de 32,7 a 15,8 ms y de 805 a 400 bloques. Son ejecuciones únicas, sensibles a la caché: indican que merece la pena medir la consulta modificada, no que vaya a mejorar.
+- Con los estados escritos como literales, el planificador sí lo usa en los nueve visores de `1m-index/explain/`, pero en ocho de ellos la ejecución guardada tarda más que con el esquema actual. En el plan genérico con literales, la consulta baja de 17,9 a 3,8 ms y de 805 a 400 bloques. Son ejecuciones únicas, sensibles a la caché: indican que merece la pena medir la consulta modificada, no que vaya a mejorar.
 
 Para #132, estos datos no justifican añadir el índice por sí solo. Para decidir si compensa junto con el cambio de la consulta, hay que repetir `run.sh exp4 1m` con ese cambio aplicado.
 

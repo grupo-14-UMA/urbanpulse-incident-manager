@@ -1,12 +1,12 @@
                                                                                                                                                    QUERY PLAN                                                                                                                                                   
 ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
- Limit  (cost=0.29..13143.88 rows=501 width=155) (actual time=0.651..15.097 rows=501 loops=1)
+ Limit  (cost=0.29..12860.77 rows=501 width=155) (actual time=0.539..5.088 rows=501 loops=1)
    Buffers: shared hit=317 read=384
-   ->  Nested Loop Left Join  (cost=0.29..4251652.78 rows=162062 width=155) (actual time=0.650..15.051 rows=501 loops=1)
+   ->  Nested Loop Left Join  (cost=0.29..4233155.01 rows=164909 width=155) (actual time=0.538..5.035 rows=501 loops=1)
          Join Filter: (category.id = incident.category_id)
          Rows Removed by Join Filter: 1505
          Buffers: shared hit=317 read=384
-         ->  Index Scan using idx_incident_location_gist on "Incident" incident  (cost=0.29..4237752.71 rows=162062 width=159) (actual time=0.635..14.533 rows=501 loops=1)
+         ->  Index Scan using idx_incident_location_gist on "Incident" incident  (cost=0.29..4219002.02 rows=164909 width=159) (actual time=0.522..4.498 rows=501 loops=1)
                Index Cond: (location && '0103000020E61000000100000005000000C9E53FA4DFBE11C07CF2B0506B5A4240C9E53FA4DFBE11C02063EE5A425E4240AA60545227A011C02063EE5A425E4240AA60545227A011C07CF2B0506B5A4240C9E53FA4DFBE11C07CF2B0506B5A4240'::geometry)
                Filter: ((status_id = ANY ('{1,2,4,5}'::integer[])) AND st_intersects(location, '0103000020E61000000100000005000000C9E53FA4DFBE11C07CF2B0506B5A4240C9E53FA4DFBE11C02063EE5A425E4240AA60545227A011C02063EE5A425E4240AA60545227A011C07CF2B0506B5A4240C9E53FA4DFBE11C07CF2B0506B5A4240'::geometry))
                Rows Removed by Filter: 511
@@ -17,7 +17,7 @@
                      Buffers: shared hit=1
  Planning:
    Buffers: shared hit=570
- Planning Time: 7.495 ms
- Execution Time: 15.189 ms
+ Planning Time: 11.672 ms
+ Execution Time: 5.193 ms
 (19 rows)
 
