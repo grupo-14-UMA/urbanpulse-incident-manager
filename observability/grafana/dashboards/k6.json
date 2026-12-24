@@ -245,7 +245,7 @@
     },
     {
       "id": 4,
-      "title": "Failed request rate",
+      "title": "Cumulative failed request rate by endpoint",
       "description": "",
       "type": "timeseries",
       "datasource": {
@@ -272,10 +272,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "100 * avg(k6_http_req_failed_rate{experiment=~\"$experiment\",stage=\"measured\"})",
+          "expr": "100 * k6_http_req_failed_rate{experiment=~\"$experiment\",stage=\"measured\",name=~\"$uri\"}",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "failed requests",
+          "legendFormat": "{{experiment}} / {{size}} / run {{repetition}} / {{operation}} / {{name}}",
           "range": true,
           "refId": "A"
         }
@@ -294,7 +294,7 @@
     },
     {
       "id": 5,
-      "title": "Dropped iterations",
+      "title": "Dropped iterations by benchmark run",
       "description": "",
       "type": "timeseries",
       "datasource": {
@@ -321,10 +321,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "increase(k6_dropped_iterations_total{experiment=~\"$experiment\"}[$__range])",
+          "expr": "sum by (experiment,size,repetition,operation) (k6_dropped_iterations_total{experiment=~\"$experiment\"})",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "dropped iterations",
+          "legendFormat": "{{experiment}} / {{size}} / run {{repetition}} / {{operation}}",
           "range": true,
           "refId": "A"
         }
@@ -344,7 +344,7 @@
     {
       "id": 6,
       "title": "Client and server latency p95",
-      "description": "Client-side p95 from k6 and matching server-side p95 use the same route-template selector and dashboard time axis.",
+      "description": "The k6 p95 is cumulative from the start of each run; the server p95 is calculated over the recent rate window. They can diverge during a ramp, and the dashboard time range does not make these statistics equivalent.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -373,7 +373,7 @@
           "expr": "k6_http_req_duration_p95{experiment=~\"$experiment\",stage=\"measured\",name=~\"$uri\"}",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "k6 {{name}}",
+          "legendFormat": "k6 {{experiment}} / {{size}} / run {{repetition}} / {{operation}} / {{name}}",
           "range": true,
           "refId": "A"
         },
@@ -383,10 +383,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le,method,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "server {{uri}}",
+          "legendFormat": "server {{method}} {{uri}}",
           "range": true,
           "refId": "B"
         }
@@ -405,7 +405,7 @@
     },
     {
       "id": 7,
-      "title": "Client latency p99 by endpoint",
+      "title": "Cumulative client latency p99 by endpoint",
       "description": "",
       "type": "timeseries",
       "datasource": {
@@ -435,7 +435,7 @@
           "expr": "k6_http_req_duration_p99{experiment=~\"$experiment\",stage=\"measured\",name=~\"$uri\"}",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{name}}",
+          "legendFormat": "{{experiment}} / {{size}} / run {{repetition}} / {{operation}} / {{name}}",
           "range": true,
           "refId": "A"
         }

@@ -102,10 +102,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.50, sum by (le,method,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{uri}}",
+          "legendFormat": "{{method}} {{uri}}",
           "range": true,
           "refId": "A"
         }
@@ -151,10 +151,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le,method,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{uri}}",
+          "legendFormat": "{{method}} {{uri}}",
           "range": true,
           "refId": "A"
         }
@@ -200,10 +200,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (le,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le,method,uri) (rate(http_server_requests_seconds_bucket{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])))",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{uri}}",
+          "legendFormat": "{{method}} {{uri}}",
           "range": true,
           "refId": "A"
         }
@@ -249,10 +249,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval]))",
+          "expr": "sum by (method,uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval]))",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{uri}}",
+          "legendFormat": "{{method}} {{uri}}",
           "range": true,
           "refId": "A"
         }
@@ -298,10 +298,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "100 * sum by (uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",status=~\"4..\"}[$__rate_interval])) / clamp_min(sum by (uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])), 0.000001)",
+          "expr": "100 * sum by (method,uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",status=~\"4..\"}[$__rate_interval])) / clamp_min(sum by (method,uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])), 0.000001)",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{uri}}",
+          "legendFormat": "{{method}} {{uri}}",
           "range": true,
           "refId": "A"
         }
@@ -347,10 +347,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "100 * sum by (uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",status=~\"5..\"}[$__rate_interval])) / clamp_min(sum by (uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])), 0.000001)",
+          "expr": "100 * sum by (method,uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",status=~\"5..\"}[$__rate_interval])) / clamp_min(sum by (method,uri) (rate(http_server_requests_seconds_count{application=\"urbanpulse-backend\",uri=~\"$uri\",uri!~\"/actuator.*\"}[$__rate_interval])), 0.000001)",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{uri}}",
+          "legendFormat": "{{method}} {{uri}}",
           "range": true,
           "refId": "A"
         }
@@ -422,7 +422,7 @@
     {
       "id": 8,
       "title": "Incidents created per second by category",
-      "description": "",
+      "description": "A newly created counter series is first scraped after its initial event, so its rate becomes visible only after another event.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -471,7 +471,7 @@
     {
       "id": 9,
       "title": "Incident status changes per second",
-      "description": "",
+      "description": "A newly created counter series is first scraped after its initial event, so its rate becomes visible only after another event.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -520,7 +520,7 @@
     {
       "id": 10,
       "title": "Photos uploaded per second",
-      "description": "",
+      "description": "A newly created counter series is first scraped after its initial event, so its rate becomes visible only after another event.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -569,7 +569,7 @@
     {
       "id": 11,
       "title": "Login failures per second",
-      "description": "",
+      "description": "A newly created counter series is first scraped after its initial event, so its rate becomes visible only after another event.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -663,6 +663,202 @@
           "legendFormat": "HTTP status {{instance}}",
           "range": true,
           "refId": "B"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Incidents created total by category",
+      "description": "Cumulative counter total; includes the first event for each series.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 48
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (category) (incidents_created_events_total{application=\"urbanpulse-backend\"})",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{category}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Incident status changes total",
+      "description": "Cumulative counter total; includes the first event for each series.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 48
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (from,to) (incidents_status_changes_total{application=\"urbanpulse-backend\"})",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "{{from}} → {{to}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Photos uploaded total",
+      "description": "Cumulative counter total; includes the first event for each series.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 54
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "incidents_photos_uploaded_total{application=\"urbanpulse-backend\"}",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "photos",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Login failures total",
+      "description": "Cumulative counter total; includes the first event for each series.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 54
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "auth_login_failures_total{application=\"urbanpulse-backend\"}",
+          "format": "time_series",
+          "instant": false,
+          "legendFormat": "failures",
+          "range": true,
+          "refId": "A"
         }
       ],
       "options": {

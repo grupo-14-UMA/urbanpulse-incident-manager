@@ -46,13 +46,30 @@
     ]
   },
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "project",
+        "label": "Compose project",
+        "type": "query",
+        "datasource": {"type": "prometheus", "uid": "prometheus"},
+        "definition": "label_values(container_cpu_usage_seconds_total, container_label_com_docker_compose_project)",
+        "query": "label_values(container_cpu_usage_seconds_total, container_label_com_docker_compose_project)",
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {"selected": true, "text": "All", "value": "$__all"},
+        "hide": 0,
+        "skipUrlSync": false
+      }
+    ]
   },
   "panels": [
     {
       "id": 1,
       "title": "Backend process CPU",
-      "description": "CPU fraction used by the JVM process; 1.0 is one fully used CPU core.",
+      "description": "CPU used by the JVM process in cores: process_cpu_usage is a fraction of visible CPUs, so it is multiplied by system_cpu_count.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -66,7 +83,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit",
+          "unit": "cores",
           "decimals": 2
         },
         "overrides": []
@@ -78,7 +95,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "process_cpu_usage{application=\"urbanpulse-backend\"}",
+          "expr": "process_cpu_usage{application=\"urbanpulse-backend\"} * system_cpu_count{application=\"urbanpulse-backend\"}",
           "format": "time_series",
           "instant": false,
           "legendFormat": "backend process",
@@ -127,10 +144,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (compose_service) (rate(container_cpu_usage_seconds_total{compose_service=~\"backend|db\"}[$__rate_interval]))",
+          "expr": "sum by (container_label_com_docker_compose_project,compose_service) (rate(container_cpu_usage_seconds_total{compose_service=~\"backend|db\",container_label_com_docker_compose_project=~\"$project\"}[$__rate_interval]))",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{compose_service}}",
+          "legendFormat": "{{container_label_com_docker_compose_project}} / {{compose_service}}",
           "range": true,
           "refId": "A"
         }
@@ -176,10 +193,10 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "container_memory_working_set_bytes{compose_service=~\"backend|db\"}",
+          "expr": "container_memory_working_set_bytes{compose_service=~\"backend|db\",container_label_com_docker_compose_project=~\"$project\"}",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "{{compose_service}}",
+          "legendFormat": "{{container_label_com_docker_compose_project}} / {{compose_service}}",
           "range": true,
           "refId": "A"
         }
