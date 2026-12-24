@@ -1,18 +1,18 @@
 # Observabilidad
 
-Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan eventos y las métricas miden tiempos y volúmenes. El backend expone métricas Micrometer en formato Prometheus por un puerto de gestión separado. El perfil `observability` de Compose ejecuta Prometheus localmente.
+Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan eventos y las métricas miden tiempos y volúmenes. El backend expone métricas Micrometer en formato Prometheus por un puerto de gestión separado. El perfil `observability` de Compose ejecuta Prometheus y Grafana localmente.
 
 ## Métricas
 
 Actuator sirve `health`, `info` y `prometheus` en el puerto de gestión 8081 por defecto (`MANAGEMENT_SERVER_PORT`). La aplicación sirve la API en 8080 y no publica allí los endpoints de Actuator; Compose tampoco publica el puerto de gestión. Al iniciar, Prometheus genera su configuración con el valor de `MANAGEMENT_SERVER_PORT` y consulta `backend:<puerto>/actuator/prometheus` cada 15 segundos. Si cambias el puerto en `.env`, recrea backend y Prometheus para que ambos usen el mismo valor.
 
-Arranca el entorno con Prometheus:
+Arranca el entorno de observabilidad:
 
 ```bash
 docker compose --profile observability up -d --build --wait
 ```
 
-La interfaz está en `http://localhost:9090` y los objetivos de scrape en `/targets`. La serie `http_server_requests_seconds_bucket` mide latencia HTTP y usa las etiquetas de baja cardinalidad `uri` (ruta de plantilla), `method` y `status`; permite calcular p50/p95/p99 con `histogram_quantile`. Los histogramas Spring Data (`spring_data_repository_invocations_seconds_bucket`, etiquetas `repository`, `method` y `state`) separan el tiempo dentro del repositorio del tiempo total de la petición. Se publican:
+Prometheus está en `http://localhost:9090` y los objetivos de scrape en `/targets`. Grafana está en `http://localhost:3000` (configurable con `GRAFANA_PORT`). Inicia sesión con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD`; los valores de desarrollo de `.env.example` son `admin` y `urbanpulse`. El acceso anónimo y el registro de cuentas están desactivados. La serie `http_server_requests_seconds_bucket` mide latencia HTTP y usa las etiquetas de baja cardinalidad `uri` (ruta de plantilla), `method` y `status`; permite calcular p50/p95/p99 con `histogram_quantile`. Los histogramas Spring Data (`spring_data_repository_invocations_seconds_bucket`, etiquetas `repository`, `method` y `state`) separan el tiempo dentro del repositorio del tiempo total de la petición. Se publican:
 
 - JVM: memoria usada, comprometida y máxima; pausas y actividad de GC; número y estado de hilos. Responde si la latencia o los fallos coinciden con presión de memoria, pausas de recolección o saturación de hilos.
 - Proceso y sistema: uso de CPU (`process_cpu_usage`, `system_cpu_usage`), tiempo de CPU del proceso y cantidad de procesadores. Permite distinguir saturación de cómputo en la aplicación de presión de CPU en el equipo.
@@ -20,7 +20,7 @@ La interfaz está en `http://localhost:9090` y los objetivos de scrape en `/targ
 - Negocio: incidencias creadas por categoría, cambios de estado, fotos subidas e intentos de login fallidos. Muestra el ritmo de actividad funcional y permite detectar picos de fallos de autenticación.
 - PostgreSQL (`pg_stat_database`): conexiones por estado, commits, rollbacks, aciertos y lecturas de bloques, deadlocks y tamaño de `urbanpulse`. La razón `blks_hit / (blks_hit + blks_read)` estima el cache hit ratio; ayuda a distinguir carga transaccional, bloqueos y presión de lectura.
 - Tablas (`pg_stat_user_tables`): `seq_scan`, `idx_scan`, tuplas vivas y muertas y tamaño total de `Incident`, `StatusChange`, `Attachment` y `User`. Responde si hay escaneos secuenciales, cuánto churn acumula cada tabla y cuánto espacio ocupa.
-- Índices (`pg_stat_user_indexes`): `idx_scan` por índice y tabla, útil para confirmar el uso de índices parciales y detectar índices que no participan en consultas.
+- Índices (`pg_stat_user_indexes`): `idx_scan` y tamaño por índice y tabla, útil para confirmar el uso de índices parciales, detectar índices que no participan en consultas y entender su coste de almacenamiento.
 - Consultas (`pg_stat_statements`): `calls`, tiempo total y medio y filas por consulta normalizada (etiquetas `query_id` y `query`), para las 50 consultas con mayor tiempo total. Un segundo exporter (`postgres-exporter-statements`) las publica y Prometheus las consulta una vez por hora (`job="postgres-statements"`), mientras que el resto de métricas de PostgreSQL se consultan cada 15 segundos. El top cambia con el tiempo, así que las consultas que entran y salen crean series nuevas durante los 15 días de retención: como máximo 50 por hora, 18.050 identidades distintas (361 horas × 50) y unas 72.200 series con las cuatro métricas. Con un intervalo de una hora, una consulta instantánea suele devolver vacío (los datos caducan a los 5 minutos); usa `last_over_time(urbanpulse_stat_statements_total_time_ms[1h])` o un rango. El primer scrape tras arrancar Prometheus puede tardar hasta una hora.
 - Contenedores (cAdvisor): `container_cpu_usage_seconds_total`, `container_cpu_cfs_throttled_seconds_total` y memoria (`container_memory_working_set_bytes`) con `compose_service`; permite comparar la CPU asignada y usada por `backend` y `db`, detectar throttling y observar presión de memoria. Publica también las métricas de red y disco del contenedor.
 
@@ -29,6 +29,28 @@ Todas las métricas incluyen `application="urbanpulse-backend"`. Las series de l
 Los contadores de negocio son `incidents_created_events_total` (etiqueta `category`), `incidents_status_changes_total` (`from`, `to`), `incidents_photos_uploaded_total` y `auth_login_failures_total`. Se usa `incidents_created_events_total` porque la versión actual del registro Prometheus de Micrometer reserva el sufijo `created` para su marca temporal de creación. Los tres primeros avanzan después de confirmar la transacción; los fallos de login no llevan etiquetas de usuario. Ninguna métrica HTTP usa IDs de incidencias como URI. La retención local de Prometheus es de 15 días y el receptor remote-write está habilitado para los generadores de carga.
 
 El exporter se conecta como `urbanpulse_monitor`, miembro de `pg_monitor`, con credenciales configurables en `.env`; nunca usa el usuario de la aplicación. PostgreSQL precarga `pg_stat_statements`, limita su catálogo a 5000 entradas y registra consultas de nivel superior. La migración V9 crea la extensión de forma idempotente y tolera que no esté disponible. La inicialización de rol por `docker-entrypoint-initdb.d` solo se ejecuta en un volumen nuevo; si se cambia la contraseña del rol con un volumen existente, actualízala también dentro de PostgreSQL. cAdvisor usa mounts de solo lectura y guarda las etiquetas de Compose para seleccionar servicios. En Docker Desktop para Windows la disponibilidad de contadores depende del backend WSL2; validar `/targets` y las series `compose_service` en esa plataforma.
+
+## Dashboards de Grafana
+
+Grafana carga los JSON versionados en `observability/grafana/dashboards/` mediante el provider de archivos de `observability/grafana/provisioning/dashboards/`. La fuente Prometheus se provisiona desde `observability/grafana/provisioning/datasources/prometheus.yml`. Los dashboards son originales del proyecto y no copian dashboards de terceros. Los cambios en un JSON se recargan por el provider; reiniciar Grafana también fuerza su lectura. Los paneles usan el rango temporal del dashboard, PromQL con `$__rate_interval` y series agregadas por etiquetas de baja cardinalidad. Un sistema vacío muestra `No data` hasta que existan muestras.
+
+### API
+
+El dashboard **UrbanPulse API** usa el método RED para responder qué endpoints concentran latencia, tráfico y errores. La variable `uri` selecciona rutas de plantilla, nunca identificadores de incidencias. Muestra p50, p95 y p99 de `http_server_requests_seconds_bucket`, peticiones por segundo, porcentajes 4xx y 5xx, y disponibilidad del target Actuator con `up{job="urbanpulse-backend"}`. Ese estado verifica que Prometheus pueda consultar el endpoint de métricas. Blackbox Exporter consulta `/actuator/health` y publica `probe_success` (1 para HTTP 200, 0 para fallo) y `probe_http_status_code`; así el panel mide directamente el estado del health endpoint, aunque las peticiones del puerto de gestión no aparezcan en las métricas HTTP del backend. También grafica las tasas de incidencias creadas por categoría, cambios de estado, fotos subidas e inicios de sesión fallidos.
+
+### Saturación
+
+El dashboard **UrbanPulse Saturation** responde qué recurso limita el backend mientras corre una carga. Compara `process_cpu_usage` con los cores usados por los contenedores `backend` y `db`; muestra memoria de esos contenedores, heap usado y máximo, tiempo de pausa de GC, hilos vivos y conexiones Hikari activas, libres, pendientes y máximas. La última serie muestra la tasa de timeouts de Hikari. Se puede correlacionar el primer aumento de latencia con CPU, memoria, GC o espera por conexiones.
+
+### PostgreSQL
+
+El dashboard **UrbanPulse PostgreSQL** responde si la base de datos está limitada por transacciones, lecturas, consultas o índices. Muestra conexiones por estado, commits y rollbacks por segundo, cache hit ratio, deadlocks, top 50 consultas por tiempo total y medio, scans secuenciales e index scans por tabla, scans por índice, tamaños de tablas y tamaños de índices. Las estadísticas de `pg_stat_statements` se exportan una vez por hora: para ver su última muestra, selecciona un rango de al menos una hora; el dashboard abre por defecto las últimas seis horas.
+
+### k6
+
+El dashboard **UrbanPulse k6 Run** responde cuánta carga genera el experimento y qué latencia observa el cliente frente al backend. Muestra VUs, iteraciones por segundo, peticiones por segundo, tasa de peticiones fallidas y `dropped_iterations`. Un panel superpone `k6_http_req_duration_p95` y el p95 de servidor calculado a partir del histograma HTTP de Micrometer, filtrando por la misma ruta de plantilla y dentro del mismo rango temporal. Otro panel muestra `k6_http_req_duration_p99`. El remote write de k6 usa el prefijo `k6_`; las series de latencia llevan el sufijo del cuantil y sus valores están en segundos, según `K6_PROMETHEUS_RW_TREND_STATS`.
+
+El datasource Loki se añadirá cuando #147 incorpore Loki y Alloy. Los logs se siguen consultando en Grafana Explore, no mediante un quinto dashboard.
 
 ## Logs
 

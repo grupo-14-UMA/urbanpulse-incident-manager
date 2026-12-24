@@ -6,6 +6,19 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: [backend:__MANAGEMENT_SERVER_PORT__]
+  - job_name: urbanpulse-health
+    metrics_path: /probe
+    params:
+      module: [http_health]
+    static_configs:
+      - targets: [http://backend:__MANAGEMENT_SERVER_PORT__/actuator/health]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
   - job_name: postgres
     static_configs:
       - targets: [postgres-exporter:9187]

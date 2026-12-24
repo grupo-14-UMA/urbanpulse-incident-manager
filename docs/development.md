@@ -39,6 +39,9 @@ Variables de `.env`:
 | `MANAGEMENT_PANEL_ORIGIN` | Origen permitido por CORS; en Compose sigue el puerto del panel, y para Vite se establece a `http://localhost:5173` | Derivado de `MANAGEMENT_PANEL_PORT` |
 | `MANAGEMENT_PANEL_PORT` | Puerto publicado para el panel en Docker Compose | `8081` |
 | `PROMETHEUS_PORT` | Puerto publicado para Prometheus con el perfil `observability` | `9090` |
+| `GRAFANA_PORT` | Puerto publicado para Grafana con el perfil `observability` | `3000` |
+| `GRAFANA_ADMIN_USER` | Usuario administrador local de Grafana | `admin` |
+| `GRAFANA_ADMIN_PASSWORD` | Contraseña administrador local de Grafana; valor predeterminado solo para desarrollo | `urbanpulse` |
 | `JWT_SECRET` | Secreto que firma los tokens de acceso, de al menos 32 bytes. Obligatorio | Valor solo para desarrollo en `.env.example` y Docker Compose |
 
 El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
@@ -56,7 +59,7 @@ Compose espera a que PostgreSQL acepte conexiones y a que el backend responda en
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y reenvía las peticiones `/api/` al backend dentro de Compose. Los logs de acceso se consultan con `docker compose logs -f panel`.
 
-Para iniciar Prometheus, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` (configurable con `PROMETHEUS_PORT`). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol de monitorización (miembro de `pg_monitor`) y Flyway crea la extensión `pg_stat_statements` con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas, consultas y pruebas de carga reproducibles.
+Para iniciar Prometheus, Grafana, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` y Grafana en `http://localhost:3000` (puertos configurables con `PROMETHEUS_PORT` y `GRAFANA_PORT`). Inicia sesión en Grafana con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` (por defecto `admin` / `urbanpulse`, solo para desarrollo). Grafana carga el datasource Prometheus y los dashboards versionados de API, saturación, PostgreSQL y k6. El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol de monitorización (miembro de `pg_monitor`) y Flyway crea la extensión `pg_stat_statements` con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas, consultas, dashboards y pruebas de carga reproducibles.
 
 Para ejecutar el backend fuera de Docker con la base de datos en Docker:
 

@@ -17,7 +17,7 @@ La siguiente fase necesita una línea base medible antes de cambiar consultas, �
 
 ## Decisión
 
-El perfil Compose `observability` ejecuta Prometheus junto al backend instrumentado con Actuator/Micrometer. El archivo `docker-compose.benchmark.yml` limita backend y base de datos, y ejecuta k6 en un contenedor aparte; k6 envía sus métricas a Prometheus mediante remote write. Grafana, Loki y Alloy corresponden a tareas posteriores.
+El perfil Compose `observability` ejecuta Prometheus y Grafana junto al backend instrumentado con Actuator/Micrometer. Grafana carga dashboards versionados desde archivos y Prometheus como datasource. El archivo `docker-compose.benchmark.yml` limita backend y base de datos, y ejecuta k6 en un contenedor aparte; k6 envía sus métricas a Prometheus mediante remote write. Loki y Alloy se incorporan en una fase posterior.
 
 La API y Actuator escuchan en puertos separados; Actuator expone únicamente `health`, `info` y `prometheus`. Docker Compose no publica el puerto de gestión. Prometheus scrapea cada 15 segundos, conserva 15 días en un volumen nombrado y arranca con `--web.enable-remote-write-receiver`.
 
@@ -28,4 +28,4 @@ Se habilitan histogramas de latencia HTTP y de repositorios Spring Data, con eti
 - Las latencias y recursos pueden consultarse y compararse con PromQL y alimentar el baseline y los experimentos k6.
 - Los histogramas generan varias series por combinación de etiquetas; se mantiene acotada la cardinalidad y se mide antes de interpretar el coste.
 - Prometheus local conserva datos durante 15 días en un volumen nombrado; no sustituye el almacenamiento de métricas de producción.
-- Grafana y Loki/Alloy forman parte de la misma pila local, y se habilitan con sus tareas correspondientes de la milestone.
+- Grafana forma parte de la pila local y se habilita junto a Prometheus con el perfil `observability`; Loki y Alloy se habilitan cuando estén integrados en esa pila.
