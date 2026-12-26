@@ -16,10 +16,12 @@ for size in "${sizes[@]}"; do
   echo "Preparing $size ($count incidents)"
   "${COMPOSE[@]}" up -d --build --wait db backend prometheus
   "${COMPOSE[@]}" stop backend >/dev/null
-  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "${POSTGRES_DB}_bench_template_$1"' sh "$size"
-  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+  pause_exporters
+  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --force --if-exists -U "$POSTGRES_USER" "${POSTGRES_DB}_bench_template_$1"' sh "$size"
+  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --force --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend
+  resume_exporters
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/bench/seed-benchmark-actors.sql
   node_command=node
   if ! command -v "$node_command" >/dev/null 2>&1; then

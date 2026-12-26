@@ -205,6 +205,7 @@ Configuración: `{"startRate":10,"stages":[{"duration":"1m","target":50},{"durat
 - Docker Engine 28.4.0; k6 1.4.0 (`grafana/k6:1.4.0`); PostgreSQL 17 / PostGIS 3.5 (`postgis/postgis:17-3.5`).
 - Límites de Docker: backend 2 CPU / 2 GB y PostgreSQL 2 CPU / 2 GB. Commit medido: `d42e8f3561e952c11b2969616542ee961dcd0b63`. Dataset sintético de 1.000.000 incidencias.
 - k6, Prometheus, backend y PostgreSQL se ejecutaron en el mismo portátil de 4 núcleos. El generador comparte CPU con el sistema bajo prueba, lo que puede influir en los `dropped_iterations` bajos y añade variabilidad.
+- Estas ejecuciones se midieron sin `ANALYZE` tras restaurar el dump, así que el planificador pudo trabajar sin estadísticas. `run.sh` lo ejecuta ahora en cada restauración; el efecto sobre estos resultados no se ha medido, y una repetición nueva no es directamente comparable con ellos.
 
 ### Degradación y capacidad
 
@@ -224,7 +225,7 @@ En consultas exploratorias al Prometheus local durante los runs 2b a 100 y 200 i
 
 Los runs iniciales no arrancaron los exporters de #145: en esos intervalos faltan métricas históricas de CPU por contenedor y de consultas PostgreSQL. En los runs adicionales a 20, 23 y 24 iteraciones/s los targets de cAdvisor y PostgreSQL estuvieron disponibles, pero el Prometheus de esta máquina solo expone la serie cAdvisor para `id="/"` y PostgreSQL `pg_up`; no hay series por contenedor ni `pg_stat_*`. Por eso no se atribuye la cola Hikari a CPU o consultas de base de datos.
 
-La captura del dashboard de saturación queda pendiente: #144 sigue abierta y este checkout no incluye el servicio Grafana ni su dashboard. En el tercer run de 2a k6 avisó de timeout al enviar algunas muestras a Prometheus; los artefactos locales JSON y HTML sí se guardaron.
+La captura del dashboard de saturación queda pendiente: estas mediciones se hicieron sin el servicio Grafana. En el tercer run de 2a k6 avisó de timeout al enviar algunas muestras a Prometheus; los artefactos locales JSON y HTML sí se guardaron.
 
 El p99 de `create` en 2a a 10 VUs es muy variable: media de 3.643 ms y rango de 152–10.601 ms, frente a p95 medio de 185 ms. No hubo errores HTTP. Los resúmenes no incluyen trazas que permitan atribuir estos valores de cola a una causa específica; se reportan como outliers de latencia, no como una tendencia estable.
 
