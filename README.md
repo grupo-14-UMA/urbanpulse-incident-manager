@@ -13,6 +13,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] Cuentas de usuario con roles (ciudadano, operador y técnico) y autenticación con token en la API.
 - [x] Documentación interactiva de la API (Swagger UI).
 - [x] Observabilidad del backend: logs estructurados en JSON (ECS) con `X-Request-Id` por petición y métricas de HTTP, JVM, pool de conexiones y negocio en formato Prometheus.
+- [x] Dashboards provisionados en Grafana para API, saturación, PostgreSQL y pruebas de carga k6.
 - [x] Generador de un dataset sintético de millones de incidencias y pruebas de carga reproducibles con k6 sobre 1k, 10k, 100k y 1M incidencias.
 
 ## Tecnologías
@@ -41,9 +42,9 @@ docker compose up -d --build  # base de datos + backend + panel web
 cd src/frontend && npx expo start
 ```
 
-Para levantar también Prometheus (`http://localhost:9090`), añade el perfil `observability`: `docker compose --profile observability up -d --build`.
+Para levantar Prometheus (`http://localhost:9090`) y Grafana (`http://localhost:3000`), añade el perfil `observability`: `docker compose --profile observability up -d --build`.
 
-La guía completa está en [docs/development.md](docs/development.md).
+Con el perfil `observability`, Grafana queda disponible en `http://localhost:3000` (usuario y contraseña de desarrollo: `admin` / `urbanpulse`). La guía completa está en [docs/development.md](docs/development.md).
 El panel web queda disponible en `http://localhost:8081`. Para desarrollarlo con Vite, se puede ejecutar aparte desde `src/management-panel` con `npm ci` y `npm run dev`.
 
 ## Estructura del repositorio
@@ -54,7 +55,7 @@ src/frontend/   Aplicación móvil React Native (Expo)
 src/management-panel/ Panel web React (Vite + Leaflet)
 scripts/        Generador del dataset sintético y scripts que preparan y ejecutan las pruebas de carga
 load-tests/     Escenarios k6 y utilidades para pruebas de carga
-observability/  Configuración de Prometheus para el entorno local
+observability/  Configuración de Prometheus y dashboards provisionados de Grafana
 docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, documentos de diseño, requisitos y material de la asignatura
 ```
 

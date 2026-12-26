@@ -24,8 +24,9 @@ urbanpulse_tables:
     - n_dead_tup: {usage: "GAUGE", description: "Dead tuples"}
     - size_bytes: {usage: "GAUGE", description: "Table and index size"}
 urbanpulse_indexes:
-  query: "SELECT indexrelname AS index_name, relname AS table_name, idx_scan FROM pg_stat_user_indexes WHERE relname IN ('Incident','StatusChange','Attachment','User')"
+  query: "SELECT indexrelname AS index_name, relname AS table_name, idx_scan, pg_relation_size(indexrelid) AS size_bytes FROM pg_stat_user_indexes WHERE relname IN ('Incident','StatusChange','Attachment','User')"
   metrics:
     - index_name: {usage: "LABEL", description: "Index"}
     - table_name: {usage: "LABEL", description: "Table"}
     - idx_scan: {usage: "COUNTER", description: "Index scans"}
+    - size_bytes: {usage: "GAUGE", description: "Index size"}
