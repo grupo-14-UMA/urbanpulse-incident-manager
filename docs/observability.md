@@ -1,6 +1,6 @@
 # Observabilidad
 
-Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan eventos y las métricas miden tiempos y volúmenes. El backend expone métricas Micrometer en formato Prometheus por un puerto de gestión separado. El perfil `observability` de Compose ejecuta Prometheus y Grafana localmente.
+Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan eventos y las métricas miden tiempos y volúmenes. El backend expone métricas Micrometer en formato Prometheus por un puerto de gestión separado. El perfil `observability` de Compose ejecuta localmente Prometheus para las métricas, Loki y Alloy para los logs, y Grafana para consultar ambos.
 
 ## Métricas
 
@@ -32,7 +32,7 @@ El exporter se conecta como `urbanpulse_monitor`, miembro de `pg_monitor`, con c
 
 ## Dashboards de Grafana
 
-Grafana carga los JSON versionados en `observability/grafana/dashboards/` mediante el provider de archivos de `observability/grafana/provisioning/dashboards/`. La fuente Prometheus se provisiona desde `observability/grafana/provisioning/datasources/prometheus.yml`. Los dashboards son originales del proyecto y no copian dashboards de terceros. Los cambios en un JSON se recargan por el provider; reiniciar Grafana también fuerza su lectura. Los paneles usan el rango temporal del dashboard, PromQL con `$__rate_interval` y series agregadas por etiquetas de baja cardinalidad. Un sistema vacío muestra `No data` hasta que existan muestras.
+Grafana carga los JSON versionados en `observability/grafana/dashboards/` mediante el provider de archivos de `observability/grafana/provisioning/dashboards/`. Las fuentes Prometheus y Loki se provisionan desde `observability/grafana/provisioning/datasources/`. Los dashboards son originales del proyecto y no copian dashboards de terceros. Los cambios en un JSON se recargan por el provider; reiniciar Grafana también fuerza su lectura. Los paneles usan el rango temporal del dashboard, PromQL con `$__rate_interval` y series agregadas por etiquetas de baja cardinalidad. Un sistema vacío muestra `No data` hasta que existan muestras.
 
 ### API
 
@@ -50,7 +50,7 @@ El dashboard **UrbanPulse PostgreSQL** responde si la base de datos está limita
 
 El dashboard **UrbanPulse k6 Run** responde cuánta carga genera el experimento y qué latencia observa el cliente frente al backend. Muestra VUs, iteraciones por segundo, peticiones por segundo, tasa acumulada de peticiones fallidas por endpoint y `dropped_iterations` acumuladas por experimento, tamaño, repetición y operación. Los percentiles p95 y p99 de k6 y la tasa fallida de k6 son acumulados desde el inicio de cada ejecución; el rango temporal del dashboard no los convierte en medidas de ventana. Un panel superpone `k6_http_req_duration_p95` acumulado y el p95 de servidor calculado con el histograma HTTP de Micrometer en la ventana reciente. Ambos filtran por ruta de plantilla, pero durante una rampa pueden diferir porque son estadísticas distintas. El p99 también es acumulado por ejecución. El remote write de k6 usa el prefijo `k6_`; las series de latencia llevan el sufijo del cuantil y sus valores están en segundos, según `K6_PROMETHEUS_RW_TREND_STATS`. Las métricas de tendencia que k6 publica para p95, p99 y tasa de fallos describen la ejecución acumulada desde su inicio.
 
-El datasource Loki se añadirá cuando #147 incorpore Loki y Alloy. Los logs se siguen consultando en Grafana Explore, no mediante un quinto dashboard.
+Los logs no tienen dashboard: se consultan en Grafana Explore ([Buscar logs en Grafana](#buscar-logs-en-grafana)).
 
 ## Logs
 
@@ -139,9 +139,56 @@ LOG_LEVEL=DEBUG docker compose up -d backend
 
 Cualquier otro logger se ajusta con `logging.level.<paquete>` en `application.yaml` o con su variable de entorno equivalente (`LOGGING_LEVEL_<PAQUETE>`).
 
-### Leer los logs en local
+### Log de acceso de Nginx
 
-Los logs todavía no se recogen de forma centralizada: se leen en la salida del contenedor del backend. `jq` convierte el JSON en algo legible. `--no-log-prefix` quita el prefijo que Compose añade a cada línea, y `-R 'fromjson?'` salta las que no son JSON, como el banner de arranque:
+El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de los ficheros del panel como de las llamadas que reenvía a `/api/`:
+
+```json
+{"@timestamp":"2026-12-26T18:08:06+00:00","method":"GET","path":"/api/incidents/42","status":200,"requestId":"5f0c…"}
+```
+
+`requestId` es el que devuelve el backend en `X-Request-Id`; queda vacío si la petición no llega al backend o este no responde. No se registran la IP del cliente ni la *query string*, que en el mapa contiene coordenadas. El formato está en `src/management-panel/nginx.conf`.
+
+### Recogida centralizada
+
+Con el perfil `observability`, Alloy lee por el socket de Docker la salida de los contenedores y la envía a Loki, que Grafana tiene como fuente de datos. El backend no sabe que existen: solo escribe por la salida estándar.
+
+- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `db`, `panel`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
+- **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
+- **Retención**: 7 días (`retention_period: 168h`, que aplica el compactor) en el volumen `loki_data`. La configuración está en `observability/loki/loki.yml`.
+- **Acceso**: Loki no tiene autenticación, así que no publica ningún puerto; se consulta desde Grafana, que exige iniciar sesión. Alloy monta el socket de Docker, que da control sobre Docker aunque el montaje sea de solo lectura: este perfil es para el entorno local.
+- **Datos sensibles**: los logs de `db` y el log de errores de Nginx son texto plano con formato propio. Pueden incluir valores de una sentencia SQL fallida, IPs o *query strings*, y se tratan con el mismo cuidado que las trazas `ERROR` del backend.
+
+Los comandos del benchmark arrancan solo los servicios que nombran y no incluyen Loki ni Alloy, para no alterar las mediciones; en ese proyecto, la fuente Loki de Grafana no responde.
+
+### Buscar logs en Grafana
+
+En `http://localhost:3000`, abre **Explore**, elige la fuente **Loki** y escribe la consulta en modo *Code*. El periodo se elige en el selector de tiempo. `| json` convierte cada campo en una etiqueta filtrable y une los anidados con `_` (`log.logger` pasa a ser `log_logger`).
+
+```logql
+# Errores del backend (con el selector de tiempo en la última hora)
+{service="backend", level="ERROR"}
+
+# Una petición, con el id que devolvió X-Request-Id
+{service=~"backend|panel"} |= "5f0c…" | json | requestId="5f0c…"
+
+# 5xx de un endpoint; path lleva los identificadores reales, no la ruta de plantilla
+{service="backend"} | json | status>=500 | method="GET" | path=~"/api/incidents/[0-9]+"
+
+# 502 y 504 que responde Nginx porque el backend está caído o no contesta
+{service="panel"} | json | status=~"502|504"
+
+# Logs de PostgreSQL con errores
+{service="db"} |= "ERROR"
+```
+
+La búsqueda por id muestra las líneas que se escribieron para esa petición, no una traza con la duración de cada paso. Con el nivel `INFO`, el backend no escribe ninguna para una lectura que sale bien: solo aparece la de Nginx, si la petición pasó por el panel. La app móvil llama directamente al backend, así que sus lecturas correctas solo aparecen con `LOG_LEVEL=DEBUG`.
+
+Las métricas no llevan el `requestId`. Para ir de un pico de 5xx en un dashboard a su causa, busca en Explore los errores de ese mismo intervalo y toma de ahí el id.
+
+### Leer los logs en la terminal
+
+Los logs también se leen, sin necesidad del perfil `observability`, en la salida del contenedor del backend. `jq` convierte el JSON en algo legible. `--no-log-prefix` quita el prefijo que Compose añade a cada línea, y `-R 'fromjson?'` salta las que no son JSON, como el banner de arranque:
 
 ```bash
 # Seguir los logs: hora, nivel y mensaje
