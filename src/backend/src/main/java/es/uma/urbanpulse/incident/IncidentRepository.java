@@ -25,7 +25,11 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 	@Query("SELECT incident FROM Incident incident WHERE incident.id = :id")
 	Optional<Incident> findByIdForUpdate(@Param("id") Integer id);
 
-	/** ST_Intersects applies an indexable bounding-box prefilter to the GiST-indexed location. */
+	/**
+	 * Map query of the operator. ST_Intersects applies an indexable bounding-box prefilter, served by
+	 * idx_incident_location_open_gist. That index is partial, so the open statuses are literals: with
+	 * bind parameters a generic plan could not prove that the query matches the index predicate.
+	 */
 	@Query(value = """
 			SELECT incident."id" AS "id",
 				incident."title" AS "title",
@@ -42,7 +46,8 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			WHERE ST_Intersects(
 				incident."location",
 				ST_MakeEnvelope(:west, :south, :east, :north, 4326))
-				AND incident."status_id" IN (:activeStatusIds)
+				AND incident."status_id" IN (""" + IncidentStatus.ACTIVE_IDS_SQL + """
+				)
 				AND (:statusId IS NULL OR incident."status_id" = :statusId)
 				AND (:categoryId IS NULL OR incident."category_id" = :categoryId)
 				AND (NOT :uncategorized OR incident."category_id" IS NULL)
@@ -56,7 +61,6 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			@Param("south") double south,
 			@Param("east") double east,
 			@Param("north") double north,
-			@Param("activeStatusIds") List<Integer> activeStatusIds,
 			@Param("statusId") Integer statusId,
 			@Param("categoryId") Integer categoryId,
 			@Param("uncategorized") boolean uncategorized,
@@ -82,7 +86,8 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			WHERE ST_Intersects(
 				incident."location",
 				ST_MakeEnvelope(:west, :south, :east, :north, 4326))
-				AND incident."status_id" IN (:activeStatusIds)
+				AND incident."status_id" IN (""" + IncidentStatus.ACTIVE_IDS_SQL + """
+				)
 				AND incident."reporter_id" = :reporterId
 				AND (:statusId IS NULL OR incident."status_id" = :statusId)
 				AND (:categoryId IS NULL OR incident."category_id" = :categoryId)
@@ -97,7 +102,6 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			@Param("south") double south,
 			@Param("east") double east,
 			@Param("north") double north,
-			@Param("activeStatusIds") List<Integer> activeStatusIds,
 			@Param("reporterId") int reporterId,
 			@Param("statusId") Integer statusId,
 			@Param("categoryId") Integer categoryId,
@@ -124,7 +128,8 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			WHERE ST_Intersects(
 				incident."location",
 				ST_MakeEnvelope(:west, :south, :east, :north, 4326))
-				AND incident."status_id" IN (:activeStatusIds)
+				AND incident."status_id" IN (""" + IncidentStatus.ACTIVE_IDS_SQL + """
+				)
 				AND incident."assignee_id" = :assigneeId
 				AND (:statusId IS NULL OR incident."status_id" = :statusId)
 				AND (:categoryId IS NULL OR incident."category_id" = :categoryId)
@@ -139,7 +144,6 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			@Param("south") double south,
 			@Param("east") double east,
 			@Param("north") double north,
-			@Param("activeStatusIds") List<Integer> activeStatusIds,
 			@Param("assigneeId") int assigneeId,
 			@Param("statusId") Integer statusId,
 			@Param("categoryId") Integer categoryId,

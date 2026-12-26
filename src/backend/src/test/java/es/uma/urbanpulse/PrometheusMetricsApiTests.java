@@ -8,7 +8,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -40,8 +39,8 @@ class PrometheusMetricsApiTests {
 
 	@Test
 	void managementPortScrapesHttpAndCustomRepositoryMetricsWithoutExposingActuatorOnPublicPort() throws Exception {
-		this.incidentRepository.findWithinBounds(-180, -90, 180, 90, List.of(1, 2, 3, 4), null,
-			null, false, null, Instant.EPOCH, Instant.now(), 501);
+		this.incidentRepository.findWithinBounds(-180, -90, 180, 90, null, null,
+			 false, null, Instant.EPOCH, Instant.now(), 501);
 		this.incidentRepository.findNextPage(new IncidentQueryParameters(), new TokenSubject(1, Role.OPERATOR), null,
 			"createdAt", "desc", IncidentQueryParameters.DEFAULT_PAGE_SIZE + 1);
 

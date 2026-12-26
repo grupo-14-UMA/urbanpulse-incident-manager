@@ -1,0 +1,7 @@
+ calls | mean_ms | total_ms | rows | shared_blks_hit | shared_blks_read |                                                                                                  query                                                                                                   
+-------+---------+----------+------+-----------------+------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  1170 |   0.662 |    775.1 | 1170 |           60812 |              992 | insert into "Incident" (assignee_id,category_id,created_at,description,location,priority,priority_justification,reporter_id,status_id,title,updated_at,version) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$
+  1170 |   0.391 |    458.0 | 1170 |           28353 |             1176 | insert into "StatusChange" (changed_at,changed_by_id,incident_id,new_status_id,note,previous_status_id) values ($1,$2,$3,$4,$5,$6)                                                                      +
+       |         |          |      |                 |                  | RETURNING *
+(2 rows)
+

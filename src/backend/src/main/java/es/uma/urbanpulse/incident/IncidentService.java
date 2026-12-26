@@ -128,21 +128,21 @@ public class IncidentService {
 		if (caller.role() == Role.CITIZEN) {
 			candidates = incidentRepository.findWithinBoundsForReporter(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
-						IncidentStatus.activeIds(), caller.userId(), statusId(query), query.getCategoryId(),
+						caller.userId(), statusId(query), query.getCategoryId(),
 						query.isUncategorized(), priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(),
 						MAP_RESULT_LIMIT + 1);
 		}
 		else if (caller.role() == Role.TECHNICIAN) {
 			candidates = incidentRepository.findWithinBoundsForAssignee(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
-						IncidentStatus.activeIds(), caller.userId(), statusId(query), query.getCategoryId(),
+						caller.userId(), statusId(query), query.getCategoryId(),
 						query.isUncategorized(), priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(),
 						MAP_RESULT_LIMIT + 1);
 		}
 		else {
 			candidates = incidentRepository.findWithinBounds(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
-						IncidentStatus.activeIds(), statusId(query), query.getCategoryId(), query.isUncategorized(),
+						statusId(query), query.getCategoryId(), query.isUncategorized(),
 						priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(), MAP_RESULT_LIMIT + 1);
 		}
 		boolean truncated = candidates.size() > MAP_RESULT_LIMIT;

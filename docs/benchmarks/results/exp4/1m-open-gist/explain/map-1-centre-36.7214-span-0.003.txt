@@ -1,0 +1,32 @@
+                                                                                                                             QUERY PLAN                                                                                                                              
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=1393.78..4972.52 rows=501 width=155) (actual time=7.423..14.468 rows=501 loops=1)
+   Buffers: shared hit=12 read=422
+   ->  Nested Loop Left Join  (cost=1393.78..102184.33 rows=14110 width=155) (actual time=7.421..14.402 rows=501 loops=1)
+         Buffers: shared hit=12 read=422
+         ->  Gather  (cost=1393.64..101781.56 rows=14110 width=159) (actual time=7.334..13.878 rows=501 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared read=422
+               ->  Parallel Bitmap Heap Scan on "Incident" incident  (cost=393.64..99370.56 rows=5879 width=159) (actual time=2.374..3.337 rows=168 loops=3)
+                     Recheck Cond: (status_id = ANY ('{1,2,4,5}'::integer[]))
+                     Filter: st_intersects(location, '0103000020E610000001000000050000008AB0E1E995B211C024B9FC87F45B42408AB0E1E995B211C0789CA223B95C4240EA95B20C71AC11C0789CA223B95C4240EA95B20C71AC11C024B9FC87F45B42408AB0E1E995B211C024B9FC87F45B4240'::geometry)
+                     Heap Blocks: exact=315
+                     Buffers: shared read=422
+                     ->  Bitmap Index Scan on idx_incident_location_open_gist  (cost=0.00..390.11 rows=14110 width=0) (actual time=5.021..5.022 rows=14499 loops=1)
+                           Index Cond: (location && '0103000020E610000001000000050000008AB0E1E995B211C024B9FC87F45B42408AB0E1E995B211C0789CA223B95C4240EA95B20C71AC11C0789CA223B95C4240EA95B20C71AC11C024B9FC87F45B42408AB0E1E995B211C024B9FC87F45B4240'::geometry)
+                           Buffers: shared read=105
+         ->  Memoize  (cost=0.14..0.16 rows=1 width=16) (actual time=0.000..0.000 rows=1 loops=501)
+               Cache Key: incident.category_id
+               Cache Mode: logical
+               Hits: 494  Misses: 7  Evictions: 0  Overflows: 0  Memory Usage: 1kB
+               Buffers: shared hit=12
+               ->  Index Scan using "Category_pkey" on "Category" category  (cost=0.13..0.15 rows=1 width=16) (actual time=0.011..0.011 rows=1 loops=7)
+                     Index Cond: (id = incident.category_id)
+                     Buffers: shared hit=12
+ Planning:
+   Buffers: shared hit=571 read=1
+ Planning Time: 8.055 ms
+ Execution Time: 14.741 ms
+(28 rows)
+
