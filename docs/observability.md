@@ -164,7 +164,7 @@ Desde la raíz del repositorio, prepara primero los dumps:
 scripts/bench/prepare.sh
 ```
 
-`prepare.sh` crea una base vacía para cada tamaño (1k, 10k, 100k y 1M incidencias), aplica las migraciones, añade usuarios de benchmark, ejecuta el generador sintético y guarda un `pg_dump -Fc` en `data/bench/`. Esa carpeta está ignorada por Git. Los scripts usan los puertos 15432, 18080, 18081, 19090 y 13000 para no interferir con el entorno habitual. Solo se debe ejecutar sobre el proyecto Docker aislado `urbanpulse-bench`. Al terminar, detén y elimina sus contenedores con `docker compose -f docker-compose.yml -f docker-compose.benchmark.yml -p urbanpulse-bench down`.
+`prepare.sh` crea una base vacía para cada tamaño (1k, 10k, 100k y 1M incidencias), aplica las migraciones, añade usuarios de benchmark, ejecuta el generador sintético y guarda un `pg_dump -Fc` en `data/bench/`. Se pueden pasar tamaños concretos, por ejemplo `scripts/bench/prepare.sh 1m` para preparar solo el conjunto requerido por exp2. Esa carpeta está ignorada por Git. Los scripts usan los puertos 15432, 18080, 18081, 19090 y 13000 para no interferir con el entorno habitual. Solo se debe ejecutar sobre el proyecto Docker aislado `urbanpulse-bench`. Al terminar, detén y elimina sus contenedores con `docker compose -f docker-compose.yml -f docker-compose.benchmark.yml -p urbanpulse-bench down`.
 
 Después de preparar los dumps, levanta la observabilidad dentro del mismo proyecto Compose del benchmark. Así Grafana consulta el Prometheus que recibe el remote write de k6 y cAdvisor observa los contenedores de ese mismo proyecto:
 
@@ -182,7 +182,26 @@ scripts/bench/run.sh exp1 1m
 node scripts/bench/report.mjs
 ```
 
-Abre Grafana en `http://localhost:13000` y selecciona el experimento en **UrbanPulse k6 Run**. El datasource apunta al Prometheus de `urbanpulse-bench`; la instancia de Grafana del entorno habitual usa otro proyecto y no ve esas series. `run.sh` elige automáticamente la siguiente repetición y construye las imágenes actuales. Cada operación se mide sola: restaura el dump, espera a `/actuator/health`, calienta durante 30 s, restaura de nuevo y mide con 10 VUs durante 2 min, con una pausa de 1 s por iteración. La restauración también elimina las fotos del volumen aislado. Las nueve operaciones de exp1 se ejecutan secuencialmente. Los JSON y los informes HTML se generan en `docs/benchmarks/results/exp1/<tamaño>/<repetición>/`; solo se versionan los JSON. El JSON contiene métricas de la operación medida (`bench_duration`, `bench_requests`, `bench_errors`); la autenticación y las consultas de preparación se etiquetan como `stage=setup` y no se usan en la tabla. El script `report.mjs` calcula la media y el intervalo mínimo–máximo de las tres repeticiones de 1M.
+Abre Grafana en `http://localhost:13000` y selecciona el experimento en **UrbanPulse k6 Run**. El datasource apunta al Prometheus de `urbanpulse-bench`; la instancia de Grafana del entorno habitual usa otro proyecto y no ve esas series. `run.sh` elige automáticamente la siguiente repetición y construye las imágenes actuales. Cada operación se mide sola: restaura el dump, espera a `/actuator/health`, calienta durante 30 s, restaura de nuevo y mide con 10 VUs durante 2 min, con una pausa de 1 s por iteración. La restauración detiene los exporters de PostgreSQL mientras recrea la base y los vuelve a arrancar al terminar, ejecuta `VACUUM ANALYZE` porque `pg_restore` no recupera las estadísticas del planificador, y también elimina las fotos del volumen aislado. Las nueve operaciones de exp1 se ejecutan secuencialmente. Los JSON y los informes HTML se generan en `docs/benchmarks/results/exp1/<tamaño>/<repetición>/`; solo se versionan los JSON. El JSON contiene métricas de la operación medida (`bench_duration`, `bench_requests`, `bench_errors`); la autenticación y las consultas de preparación se etiquetan como `stage=setup` y no se usan en la tabla. El script `report.mjs` calcula la media y el intervalo mínimo–máximo de las tres repeticiones de 1M.
+
+El experimento 2 usa el dump de 1M, sin pausa entre iteraciones y con esta mezcla propuesta por el equipo (no es tráfico observado): mapa 60 %, lista filtrada 15 %, detalle 10 %, incidencias propias 5 %, trabajos asignados 5 % y creación 5 %. Cada configuración restaura la base antes del calentamiento y de la medición. La repetición se incrementa automáticamente por configuración; ejecuta cada comando tres veces:
+
+```bash
+BENCH_VARIANT=2a scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2b BENCH_RATE=20 scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2b BENCH_RATE=23 scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2b BENCH_RATE=24 scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2b BENCH_RATE=25 scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2b BENCH_RATE=50 scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2b BENCH_RATE=100 scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2b BENCH_RATE=200 scripts/bench/run.sh exp2 1m
+BENCH_VARIANT=2c scripts/bench/run.sh exp2 1m
+node scripts/bench/report-exp2.mjs
+```
+
+En PowerShell, establece las variables de entorno antes de cada ejecución, por ejemplo `$env:BENCH_VARIANT='2b'; $env:BENCH_RATE='25'; bash scripts/bench/run.sh exp2 1m`. La variante 2a mantiene 10, 25, 50 y 100 VUs durante 2 minutos cada una y tarda 30 s en cambiar entre niveles; no introduce `sleep`. La 2b acepta tasas enteras de 10 a 200 iteraciones/s durante 2 minutos, con `preAllocatedVUs` igual a la tasa (mínimo 10) y `maxVUs` hasta el doble, limitado a 200 actores sembrados. Se empezó con 25, 50, 100 y 200; para afinar el umbral también se probaron 20, 23 y 24. La 2c explora 10→50→150→300 iteraciones/s, durante un minuto por tramo, con 100 VUs preasignados y un máximo de 200. Cada iteración emite exactamente una petición, por lo que las iteraciones/s son también la tasa ofrecida de peticiones/s. Los resultados incluyen p50/p95/p99, peticiones/s, errores y `dropped_iterations`, y se guardan en `docs/benchmarks/results/exp2/1m/<configuración>/run-<n>/`. Un código de salida k6 99 por umbral de saturación no descarta la ejecución si se guardaron los tres artefactos; los demás códigos distintos de 0 abortan la ejecución.
+
+El script genera el informe HTML local y envía métricas a Prometheus. La correlación visual de saturación con PostgreSQL y el contenedor db debe completarse con los dashboards **UrbanPulse Saturation** y **UrbanPulse PostgreSQL**; no atribuyas el cuello de botella a una capa usando solo k6. `report-exp2.mjs` requiere tres repeticiones por configuración y regenera el README tabular desde los JSON y `docs/benchmarks/results/exp2/analysis.md`; añade las capturas de Grafana y el diagnóstico en `analysis.md`, no en el README generado.
 
 k6 envía las métricas de la medición al receptor Prometheus remote write del perfil `observability`, con p50, p95 y p99. El receptor de Prometheus está habilitado por Compose. Prometheus conserva esas series junto a las métricas del backend; el dashboard de Grafana **UrbanPulse k6 Run** permite seguir cada ejecución en ese mismo proyecto. Los informes HTML se generan para inspección local, pero Git los ignora; solo se versionan los resúmenes JSON. Los dumps y los datos de fotos tampoco se versionan.
 

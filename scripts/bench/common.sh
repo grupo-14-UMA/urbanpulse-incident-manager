@@ -34,14 +34,51 @@ wait_backend() {
   return 1
 }
 
+# PostgreSQL cannot drop a database, or use it as a template, while another session is connected to
+# it, and the exporters keep one open. Stops the running ones and saves them for resume_exporters.
+pause_exporters() {
+  paused_exporters=()
+  local service
+  while read -r service; do
+    case "$service" in
+      postgres-exporter|postgres-exporter-statements) paused_exporters+=("$service") ;;
+    esac
+  done < <("${COMPOSE[@]}" --profile observability ps --services --status running | tr -d '\r')
+  (( ${#paused_exporters[@]} == 0 )) || "${COMPOSE[@]}" stop "${paused_exporters[@]}" >/dev/null
+}
+
+resume_exporters() {
+  (( ${#paused_exporters[@]} == 0 )) || "${COMPOSE[@]}" start "${paused_exporters[@]}" >/dev/null
+}
+
 restore_dump() {
   local size=$1
   test -s "$BENCH_DATA/$size.dump" || { echo "Missing $BENCH_DATA/$size.dump; run prepare.sh" >&2; return 1; }
   "${COMPOSE[@]}" stop backend >/dev/null
-  # pg_restore cleans all database objects and recreates the exact saved snapshot.
-  "${COMPOSE[@]}" exec -T db sh -c 'pg_restore --exit-on-error --clean --if-exists --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BENCH_DATA/$size.dump"
+  pause_exporters
+  if "${COMPOSE[@]}" exec -T db sh -c 'template="${POSTGRES_DB}_bench_template_$1"; psql -U "$POSTGRES_USER" -d postgres -tAc "SELECT datname FROM pg_database" | grep -Fxq "$template"' sh "$size"; then
+    "${COMPOSE[@]}" exec -T db sh -c 'template="${POSTGRES_DB}_bench_template_$1"; dropdb --force --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" --template "$template" "$POSTGRES_DB"' sh "$size"
+    # Templates created before the ANALYZE below was added have no statistics.
+    analyze_db
+    "${COMPOSE[@]}" up -d backend >/dev/null
+    wait_backend
+    resume_exporters
+    return
+  fi
+  # Migrate an empty database first, then replace only application data with
+  # the snapshot. Restoring the schema before Flyway starts makes Flyway try
+  # to apply V1 over tables that already exist.
+  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --force --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend
+  "${COMPOSE[@]}" stop backend >/dev/null
+  "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c '\''TRUNCATE TABLE "StatusChange", "Incident", "Attachment", "Category", "User", "Role", "Status", flyway_schema_history CASCADE'\''' >/dev/null
+  "${COMPOSE[@]}" exec -T db sh -c 'pg_restore --data-only --disable-triggers --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BENCH_DATA/$size.dump"
+  analyze_db
+  "${COMPOSE[@]}" exec -T db sh -c 'createdb -U "$POSTGRES_USER" --template "$POSTGRES_DB" "${POSTGRES_DB}_bench_template_$1"' sh "$size"
+  "${COMPOSE[@]}" up -d backend >/dev/null
+  wait_backend
+  resume_exporters
 }
 
 psql_db() {
