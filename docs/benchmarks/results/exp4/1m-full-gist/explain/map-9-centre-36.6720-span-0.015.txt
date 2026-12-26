@@ -1,0 +1,23 @@
+                                                                                                                                                   QUERY PLAN                                                                                                                                                   
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.29..14366.51 rows=501 width=155) (actual time=0.176..1.717 rows=501 loops=1)
+   Buffers: shared hit=696
+   ->  Nested Loop Left Join  (cost=0.29..1080248.38 rows=37672 width=155) (actual time=0.174..1.677 rows=501 loops=1)
+         Join Filter: (category.id = incident.category_id)
+         Rows Removed by Join Filter: 1516
+         Buffers: shared hit=696
+         ->  Index Scan using idx_incident_location_gist on "Incident" incident  (cost=0.29..1077013.68 rows=37672 width=159) (actual time=0.157..1.255 rows=501 loops=1)
+               Index Cond: (location && '0103000020E610000001000000050000007D3F355EBA4912C06ABC7493185442407D3F355EBA4912C00E2DB29DEF5742405EBA490C022B12C00E2DB29DEF5742405EBA490C022B12C06ABC7493185442407D3F355EBA4912C06ABC749318544240'::geometry)
+               Filter: ((status_id = ANY ('{1,2,4,5}'::integer[])) AND st_intersects(location, '0103000020E610000001000000050000007D3F355EBA4912C06ABC7493185442407D3F355EBA4912C00E2DB29DEF5742405EBA490C022B12C00E2DB29DEF5742405EBA490C022B12C06ABC7493185442407D3F355EBA4912C06ABC749318544240'::geometry))
+               Rows Removed by Filter: 503
+               Buffers: shared hit=695
+         ->  Materialize  (cost=0.00..1.09 rows=6 width=16) (actual time=0.000..0.000 rows=4 loops=501)
+               Buffers: shared hit=1
+               ->  Seq Scan on "Category" category  (cost=0.00..1.06 rows=6 width=16) (actual time=0.009..0.009 rows=6 loops=1)
+                     Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=570
+ Planning Time: 7.390 ms
+ Execution Time: 1.795 ms
+(19 rows)
+

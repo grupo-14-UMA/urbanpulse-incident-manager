@@ -1,30 +1,28 @@
 #!/usr/bin/env bash
 # Saves EXPLAIN (ANALYZE, BUFFERS) of the experiment 4 queries on the restored dump of a size.
-# Usage: scripts/bench/explain.sh <1k|10k|100k|1m> [current|index]
+# Usage: scripts/bench/explain.sh <1k|10k|100k|1m> [label]
 # The parameters are the ones of load-tests/exp4-data-volume.js: the same centres, three viewport
 # spans, VALIDATED + one Categoría + created 7 to 180 days ago, and page 21 of the cursor chain.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
 size=${1:-}
-variant=${2:-current}
+variant=${2:-}
 size_count "$size" >/dev/null
-[[ "$variant" == current || "$variant" == index ]] || { echo 'Variant must be current or index' >&2; exit 2; }
 cd "$BENCH_ROOT"
 label=$size
-[[ "$variant" == index ]] && label="$size-index"
+[[ -z "$variant" ]] || label="$size-$variant"
 out="$BENCH_ROOT/docs/benchmarks/results/exp4/$label/explain"
 mkdir -p "$out"
 
 "${COMPOSE[@]}" up -d --wait db
 restore_dump "$size"
-apply_variant "$variant"
 analyze_db
 reset_db_stats
 
 # Map query of IncidentRepository.findWithinBounds, as an operator, without optional filters.
-# Literal status ids (what a partial index predicate can match) and a prepared statement forced
-# to a generic plan (what the application does after five executions with bind parameters).
+# Literal status ids, as in the application (what the partial index predicate can match), and a
+# prepared statement forced to a generic plan (what the application may use after five executions).
 map_query='SELECT incident."id", incident."title", incident."description", ST_Y(incident."location"), ST_X(incident."location"),
     category."id", category."name", incident."status_id", incident."created_at", incident."priority"
   FROM "Incident" incident LEFT JOIN "Category" category ON category."id" = incident."category_id"

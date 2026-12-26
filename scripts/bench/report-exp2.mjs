@@ -14,14 +14,18 @@ function readRuns(configuration) {
   const runs = readdirSync(directory, { withFileTypes: true })
     .filter(entry => entry.isDirectory() && /^run-\d+$/.test(entry.name))
     .map(entry => Number(entry.name.slice(4)))
-    .sort((left, right) => left - right)
-    .slice(0, 3);
+    .filter(run => existsSync(resolve(directory, `run-${run}`, 'summary.json')))
+    .sort((left, right) => right - left)
+    .slice(0, 3)
+    .sort((left, right) => left - right);
   if (runs.length !== 3) throw new Error(`${configuration} needs exactly three completed repetitions`);
-  return runs.map(run => {
-    const file = resolve(directory, `run-${run}`, 'summary.json');
-    if (!existsSync(file)) throw new Error(`Missing ${file}`);
-    return JSON.parse(readFileSync(file, 'utf8'));
-  });
+  return {
+    numbers: runs,
+    summaries: runs.map(run => {
+      const file = resolve(directory, `run-${run}`, 'summary.json');
+      return JSON.parse(readFileSync(file, 'utf8'));
+    }),
+  };
 }
 
 function phaseNames(config, run) {
@@ -38,7 +42,7 @@ const allConfigurations = [];
 const runDetails = [];
 
 for (const configuration of configurations) {
-  const runs = readRuns(configuration);
+  const { numbers: runNumbers, summaries: runs } = readRuns(configuration);
   const phases = phaseNames(configuration, runs[0]);
   const operations = ['map', 'list', 'detail', 'mine', 'assigned', 'create'];
   const rows = [];
@@ -83,6 +87,7 @@ for (const configuration of configurations) {
     '| Fase | Operación | p50 (ms) | p95 (ms) | p99 (ms) | peticiones/s | errores |\n' +
     '| --- | --- | ---: | ---: | ---: | ---: | ---: |\n' + rows.join('\n'));
   runDetails.push(`- \`${configuration}\`: ${runs.length} repeticiones; ` +
+    `se usan run-${runNumbers.join(', run-')}; ` +
     `mezcla de tráfico propuesta (no observada en producción): ${JSON.stringify(runs[0].proposedOperationMix)}.`);
 }
 

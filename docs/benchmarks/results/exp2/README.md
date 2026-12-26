@@ -6,15 +6,15 @@ Todas las configuraciones tienen tres repeticiones. Los resultados incluyen comm
 
 ## Ejecuciones
 
-- `2a`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-20`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-23`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-24`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-25`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-50`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-100`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-200`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2c`: 3 repeticiones; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2a`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-20`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-23`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-24`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-25`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-50`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-100`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-200`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2c`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
 
 ## Resultados
 
