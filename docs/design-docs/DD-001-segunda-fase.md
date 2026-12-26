@@ -363,7 +363,7 @@ sequenceDiagram
 - **Secuencia: fusionar (E3).**
   1. `POST /api/incidents/{destino}/merge {sourceIncidentId}`.
   2. En una transacción: bloquea las dos incidencias en orden de identificador (`SELECT … FOR UPDATE`, sin interbloqueos) y comprueba que las dos están abiertas y son distintas.
-  3. Mueve los reportes y las fotos del origen al destino, pone el origen en `MERGED` con `merged_into_id`, recalcula `report_count` escribe `StatusChange` y guarda en el outbox `IncidentsMerged` y el `IncidentStatusChanged` del origen.
+  3. Mueve los reportes y las fotos del origen al destino, pone el origen en `MERGED` con `merged_into_id`, recalcula `report_count`, escribe `StatusChange` y guarda en el outbox `IncidentsMerged` y el `IncidentStatusChanged` del origen.
 
 ### 7.2. Interfaces y contratos
 
