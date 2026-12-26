@@ -1,0 +1,10 @@
+ calls | mean_ms | total_ms |  rows  | shared_blks_hit | shared_blks_read |                       query                       
+-------+---------+----------+--------+-----------------+------------------+---------------------------------------------------
+  1160 |   4.376 |   5076.7 | 581160 |         1304297 |              507 | SELECT incident."id" AS "id",                    +
+       |         |          |        |                 |                  |         incident."title" AS "title",             +
+       |         |          |        |                 |                  |         incident."description" AS "description", +
+       |         |          |        |                 |                  |         ST_Y(incident."location") AS "latitude", +
+       |         |          |        |                 |                  |         ST_X(incident."location") AS "longitude",+
+       |         |          |        |                 |                  |         category."id
+(1 row)
+

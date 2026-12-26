@@ -52,7 +52,8 @@ export function payload(vu, iteration) {
 }
 export function summary(data) {
   if (__ENV.WARMUP === '1') return {};
-  const path = `/results/${__ENV.EXPERIMENT}/${__ENV.SIZE}/${__ENV.REPETITION}/${__ENV.OPERATION}.json`;
+  const sizeDirectory = __ENV.VARIANT ? `${__ENV.SIZE}-${__ENV.VARIANT}` : __ENV.SIZE;
+  const path = `/results/${__ENV.EXPERIMENT}/${sizeDirectory}/${__ENV.REPETITION}/${__ENV.OPERATION}.json`;
   const duration = __ENV.DURATION || '2m';
   const match = duration.match(/^(\d+)(ms|s|m|h)$/);
   if (!match) throw new Error(`Unsupported DURATION: ${duration}`);
