@@ -4,6 +4,8 @@ status: accepted
 
 # ADR-0009: Utilizaremos la API OpenWeatherMap para saber el tiempo de Málaga
 
+Concretado por [ADR-0027](0027-contexto-como-instantanea-por-incidencia.md).
+
 ## Contexto
 
 En la aplicación aparecerán avisos derivados por las condiciones climáticas: un árbol caido por el viento o una calle inundada, por ejemplo. El operario necesita saber el clima para conocer su gravedad. De la misma forma, el analista necesita correlacionar incidencias con variables urbanas históricas, por lo que cada observación tiene que tener su fuente y su instante.

@@ -70,7 +70,7 @@ El profesor añadió estos requisitos de finalización después de la Entrega 1;
 | RF30 | Microservicio de contexto | Un microservicio con base de datos propia extrae, normaliza y gestiona datos externos que dan contexto a las incidencias: los conjuntos de datos abiertos que se seleccionen y la información meteorológica. La extracción se actualiza periódicamente. El profesor nombró AEMET como fuente meteorológica y aceptó mantener OpenWeatherMap ([ADR-0009](adr/0009-openweathermap-para-meteorologia.md)), que da datos para la coordenada exacta de la incidencia. | RF21-RF25, [ADR-0008](adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [ADR-0009](adr/0009-openweathermap-para-meteorologia.md) |
 | RF31 | Microservicio de auditoría | Un microservicio con base de datos propia registra todos los estados por los que pasa una incidencia, los cambios realizados y qué usuario los hizo, e incluye un dashboard para analizar esa información. Crea el rol Auditor, que tiene acceso a ella junto con el Administrador. | RF12, RF18 |
 
-Requisitos adicionales, que el profesor irá completando a lo largo de la asignatura:
+Requisitos adicionales de la lista final del profesor. La entrega cierra el 10 de enero de 2027 a las 23:59: una persona del grupo envía un archivo comprimido con todo el repositorio.
 
 | ID | Requisito | Definición |
 | --- | --- | --- |
@@ -79,8 +79,15 @@ Requisitos adicionales, que el profesor irá completando a lo largo de la asigna
 | RA03 | Fiabilidad y resiliencia | Se diseñan estrategias para cuando un componente (servicio externo, microservicio…) no está disponible durante la ejecución. |
 | RA04 | Observabilidad | Un entorno de observabilidad que combina k6, Micrometer, logs estructurados, Prometheus, Grafana, etc. permite evaluar los atributos de calidad. Los experimentos que pide la práctica están en [Práctica de k6 y observabilidad](course/practica-k6-observabilidad.md). |
 | RA05 | Documento de diseño | Las propuestas de diseño de estas soluciones se plasman en un documento de diseño validado por el cliente. |
+| RA06 | Buenas prácticas de API | La API sigue las buenas prácticas estudiadas y se describe con OpenAPI y Swagger. |
+| RA07 | Caché | El dashboard usa una caché. |
+| RA08 | Patrones | Se aplican el *transactional outbox* y patrones de resiliencia. Otros patrones son opcionales y solo se incluyen si su uso está justificado. |
+| RA09 | 12 factor | La aplicación sigue los principios de *The Twelve-Factor App*. |
+| RA10 | AWS | Despliegue, o intento de despliegue, en AWS dentro de lo que permite la licencia gratuita. |
+| RA11 | Pruebas de rendimiento | Pruebas con k6, y con los demás indicadores, de la línea base y de la arquitectura final. |
+| RA12 | Documentación | Documento de diseño, ADRs, diagramas C4, archivos de contexto de la IA y, al menos, README, `.env.example`, LICENSE, CONTRIBUTING, development, deployment y architecture. |
 
-El [ADR-0006](adr/0006-arquitectura-monolitica-inicial.md) (monolito) choca con RF30 y RF31: el documento de diseño que los aborde tiene que revisarlo.
+El diseño de estas funcionalidades está en el [DD-001](design-docs/DD-001-segunda-fase.md).
 
 ## Historias de usuario
 
