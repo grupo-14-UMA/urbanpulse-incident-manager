@@ -24,7 +24,7 @@ Se elige la opción 2 con **RabbitMQ**:
 
 - El servicio de incidencias escribe cada evento en la tabla `outbox` **en la misma transacción** que el cambio. Un publicador lee lotes de hasta 100 eventos pendientes cada segundo, en orden de `occurred_at`, y marca `published_at` solo cuando el broker confirma la recepción (*publisher confirms*). Los publicados se borran a los 7 días.
 - Un *topic exchange* `urbanpulse.events` enruta por tipo de evento. La cola `audit.events` recibe todos; la cola `context.reports`, solo `ReportSubmitted`. Cada cola tiene su cola de fallidos (`*.dlq`), a la que pasa un mensaje tras 5 intentos.
-- Los eventos comparten un sobre JSON (`eventId`, `type`, `version`, `occurredAt`, `incidentId`, `actor { userId, role }`, `payload`). No llevan datos personales ni el texto de los reportes. Un cambio incompatible crea una versión nueva y los consumidores aceptan las dos durante la transición.
+- Los eventos comparten un sobre JSON (`eventId`, `type`, `version`, `occurredAt`, `incidentId`, `requestId`, `actor { userId, role }`, `payload`). No llevan datos personales ni el texto de los reportes. Un cambio incompatible crea una versión nueva y los consumidores aceptan las dos durante la transición.
 - La entrega es **al menos una vez**: los consumidores son idempotentes mediante restricciones únicas (`event_id` en auditoría, `incident_id` en contexto).
 - RabbitMQ se elige por su sencillez, su integración con Spring (`spring-boot-starter-amqp`), sus colas de fallidos de serie y sus métricas para Prometheus. Kafka está sobredimensionado para este volumen y Redis Streams mezclaría eventos que no se pueden perder con una caché que sí.
 

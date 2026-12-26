@@ -412,6 +412,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
   "version": 1,
   "occurredAt": "2026-11-30T10:05:00.123Z",
   "incidentId": "0193…",
+  "requestId": "5f0c…",
   "actor": { "userId": "0193…", "role": "OPERATOR" },
   "payload": { "from": "REPORTED", "to": "VALIDATED", "note": null }
 }
@@ -430,6 +431,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 - **Sin datos personales:** los eventos llevan `userId` y rol, nunca nombre ni email, y tampoco el texto del reporte.
 - **Versionado:** un cambio incompatible crea `version: 2` y los consumidores aceptan las dos durante la transición. Añadir campos no cambia la versión.
 - **Idempotencia:** entrega al menos una vez. Auditoría descarta los duplicados por la restricción única de `event_id`; contexto, por la clave primaria `incident_id`.
+- **Correlación:** `requestId` es el identificador (`X-Request-Id`) de la petición que originó el evento; se guarda con él en el outbox. Es nulo si el evento no viene de una petición. Solo sirve para seguirla en los logs: no detecta duplicados, porque una petición puede generar varios eventos y un reintento puede llegar con otro identificador.
 - **Orden:** una única cola por consumidor con un solo consumidor activo conserva el orden de publicación. Auditoría ordena siempre por `occurredAt`, no por orden de llegada.
 - **Acciones administrativas (N3):** cuando existan, se añaden al catálogo con `incidentId` nulo.
 
@@ -529,7 +531,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 ### 7.6. Operación y despliegue
 
 - **Topología (Docker Compose):** `gateway` (Nginx, que también sirve el panel), `incidents`, `context`, `audit`, `db-incidents`, `db-context`, `db-audit` y `rabbitmq`. Una instancia por servicio.
-- **Observabilidad** (amplía la de la Entrega 3: #87, #143, #145, #147): cada servicio expone `/actuator/health` y `/actuator/prometheus`, y escribe logs estructurados JSON con `incidentId` y `eventId` como campos de correlación. Métricas nuevas:
+- **Observabilidad** (amplía la de la Entrega 3: #87, #143, #145, #147): cada servicio expone `/actuator/health` y `/actuator/prometheus`, y escribe logs estructurados JSON con `requestId`, `incidentId` y `eventId` como campos de correlación. Los consumidores escriben en sus logs el `requestId` del evento, así que buscarlo en Grafana muestra la petición completa: Nginx, el servicio de incidencias, auditoría y contexto. Métricas nuevas:
 
 | Operación | Métricas (Micrometer) | Logs |
 |---|---|---|
@@ -608,6 +610,7 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 | R-5 | Riesgo | La BD de incidencias es un punto único de fallo. | Si cae, no se puede registrar. | Aceptado en esta fase (N6). |
 | Q-3 | Pregunta | ¿Hay un plazo de conservación legal para el registro de auditoría? | Archivado de particiones antiguas. | Preguntar al profesor. PO. |
 | Q-4 | Pregunta | Radio de «incidencias cercanas» (100 m provisional). | Calidad de la deduplicación. | Ajustar en la Entrega 4 con pruebas de uso. |
+| Q-5 | Pregunta | ¿Se añaden trazas distribuidas (OpenTelemetry y Tempo)? Muestran cuánto tarda cada paso de una petición y ayudan a decidir qué conviene hacer asíncrono. | A favor: detalle por petición que ni los logs ni las métricas agregadas dan. En contra: un contenedor más (R-2), instrumentar cada servicio y guardar el contexto de la traza en el outbox, que si no la corta. Sin ellas quedan los logs por `requestId` y `events.lag.seconds`. | Preguntar al profesor si las espera y decidir en equipo. |
 
 ## 12. Revisión y resultado
 
