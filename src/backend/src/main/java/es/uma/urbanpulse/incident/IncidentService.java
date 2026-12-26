@@ -418,7 +418,8 @@ public class IncidentService {
 
 	private IncidentResponse recordChange(Incident incident, IncidentStatus previous, String note,
 			TokenSubject caller) {
-		statusChangeRepository.save(new StatusChange(incident, previous, incident.getStatus(),
+		// Flushed here, so that a rejected write is never counted or logged as a change.
+		statusChangeRepository.saveAndFlush(new StatusChange(incident, previous, incident.getStatus(),
 				userRepository.getReferenceById(caller.userId()), Instant.now().truncatedTo(ChronoUnit.MILLIS), note));
 		businessMetrics.incidentStatusChanged(previous.name(), incident.getStatus().name());
 		log.atInfo().setMessage("Incident status changed")
