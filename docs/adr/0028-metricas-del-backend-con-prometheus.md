@@ -17,7 +17,7 @@ La siguiente fase necesita una línea base medible antes de cambiar consultas, �
 
 ## Decisión
 
-El perfil Compose `observability` ejecuta Prometheus y Grafana junto al backend instrumentado con Actuator/Micrometer. Grafana carga dashboards versionados desde archivos y Prometheus como datasource. El archivo `docker-compose.benchmark.yml` limita backend y base de datos, y ejecuta k6 en un contenedor aparte; k6 envía sus métricas a Prometheus mediante remote write. Loki y Alloy se incorporan en una fase posterior.
+El perfil Compose `observability` ejecuta Prometheus, Loki, Alloy y Grafana junto al backend instrumentado con Actuator/Micrometer. Grafana carga dashboards versionados desde archivos y tiene Prometheus y Loki como datasources. El archivo `docker-compose.benchmark.yml` limita backend y base de datos, y ejecuta k6 en un contenedor aparte; k6 envía sus métricas a Prometheus mediante remote write. Alloy lee los logs de los contenedores por el socket de Docker y los envía a Loki, que los conserva 7 días y se consulta desde Grafana.
 
 La API y Actuator escuchan en puertos separados; Actuator expone únicamente `health`, `info` y `prometheus`. Docker Compose no publica el puerto de gestión. Prometheus scrapea cada 15 segundos, conserva 15 días en un volumen nombrado y arranca con `--web.enable-remote-write-receiver`.
 
@@ -28,4 +28,4 @@ Se habilitan histogramas de latencia HTTP y de repositorios Spring Data, con eti
 - Las latencias y recursos pueden consultarse y compararse con PromQL y alimentar el baseline y los experimentos k6.
 - Los histogramas generan varias series por combinación de etiquetas; se mantiene acotada la cardinalidad y se mide antes de interpretar el coste.
 - Prometheus local conserva datos durante 15 días en un volumen nombrado; no sustituye el almacenamiento de métricas de producción.
-- Grafana forma parte de la pila local y se habilita junto a Prometheus con el perfil `observability`; Loki y Alloy se habilitan cuando estén integrados en esa pila.
+- Grafana forma parte de la pila local y se habilita junto a Prometheus, Loki y Alloy con el perfil `observability`.

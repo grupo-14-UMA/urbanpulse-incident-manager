@@ -167,8 +167,33 @@ services:
       - /dev/disk:/dev/disk:ro
     command: ["--docker_only=true", "--store_container_labels=true", "--housekeeping_interval=15s"]
 
+  # Not published to the host: Loki has no authentication and the logs are sensitive. Use Grafana.
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: [observability]
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki_data:/loki
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    profiles: [observability]
+    command: ["run", "--storage.path=/var/lib/alloy/data", "--disable-reporting", "/etc/alloy/config.alloy"]
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy_data:/var/lib/alloy/data
+    depends_on:
+      loki:
+        condition: service_started
+
 volumes:
   postgres_data:
   incident_photos:
   prometheus_data:
   grafana_data:
+  loki_data:
+  alloy_data:
