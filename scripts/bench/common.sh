@@ -8,7 +8,7 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 export COMPOSE_PROJECT_NAME=urbanpulse-bench
 export BENCH_UID=$(id -u) BENCH_GID=$(id -g)
-export DB_PORT=15432 SERVER_PORT=18080 MANAGEMENT_PANEL_PORT=18081 PROMETHEUS_PORT=19090
+export DB_PORT=15432 SERVER_PORT=18080 MANAGEMENT_PANEL_PORT=18081 PROMETHEUS_PORT=19090 GRAFANA_PORT=13000
 BENCH_DATA="$BENCH_ROOT/data/bench"
 COMPOSE=(docker compose -f "$BENCH_ROOT/docker-compose.yml" -f "$BENCH_ROOT/docker-compose.benchmark.yml")
 
