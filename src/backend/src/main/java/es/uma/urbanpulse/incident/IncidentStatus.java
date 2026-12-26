@@ -19,6 +19,12 @@ public enum IncidentStatus {
 	/** Statuses shown on the map: the incident is still open. */
 	public static final List<IncidentStatus> ACTIVE = List.of(REPORTED, VALIDATED, ASSIGNED, IN_PROGRESS);
 
+	/**
+	 * Ids of {@link #ACTIVE} as SQL literals, for the queries served by the partial index
+	 * {@code idx_incident_location_open_gist}. Must match both {@code ACTIVE} and the index predicate.
+	 */
+	static final String ACTIVE_IDS_SQL = "1, 2, 4, 5";
+
 	private final int id;
 	private final String label;
 
@@ -43,10 +49,6 @@ public enum IncidentStatus {
 			}
 		}
 		throw new IllegalArgumentException("Unknown incident status id: " + id);
-	}
-
-	static List<Integer> activeIds() {
-		return ACTIVE.stream().map(IncidentStatus::getId).toList();
 	}
 
 }

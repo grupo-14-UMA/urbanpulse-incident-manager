@@ -1,12 +1,13 @@
 import { sleep } from 'k6';
 import { Trend } from 'k6/metrics';
-import { get, login, measured, summary, viewport } from './lib/harness.js';
+import { get, login, measured, payload, post, summary, viewport } from './lib/harness.js';
 
 // Experiment 4: influence of data volume. Same queries on 1k, 10k, 100k and 1M incidents.
 // OPERATION: map (random viewports at 3 zoom levels), list (filtered, sorted, first page),
-// cursor (follows nextCursor for CURSOR_PAGES pages, then starts again).
+// cursor (follows nextCursor for CURSOR_PAGES pages, then starts again), create (as in experiment 1,
+// to measure what an index costs on writes).
 const operation = __ENV.OPERATION;
-const operations = ['map', 'list', 'cursor'];
+const operations = ['map', 'list', 'cursor', 'create'];
 if (!operations.includes(operation)) throw new Error(`Unknown operation: ${operation}`);
 const vus = Number(__ENV.VUS || 10);
 const duration = __ENV.DURATION || '2m';
@@ -33,9 +34,10 @@ const depthBucket = page => (page <= 1 ? '01' : page <= 5 ? '02-05' : page <= 10
 
 export function setup() {
   if (vus > 200) throw new Error('VUS cannot exceed the 200 seeded benchmark actors per role');
-  const operators = [];
-  for (let i = 1; i <= vus; i++) operators.push(login(`operador.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
-  return { operators, now: Date.now() };
+  const role = operation === 'create' ? 'ciudadano' : 'operador';
+  const actors = [];
+  for (let i = 1; i <= vus; i++) actors.push(login(`${role}.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
+  return { actors, now: Date.now() };
 }
 
 // Same filters as scripts/bench/explain.sh: VALIDATED, one Categoría, created 7 to 180 days ago.
@@ -51,22 +53,26 @@ let cursor = null;
 let page = 0;
 
 export default function (state) {
-  const operator = state.operators[__VU - 1];
+  const actor = state.actors[__VU - 1];
   let response, route;
   switch (operation) {
     case 'map':
       route = '/api/incidents/map';
-      response = get(`${route}?${viewport(__VU, __ITER)}`, operator, route);
+      response = get(`${route}?${viewport(__VU, __ITER)}`, actor, route);
       break;
     case 'list':
       route = '/api/incidents';
-      response = get(`${route}?${filters(state, __VU, __ITER)}`, operator, route);
+      response = get(`${route}?${filters(state, __VU, __ITER)}`, actor, route);
+      break;
+    case 'create':
+      route = '/api/incidents';
+      response = post(route, actor, payload(__VU, __ITER));
       break;
     case 'cursor': {
       route = '/api/incidents';
       page += 1;
       const query = `status=VALIDATED&sortBy=createdAt&sortDirection=desc&size=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
-      response = get(`${route}?${query}`, operator, route);
+      response = get(`${route}?${query}`, actor, route);
       cursorDepth.add(response.timings.duration, { depth: depthBucket(page) });
       const body = response.status === 200 ? response.json() : null;
       cursor = body && body.hasMore && page < cursorPages ? body.nextCursor : null;
@@ -74,7 +80,7 @@ export default function (state) {
       break;
     }
   }
-  measured(response, 200, route);
+  measured(response, operation === 'create' ? 201 : 200, route);
   sleep(1);
 }
 

@@ -193,7 +193,7 @@ class IncidentListQueryPlanTests {
 
 	private void dropIndexesForBulkLoad() {
 		for (String index : List.of(
-				"idx_incident_location_gist",
+				"idx_incident_location_open_gist",
 				"idx_incident_created_at_id",
 				"idx_incident_status_created_at_id",
 				"idx_incident_category_created_at_id",
@@ -207,7 +207,7 @@ class IncidentListQueryPlanTests {
 	}
 
 	private void createProductionIndexes() {
-		jdbcTemplate.execute("CREATE INDEX \"idx_incident_location_gist\" ON \"Incident\" USING GIST (\"location\")");
+		jdbcTemplate.execute("CREATE INDEX \"idx_incident_location_open_gist\" ON \"Incident\" USING GIST (\"location\") WHERE \"status_id\" IN (1, 2, 4, 5)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_created_at_id\" ON \"Incident\" (\"created_at\" DESC, \"id\" DESC)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_status_created_at_id\" ON \"Incident\" (\"status_id\", \"created_at\" DESC, \"id\" DESC)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_category_created_at_id\" ON \"Incident\" (\"category_id\", \"created_at\" DESC, \"id\" DESC)");

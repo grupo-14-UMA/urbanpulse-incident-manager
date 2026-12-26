@@ -48,12 +48,6 @@ psql_db() {
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
 }
 
-# Experiment 4 variant "index": the partial GiST index proposed in #132, on the same restored dump.
-apply_variant() {
-  [[ "$1" == index ]] || return 0
-  psql_db -f - < "$BENCH_ROOT/scripts/bench/exp4-partial-index.sql" >/dev/null
-}
-
 # pg_restore does not restore planner statistics, and reset_db_stats also clears the counters that
 # trigger autovacuum: without this, the planner would work blind for the whole run.
 analyze_db() {
