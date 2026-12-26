@@ -1,20 +1,20 @@
 # DD-001 — Segunda fase: servicios de contexto y auditoría, incidencia normalizada, fotos externas y dashboard operativo
 
-> Versión inicial escrita **sin línea base**: la observabilidad (#143) y las mediciones (#149) todavía no están hechas. Por eso los umbrales de la sección 4 y la sección 10 son **objetivos provisionales propuestos por el equipo**, no mediciones, y se revisarán con los resultados de #149. Las decisiones de este documento las tomó el equipo y el profesor las validó el 2026-12-01.
+> Los umbrales de las secciones 4 y 10 son **objetivos provisionales propuestos por el equipo**, no mediciones: los sustituirá el informe final (#149). El sistema anterior a esta fase, que es la línea base, es la versión v0.3.0. El profesor validó este documento el 2026-12-01; los ajustes posteriores están en la sección 12.
 
 | Metadato | Valor |
 |---|---|
 | Estado | Aceptado |
 | Autoría | Alfonso, Andrea, Daniel y María (grupo 14) |
-| Fecha / última revisión | 2026-12-01 |
+| Fecha / última revisión | 2026-12-26 |
 | Iteración | Entrega 3: diseño de la segunda fase. Se implementa en la Entrega 4. |
 | Revisores | Todo el equipo (PR) y el profesor (cliente) |
 | Aprobación | Validado por el profesor (cliente) el 2026-12-01 |
-| Enlaces | Issue #170 · Epic #168 · Línea base #149 · [Requisitos](../requirements.md#funcionalidades-de-la-segunda-fase) · [Arquitectura](../architecture.md) · ADR [0006](../adr/0006-arquitectura-monolitica-inicial.md), [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [0009](../adr/0009-openweathermap-para-meteorologia.md), [0014](../adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [0016](../adr/0016-autenticacion-con-jwt-propio.md), [0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md), [0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md), [0020](../adr/0020-paginacion-filtros-e-indices-de-incidencias.md) |
+| Enlaces | Issue #170 · Epic #168 · Informe de rendimiento #149 · [Requisitos](../requirements.md#funcionalidades-de-la-segunda-fase) · [Arquitectura](../architecture.md) · ADR [0006](../adr/0006-arquitectura-monolitica-inicial.md), [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [0009](../adr/0009-openweathermap-para-meteorologia.md), [0014](../adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [0016](../adr/0016-autenticacion-con-jwt-propio.md), [0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md), [0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md), [0020](../adr/0020-paginacion-filtros-e-indices-de-incidencias.md) |
 
 ## 1. Resumen ejecutivo
 
-El profesor añadió cinco funcionalidades (RF27-RF31) y tres requisitos adicionales (RA01-RA03) que el monolito actual no cubre. Dos de ellos exigen microservicios con base de datos propia: el de contexto y el de auditoría. Se propone conservar el backend actual como **servicio de incidencias** y añadir los **servicios de contexto y de auditoría**, que se comunican por **eventos con RabbitMQ y un outbox transaccional**. Las incidencias se identifican con **UUIDv7**. Se separan el **Reporte** de cada ciudadano y la **Incidencia** normalizada que los agrupa. Las fotos pasan a **Cloudinary** y el panel y el móvil ganan un **dashboard de indicadores**. La razón principal es cumplir los requisitos con la arquitectura más sencilla posible: tres servicios y no más, de modo que la caída de un servicio secundario nunca impida registrar ni gestionar incidencias. El principal riesgo es la complejidad operativa nueva (broker, tres bases de datos, consistencia eventual) para un equipo de cuatro personas, sin línea base que confirme los objetivos de rendimiento.
+El profesor añadió cinco funcionalidades (RF27-RF31) y varios requisitos adicionales ([requirements.md](../requirements.md#funcionalidades-de-la-segunda-fase)) que el monolito actual no cubre. Dos de ellos exigen microservicios con base de datos propia: el de contexto y el de auditoría. Se propone conservar el backend actual como **servicio de incidencias** y añadir los **servicios de contexto y de auditoría**, que se comunican por **eventos con RabbitMQ y un outbox transaccional**. Las incidencias se identifican con **UUIDv7**. Se separan el **Reporte** de cada ciudadano y la **Incidencia** normalizada que los agrupa. Las fotos pasan a **Cloudinary** y el panel y el móvil ganan un **dashboard de indicadores**. La razón principal es cumplir los requisitos con la arquitectura más sencilla posible: tres servicios y no más, de modo que la caída de un servicio secundario nunca impida registrar ni gestionar incidencias. El principal riesgo es la complejidad operativa nueva (broker, tres bases de datos, consistencia eventual) para un equipo de cuatro personas y con un plazo de dos semanas.
 
 ## 2. Contexto y problema
 
@@ -53,7 +53,7 @@ El profesor añadió cinco funcionalidades (RF27-RF31) y tres requisitos adicion
 - N3. **Auditar acciones administrativas** (RF18), porque todavía no existen. Cuando existan, se auditarán con el mismo mecanismo (ver 7.2).
 - N4. **Fusión automática** de reportes por proximidad. Siempre decide una persona: el ciudadano o el operador.
 - N5. **Cambiar la firma de los tokens** o revocarlos. Se mantiene el ADR-0016.
-- N6. **Despliegue en AWS y alta disponibilidad.** El diseño se ejecuta con Docker Compose y una instancia por servicio.
+- N6. **Alta disponibilidad.** El diseño se ejecuta con Docker Compose y una instancia por servicio, también en el intento de despliegue en AWS (7.6).
 - N7. **Notificaciones** (RF14). El catálogo de eventos las facilita, pero no se diseñan aquí.
 - N8. **Separar más servicios** (identidad, fotos, dashboard) mientras ninguna medición lo justifique.
 
@@ -213,12 +213,12 @@ Hay tres flujos: cambios → auditoría, incidencia nueva → contexto, y lectur
 
 ### 6.8. Fotos (RF28)
 
-Proveedor: **Cloudinary**, el ejemplo del profesor. Amazon S3 se descarta por ahora porque no tenemos cuenta ni experiencia y no hay despliegue en AWS (N6).
+Proveedor: **Cloudinary**, el ejemplo del profesor. Amazon S3 se descarta por ahora porque el equipo no tiene experiencia con él y las fotos no deben depender del intento de despliegue en AWS.
 
 | Alternativa | Ventajas | Inconvenientes |
 |---|---|---|
 | A: subida y descarga a través del backend | Solo cambia la implementación de `PhotoStorage`. | El backend transporta todos los bytes de las lecturas, que son mucho más frecuentes que las subidas; desaprovecha la CDN. |
-| **B (elegida): subida por el backend; descarga con `302` a una URL firmada de corta duración** | Se conserva la validación (tamaño, tipo, *magic bytes*, límite de 3) y el control de acceso; el backend no transporta las lecturas; la CDN puede servir miniaturas. | Hay que configurar la entrega autenticada de Cloudinary; quien tenga la URL puede verla mientras no caduque. |
+| **B (elegida): subida por el backend; descarga con `302` a una URL firmada de corta duración** | Se conserva la validación (tamaño, tipo, *magic bytes*, límite de 3) y el control de acceso; el backend no transporta las lecturas. | Una URL firmada normal de Cloudinary no caduca; la que sí lo hace es la de descarga de su API (`privateDownload` con `expires_at`), que no pasa por la CDN, consume el doble de ancho de banda y no admite miniaturas desde el SDK. Quien tenga la URL puede ver la foto mientras no caduque. |
 | C: subida y descarga directas desde el cliente, firmadas por el backend | El backend nunca toca bytes. | Perdemos nuestra validación de *magic bytes*; hay que reescribir la subida en los dos clientes. |
 
 ### 6.9. Base de datos por servicio
@@ -261,10 +261,11 @@ Se cargan los conjuntos del [portal de datos abiertos de Málaga](https://datosa
 | Alternativa | Ventajas | Inconvenientes |
 |---|---|---|
 | Conteo en directo | Siempre exacto; nada que mantener. | Recorre millones de filas en cada apertura y compite con los registros en los picos (pregunta del experimento 3). |
-| **Vista materializada agregada, refrescada cada minuto (elegida para el operador)** | Respuesta constante sea cual sea el volumen; nativa de PostgreSQL. | Hasta 1 minuto de retraso; el refresco recalcula toda la agregación (hipótesis H-1). |
+| **Caché en Redis de 60 s por combinación de filtros (elegida)** | El profesor pide una caché para el dashboard; Redis ya está en el diseño (6.11); solo se calcula lo que alguien consulta. | Hasta 1 minuto de retraso; un fallo de caché recorre las incidencias del periodo (hipótesis H-1). |
+| Vista materializada agregada, refrescada cada minuto | Respuesta constante sea cual sea el volumen; nativa de PostgreSQL. | El refresco recalcula toda la agregación aunque nadie mire el dashboard; una estructura más que mantener. Queda como alternativa si H-1 no se cumple. |
 | Contadores que se actualizan en cada cambio | Al día. | En un pico, todas las transacciones compiten por la misma fila; es fácil que los contadores se desincronicen. |
 
-Para el técnico se calcula en directo: sus trabajos son pocos y el índice parcial de `assignee_id` los acota.
+Para el técnico se usa la misma caché, con su identificador en la clave. Si Redis falla, los indicadores se calculan en directo.
 
 **Dónde vive el dashboard del técnico:** en una pantalla «Mi resumen» de la app móvil. Se descartan abrir el panel a los técnicos (contradice el [ADR-0014](../adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)) y dejar al técnico sin dashboard (incumple RF27 tal como está escrito).
 
@@ -296,7 +297,7 @@ flowchart LR
         ctx[Servicio de contexto<br/>Spring Boot]
         aud[Servicio de auditoría<br/>Spring Boot]
         mq[[RabbitMQ]]
-        cache[(Redis<br/>caché meteorológica)]
+        cache[(Redis<br/>caché)]
         dbi[(BD incidencias<br/>PostgreSQL · PostGIS)]
         dbc[(BD contexto<br/>PostgreSQL · PostGIS)]
         dba[(BD auditoría<br/>PostgreSQL)]
@@ -317,9 +318,10 @@ flowchart LR
     inc --> dbi
     ctx --> dbc
     ctx -->|cache-aside| cache
+    inc -->|cache-aside| cache
     aud --> dba
     inc -->|outbox → eventos| mq
-    mq -->|ReportSubmitted| ctx
+    mq -->|ReportSubmitted · ReportSplit| ctx
     mq -->|todos los eventos| aud
     inc -->|subida · URL firmada| cld
     mobile -.->|descarga por URL firmada| cld
@@ -381,7 +383,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 | `POST` | `/api/reports/{id}/photos` | Ciudadano autor | De 1 a 3 fotos por reporte; misma validación que el [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md). | 3 por reporte |
 | `POST` | `/api/incidents/{id}/photos` | Técnico asignado | Fotos de la resolución, sin reporte. | 3 por incidencia |
 | `GET` | `/api/incidents/{id}/photos/{photoId}` | Según permisos | `302` a una URL firmada de Cloudinary que caduca en 5 min (provisional). El ciudadano solo accede a las fotos de su reporte y a las del técnico. | — |
-| `GET` | `/api/dashboard/indicators?createdAfter=&createdBefore=&categoryId=&priority=` | Operador · Técnico | `{ open, reportedToday, resolvedInPeriod, avgResolutionHours, byStatus[], byCategory[], refreshedAt }`. Para el operador se lee de la vista materializada; para el técnico, de sus trabajos en directo. | Respuesta de tamaño fijo |
+| `GET` | `/api/dashboard/indicators?createdAfter=&createdBefore=&categoryId=&priority=` | Operador · Técnico | `{ open, reportedToday, resolvedInPeriod, avgResolutionHours, byStatus[], byCategory[], refreshedAt }`. El operador ve todas las incidencias; el técnico, solo las suyas. Los filtros de fecha se aplican al registro, salvo `resolvedInPeriod` y `avgResolutionHours`, que usan la fecha de resolución (sin fechas, los últimos 30 días). Caché de 60 s en Redis. | Respuesta de tamaño fijo |
 | Todas | `/api/incidents/{id}/…` existentes | Sin cambios de permisos | `{id}` pasa a ser UUID. El listado, el mapa y los indicadores excluyen `MERGED`. `GET /api/incidents/{id}` añade `reportCount` y, si está fusionada, `mergedIntoId`. | Igual que ahora |
 
 **Servicio de contexto**
@@ -397,12 +399,12 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 |---|---|---|---|---|
 | `GET` | `/api/audit/entries?incidentId=&actorId=&role=&type=&from=&to=&cursor=&size=` | Auditor · Administrador | Registro filtrable, del más reciente al más antiguo. | Máx. 100, cursor `(occurred_at, id)` |
 | `GET` | `/api/audit/incidents/{incidentId}/timeline?cursor=&size=` | Auditor · Administrador | Línea de tiempo de una incidencia, de la más antigua a la más reciente. | Máx. 100, cursor |
-| `GET` | `/api/audit/indicators?from=&to=` | Auditor · Administrador | Cambios por día, por rol y por tipo; tiempo medio entre estados; fusiones. Se leen de una vista materializada. | Tamaño acotado por el rango de días |
+| `GET` | `/api/audit/indicators?from=&to=` | Auditor · Administrador | Cambios por día, por rol y por tipo; tiempo medio entre estados; fusiones. | Rango máximo de 90 días |
 
 **Eventos (RabbitMQ)**
 
 - Un *topic exchange* `urbanpulse.events`, con el tipo de evento como clave de enrutado.
-- La cola `audit.events` se enlaza a `#` (todos los eventos); la cola `context.reports` se enlaza a `ReportSubmitted`. Cada cola tiene su cola de fallidos (`*.dlq`).
+- La cola `audit.events` se enlaza a `#` (todos los eventos); la cola `context.reports` se enlaza a `ReportSubmitted` y a `ReportSplit`, los dos que crean incidencias. Cada cola tiene su cola de fallidos (`*.dlq`).
 - Sobre común, JSON:
 
 ```json
@@ -426,7 +428,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 | `IncidentAssigned` | Se asigna un técnico | `technicianId` |
 | `PhotoAttached` | Se adjunta una foto | `photoId`, `reportId` (nulo si es del técnico) |
 | `IncidentsMerged` | Fusión | `sourceIncidentId`, `targetIncidentId`, `movedReportIds` |
-| `ReportSplit` | Separación | `reportId`, `fromIncidentId`, `newIncidentId` |
+| `ReportSplit` | Separación | `reportId`, `fromIncidentId`, `newIncidentId`, `latitude`, `longitude` |
 
 - **Sin datos personales:** los eventos llevan `userId` y rol, nunca nombre ni email, y tampoco el texto del reporte.
 - **Versionado:** un cambio incompatible crea `version: 2` y los consumidores aceptan las dos durante la transición. Añadir campos no cambia la versión.
@@ -448,7 +450,6 @@ Cada servicio es el **único dueño** de su base de datos. Ningún servicio lee 
 | `attachment` | `id uuid`, `incident_id`, `report_id` (nulo para fotos del técnico), `storage_key` (`public_id` de Cloudinary) | `(incident_id, id)`, `(report_id, id)` | Máx. 3 por reporte y 3 del técnico por incidencia |
 | `user`, `status_change` | Pasan a `uuid`. Roles nuevos `ADMINISTRATOR` y `AUDITOR`, con cuentas en `db/dev-seed`. | Sin cambios | Sin cambios |
 | `outbox` | `id uuid`, `type`, `payload jsonb`, `occurred_at`, `published_at` (nulo hasta publicarse) | Parcial `(occurred_at) WHERE published_at IS NULL`; `(published_at)` para la purga | Acotada: los publicados se borran a los 7 días (provisional) |
-| `incident_daily_stats` (vista materializada) | `(created_day, resolved_day, category_id, status_id, priority, count, sum_resolution_seconds)` sin `MERGED`, con `REFRESH … CONCURRENTLY` cada 60 s | Índice único sobre las dimensiones (lo exige el refresco concurrente) | Días × categorías × estados × prioridades: miles de filas por año |
 
 **BD de contexto** (dueño: servicio de contexto)
 
@@ -459,6 +460,8 @@ Cada servicio es el **único dueño** de su base de datos. Ningún servicio lee 
 | `dataset_feature` | `dataset_id`, `type`, `name`, `geom geometry(Geometry, 4326)`, `attributes jsonb` | GiST `(geom)`, `(dataset_id)` | Acotada por el tamaño de los conjuntos. La recarga sustituye el conjunto entero en una transacción. |
 | `processed_event` | `event_id`, `processed_at` | PK, `(processed_at)` | Purga a los 7 días |
 
+Los indicadores del dashboard se guardan en **Redis** durante 60 s, con el rol, el técnico y los filtros en la clave.
+
 La caché meteorológica vive en **Redis**, usado solo como caché: sin persistencia (ni RDB ni AOF), cada clave caduca a los 30 min y `maxmemory` con la política `allkeys-lru` acota la memoria. Su tamaño lo acotan el número de celdas y la caducidad, no el número de incidencias.
 
 **BD de auditoría** (dueño: servicio de auditoría)
@@ -466,7 +469,6 @@ La caché meteorológica vive en **Redis**, usado solo como caché: sin persiste
 | Tabla | Contenido | Índices | Crecimiento |
 |---|---|---|---|
 | `audit_entry` | `id uuid`, `event_id`, `type`, `incident_id`, `actor_id`, `actor_role`, `occurred_at`, `recorded_at`, `before jsonb`, `after jsonb`. **Particionada por mes** sobre `occurred_at`; PK `(id, occurred_at)`; único `(event_id, occurred_at)`. | `(incident_id, occurred_at)`, `(actor_id, occurred_at)`, `(type, occurred_at)` | Crece sin límite por definición. El particionado mensual acota lo que toca cada consulta, y una tarea programada crea la partición del mes siguiente por adelantado. |
-| `audit_daily_stats` (vista materializada) | Cambios por día, tipo y rol; transiciones con su duración media | Índice único sobre las dimensiones | Acotada por días × tipos × roles |
 
 - **Inalterable:** el usuario de base de datos del servicio solo tiene `INSERT` y `SELECT` sobre `audit_entry`; las migraciones usan otro usuario.
 - **Consistencia:** dentro de cada servicio es transaccional. Entre servicios es eventual: la auditoría y el contexto van segundos por detrás (RQ04, RQ06).
@@ -519,7 +521,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Dashboard de auditoría | — | — | — | ✔ | ✔ |
 
 - **Secretos:** `JWT_SECRET`, `CLOUDINARY_URL`, la clave de OpenWeatherMap, las credenciales de RabbitMQ y de Redis y las credenciales de cada base de datos van en variables de entorno, con valores solo para desarrollo en `.env.example`. Cada servicio solo recibe los suyos.
-- **Superficie de ataque:** solo Nginx publica puertos hacia los clientes. Los servicios, las bases de datos y RabbitMQ (incluida su interfaz web) solo son accesibles en la red interna de Compose.
+- **Superficie de ataque:** solo Nginx publica puertos hacia los clientes. Los servicios, las bases de datos, Redis y RabbitMQ (incluida su interfaz web) solo son accesibles en la red interna de Compose o, para desarrollar, desde el propio equipo (`127.0.0.1`).
 - **Amenazas:**
   - Enumerar recursos: se mitiga con UUID.
   - Usar «incidencias cercanas» para ver qué denuncian otros: se mitiga porque solo devuelve datos de la incidencia y la localización redondeada, como máximo 10.
@@ -530,7 +532,9 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 
 ### 7.6. Operación y despliegue
 
-- **Topología (Docker Compose):** `gateway` (Nginx, que también sirve el panel), `incidents`, `context`, `audit`, `db-incidents`, `db-context`, `db-audit` y `rabbitmq`. Una instancia por servicio.
+- **Topología (Docker Compose):** `panel` (Nginx, que es el punto de entrada y sirve el panel), `backend` (servicio de incidencias), `context`, `audit`, `db` (base de datos de incidencias), `db-context`, `db-audit`, `rabbitmq` y `redis`. Una instancia por servicio. Los contenedores que ya existen conservan su nombre, porque de él dependen las pruebas de carga y los dashboards.
+- **AWS:** se intenta un despliegue dentro de la capa gratuita, con una instancia que ejecuta este mismo Compose. La plataforma se decide en su ADR (#211). Si el sistema no cabe, se documenta hasta dónde se llegó.
+- **12 factor:** la configuración va en variables de entorno, los servicios no guardan estado en el contenedor, los logs salen por la salida estándar y cada servicio de apoyo es un recurso conectable. La revisión completa es #213.
 - **Observabilidad** (amplía la de la Entrega 3: #87, #143, #145, #147): cada servicio expone `/actuator/health` y `/actuator/prometheus`, y escribe logs estructurados JSON con `requestId`, `incidentId` y `eventId` como campos de correlación. Los consumidores escriben en sus logs el `requestId` del evento, así que buscarlo en Grafana muestra la petición completa: Nginx, el servicio de incidencias, auditoría y contexto. Métricas nuevas:
 
 | Operación | Métricas (Micrometer) | Logs |
@@ -545,7 +549,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Auditoría | `audit.entries.recorded{type}`, `audit.partitions.created` | `ERROR` si falta la partición del mes |
 
   **Nunca** aparecen en los logs: contraseñas, tokens, las URLs firmadas de Cloudinary, los textos de los reportes, ni nombres o emails sin enmascarar.
-- **Escalado:** fuera de alcance (N6). El diseño no lo impide: los servicios no guardan estado de sesión y la caché meteorológica está en Redis, así que la comparten todas las instancias del servicio de contexto.
+- **Escalado:** fuera de alcance (N6). El diseño no lo impide: los servicios no guardan estado de sesión y las cachés están en Redis, así que las comparten todas las instancias.
 - **Reversión:** cada paso del plan (sección 9) se puede revertir por separado. Como no hay datos en producción, se recrean las bases de datos.
 - **Costes:** planes gratuitos de Cloudinary y OpenWeatherMap; el resto es software libre en contenedores.
 
@@ -561,23 +565,25 @@ Todas son decisiones del equipo, validadas por el profesor. Cada ADR enlaza a es
 | Reporte e incidencia normalizada; sumarse, fusionar, separar; estado `MERGED` | RF29 con trazabilidad y sin falsos positivos automáticos | Tabla y flujo nuevos | Sí: [**ADR-0025**](../adr/0025-reporte-e-incidencia-normalizada.md), modifica el [ADR-0019](../adr/0019-ciclo-de-vida-de-la-incidencia.md) |
 | Fotos en Cloudinary; descarga con 302 a una URL firmada | Sin binarios en el servidor; el backend no transporta las lecturas | Dependencia externa; URL válida unos minutos | Sí: [**ADR-0026**](../adr/0026-fotos-en-cloudinary-con-urls-firmadas.md), sustituye al [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) |
 | Contexto como instantánea por incidencia; meteorología bajo demanda con caché en Redis; datos abiertos con recarga periódica según la frecuencia de cada conjunto | Contexto del momento del aviso; llamadas acotadas | Llega segundos después | Sí: [**ADR-0027**](../adr/0027-contexto-como-instantanea-por-incidencia.md), concreta los ADR [0008](../adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md) y [0009](../adr/0009-openweathermap-para-meteorologia.md) |
-| Indicadores con vista materializada refrescada cada minuto | Respuesta constante con millones de incidencias | Hasta 1 minuto de retraso | No: se cambia en horas |
+| Indicadores con caché de 60 s en Redis | Cumple la caché que pide el profesor sin componentes nuevos | Hasta 1 minuto de retraso; el primer cálculo recorre los datos | No: se cambia en horas |
 | Auditoría particionada por mes y de solo inserción | Consultas acotadas; registro inalterable | Tarea que crea particiones | No: interno del servicio |
 | Administrador y Auditor con cuentas sembradas | Cumple RF31 sin gestión de usuarios | Las cuentas se crean por migración | No |
 
 ## 9. Plan de implementación y migración
 
-Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se deciden al planificar la Entrega 4 a partir de este documento aceptado. Cada paso deja algo que se puede demostrar.
+Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#190). Cada paso deja algo que se puede demostrar.
 
 1. **Dominio base en el servicio de incidencias:** UUIDv7, `report`, sumarse, incidencias cercanas, fusionar, separar, estado `MERGED`, roles Administrador y Auditor sembrados. Se adaptan la app móvil (registrar, sumarse, «Mis incidencias») y el panel (reportes de la incidencia, fusionar, separar). *Demo: E1-E3.*
 2. **Mensajería:** outbox, publicador, RabbitMQ en Compose y catálogo de eventos, todavía sin consumidores. *Demo: los eventos aparecen en la interfaz de RabbitMQ.*
 3. **Servicio de auditoría:** consumidor, base de datos particionada, registro filtrable y línea de tiempo en el panel; después, los indicadores de auditoría. *Demo: E7, E8.*
 4. **Servicio de contexto:** carga y recarga de datos abiertos, meteorología con caché y vista de contexto en el panel. *Demo: E6.*
 5. **Fotos en Cloudinary** (independiente; en paralelo desde el paso 1): `CloudinaryPhotoStorage` y descarga con 302. *Demo: foto subida y descargada sin volumen local.*
-6. **Dashboard operativo** (independiente; en paralelo desde el paso 1): vista materializada, endpoint de indicadores, dashboard del panel y «Mi resumen» del técnico. *Demo: E4, E5.*
-7. **Transversal:** reglas de Nginx, Resilience4j, métricas y logs de 7.6, fallos inyectados de la sección 10 y actualización de C4, `architecture.md`, `GLOSSARY.md` y ADRs.
+6. **Dashboard operativo** (independiente; en paralelo desde el paso 1): endpoint de indicadores con caché, dashboard del panel y «Mi resumen» del técnico. *Demo: E4, E5.*
+7. **Transversal:** reglas de Nginx, Resilience4j, métricas y logs de 7.6, fallos inyectados de la sección 10, intento de despliegue en AWS, revisión de los 12 factores y actualización de C4, `architecture.md`, `GLOSSARY.md` y ADRs.
 
-**Dependencias:** el paso 1 va antes que los pasos 2, 3 y 4 (UUID y eventos de reporte); el 2 antes que el 3 y el 4. El paso 7 cierra cada uno de los anteriores. **Impacto en versiones anteriores:** cambian rutas (`/api/reports`, `/api/reports/mine`, identificadores UUID), así que la app móvil y el panel se actualizan a la vez que el servicio. Como no hay usuarios en producción, no hace falta mantener las dos versiones de la API.
+**Dependencias:** los servicios de auditoría y de contexto se desarrollan en paralelo con los pasos 1 y 2 contra el contrato de eventos de 7.2, publicando eventos de ejemplo en las pruebas; reciben datos reales cuando termina el catálogo de eventos (#208). El paso 7 cierra los anteriores.
+
+**Rendimiento:** el dataset sintético y las pruebas de k6 se adaptan a los UUID y a los reportes (#174), y v0.3.0 y la versión final se miden en la misma sesión y en el mismo equipo (#186). **Impacto en versiones anteriores:** cambian rutas (`/api/reports`, `/api/reports/mine`, identificadores UUID), así que la app móvil y el panel se adaptan. Las rutas antiguas de registro siguen funcionando hasta que la app móvil deja de usarlas (#209), y después se eliminan.
 
 ## 10. Estrategia de verificación y evaluación
 
@@ -591,16 +597,16 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 | RQ09 | Pico de 1.000 reportes en un radio de 2 km | Compose local | Llamadas a OpenWeatherMap ≪ número de reportes | Métricas `context.weather.calls` y `cache` |
 | RF29 | Pruebas de dominio e integración: sumarse a una incidencia cerrada (409), fusiones concurrentes, separar el único reporte (409) | CI | Todas pasan | Tests en CI |
 | RA01 | Revisión de cada endpoint nuevo frente a la tabla de 7.2 | — | Todos con límite e índice | Revisión del PR |
-| H-1, H-2 | Experimento 4: coste del refresco de la vista materializada y tamaño de los índices UUID con un millón de filas | Compose local | Refresco ≪ 60 s | Informe |
+| H-1, H-2 | Tiempo de los indicadores con y sin caché, y comparación de v0.3.0 con la versión final (#186), con un millón de incidencias | Compose local | RQ02; diferencia de latencia en las consultas de ADR-0020 | Informe (#149) |
 
-**Local frente a cloud:** todo lo anterior se valida en local con Docker Compose. Las latencias reales de Cloudinary y OpenWeatherMap, la CDN y la disponibilidad mensual (RQ07) solo se pueden medir con un despliegue real, fuera de alcance (N6). En local se mide nuestro sistema con los proveedores reales o simulados.
+**Local frente a cloud:** todo lo anterior se valida en local con Docker Compose. Las latencias reales de Cloudinary y OpenWeatherMap y la disponibilidad mensual (RQ07) solo se pueden medir con un despliegue real y sostenido, que queda fuera del alcance. En local se mide nuestro sistema con los proveedores reales o simulados.
 
 ## 11. Riesgos, hipótesis y cuestiones abiertas
 
 | ID | Tipo | Descripción | Impacto | Acción y responsable |
 |---|---|---|---|---|
-| H-1 | Hipótesis | Refrescar la vista materializada de indicadores con un millón de incidencias tarda mucho menos de 60 s. | Si no, los indicadores van más atrasados o cargan la base de datos. | Experimento 4. Alternativa: refresco incremental por día. Equipo (Entrega 4). |
-| H-2 | Hipótesis | Los índices con UUIDv7 no degradan de forma apreciable las consultas de ADR-0020. | Índices más grandes y menos memoria caché. | Experimento 4 comparado con la línea base de #149. |
+| H-1 | Hipótesis | Calcular los indicadores sin caché con un millón de incidencias cumple RQ02. | Si no, la primera consulta de cada minuto es lenta y carga la base de datos. | Medirlo al implementar los indicadores (#195). Alternativa: vista materializada (6.13). Equipo (Entrega 4). |
+| H-2 | Hipótesis | Los índices con UUIDv7 no degradan de forma apreciable las consultas de ADR-0020. | Índices más grandes y menos memoria caché. | Comparación de v0.3.0 con la versión final (#186, #149). |
 | H-3 | Hipótesis | La caché por celda mantiene las llamadas a OpenWeatherMap dentro del plan gratuito incluso en un pico. | Contexto sin tiempo durante el pico. | Prueba RQ09. |
 | H-4 | Hipótesis | Los SLOs provisionales de 4.2 son alcanzables. | Habrá que renegociarlos. | #149 y los experimentos de la Entrega 4. |
 | R-1 | Riesgo | RabbitMQ, el outbox y la idempotencia son nuevos para el equipo. | Retrasos en los pasos 2-4. | El paso 2 aislado, sin consumidores, sirve de aprendizaje. |
@@ -615,6 +621,12 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 
 - **Comentarios de revisión:** el profesor validó el documento. Sobre RF30 aclaró que la actualización periódica se refiere a los datos que cambian poco (elementos urbanos), que se guardan y se recargan con una tarea programada, y que los que cambian en el momento (el tiempo) se piden bajo demanda y se cachean (6.11, 6.12).
 - **Resolución:** aceptado. El profesor validó el documento el 2026-12-01.
+- **Ajustes posteriores a la validación (2026-12-26),** para cubrir la lista final del profesor y corregir errores; el profesor no los ha revisado:
+  - La caché del dashboard está en Redis, en lugar de la vista materializada (6.13). Los indicadores de auditoría tampoco usan una.
+  - El servicio de contexto también consume `ReportSplit`; sin él, una incidencia separada se quedaba sin contexto (7.2).
+  - Las fotos se descargan con la URL de la API de Cloudinary, la única que caduca sin un plan de pago (6.8).
+  - Se añaden el intento de despliegue en AWS, los 12 factores y la adaptación de las pruebas de carga (7.6 y 9).
+  - La topología incluye Redis y conserva los nombres de los contenedores que ya existen (7.6).
 - **Decisiones registradas:** [ADR-0022](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) a [ADR-0027](../adr/0027-contexto-como-instantanea-por-incidencia.md) (sección 8).
 - **Diferencias observadas tras implementar:** pendiente.
 
@@ -638,6 +650,6 @@ Términos nuevos o que cambian. `GLOSSARY.md` se actualizará al implementarlos.
 - [x] Al menos dos alternativas comparadas o justificación de por qué no hay alternativas viables.
 - [x] Diagramas, datos y contratos coherentes.
 - [x] Fallos, seguridad, operación y costes considerados en proporción al cambio.
-- [ ] Criterios de aceptación verificables y plan de pruebas reproducible. *Los umbrales están pendientes de la línea base (#149).*
+- [ ] Criterios de aceptación verificables y plan de pruebas reproducible. *Los umbrales son provisionales hasta el informe final (#149).*
 - [x] Riesgos y cuestiones abiertas explícitos.
 - [x] Revisión técnica realizada; ADR enlazados cuando corresponde.

@@ -24,7 +24,7 @@ Se elige la opción 1:
 
 - **Tres servicios Spring Boot:** incidencias (el backend actual), contexto y auditoría.
 - **Una base de datos por servicio, en su propio contenedor PostgreSQL.** Cada servicio es el único dueño de la suya: ningún servicio lee ni escribe en la de otro; la información viaja por eventos ([ADR-0023](0023-eventos-con-rabbitmq-y-outbox-transaccional.md)) o por la API.
-- **Nginx como único punto de entrada** para la app móvil y el panel: `/api/context/**` va al servicio de contexto, `/api/audit/**` al de auditoría y el resto de `/api/**` al de incidencias. Solo Nginx publica puertos; los servicios, las bases de datos y el broker solo son accesibles en la red interna.
+- **Nginx como único punto de entrada** para la app móvil y el panel: `/api/context/**` va al servicio de contexto, `/api/audit/**` al de auditoría y el resto de `/api/**` al de incidencias. Solo Nginx publica puertos hacia los clientes; los servicios, las bases de datos y el broker solo son accesibles en la red interna o, para desarrollar, desde el propio equipo.
 - **Cada servicio valida el mismo JWT** (HS256 con `JWT_SECRET`, [ADR-0016](0016-autenticacion-con-jwt-propio.md)). Solo el servicio de incidencias emite tokens.
 
 ## Consecuencias
