@@ -63,7 +63,7 @@ El log del backend es el log técnico de la aplicación: lo escribe Spring Boot 
 Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/ecs/current/index.html) (*Elastic Common Schema*), generado por el *structured logging* de Spring Boot (`logging.structured.format.console: ecs`). La salida es JSON en todos los entornos, también en local.
 
 ```json
-{"@timestamp":"2026-12-03T14:10:00.097Z","log":{"level":"INFO","logger":"es.uma.urbanpulse.incident.IncidentService"},"process":{"pid":1,"thread":{"name":"http-nio-8080-exec-2"}},"service":{"name":"urbanpulse-backend"},"message":"Incident created","incidentId":42,"categoryId":3,"userId":7,"requestId":"5f0c…","ecs":{"version":"8.11"}}
+{"@timestamp":"2026-12-03T14:10:00.097Z","log":{"level":"INFO","logger":"es.uma.urbanpulse.incident.IncidentService"},"process":{"pid":1,"thread":{"name":"http-nio-8080-exec-2"}},"service":{"name":"urbanpulse-backend"},"message":"Incident created","incidentId":"019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc","categoryId":3,"userId":"019b5c3a-02f4-7b19-a6d3-0c5e8f7a1b24","requestId":"5f0c…","ecs":{"version":"8.11"}}
 ```
 
 - `@timestamp`, `log.level`, `log.logger`, `process` y `service` los pone Spring Boot.
@@ -146,7 +146,7 @@ Cualquier otro logger se ajusta con `logging.level.<paquete>` en `application.ya
 El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de los ficheros del panel como de las llamadas que reenvía a `/api/`:
 
 ```json
-{"@timestamp":"2026-12-26T18:08:06+00:00","method":"GET","path":"/api/incidents/42","status":200,"requestId":"5f0c…"}
+{"@timestamp":"2026-12-26T18:08:06+00:00","method":"GET","path":"/api/incidents/019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc","status":200,"requestId":"5f0c…"}
 ```
 
 `requestId` es el que devuelve el backend en `X-Request-Id`; queda vacío si la petición no llega al backend o este no responde. No se registran la IP del cliente ni la *query string*, que en el mapa contiene coordenadas. El formato está en `src/management-panel/nginx.conf`.
