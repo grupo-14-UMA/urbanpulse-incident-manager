@@ -610,7 +610,6 @@ Orden propuesto, **no definitivo**: los issues, el reparto y el milestone se dec
 | R-5 | Riesgo | La BD de incidencias es un punto único de fallo. | Si cae, no se puede registrar. | Aceptado en esta fase (N6). |
 | Q-3 | Pregunta | ¿Hay un plazo de conservación legal para el registro de auditoría? | Archivado de particiones antiguas. | Preguntar al profesor. PO. |
 | Q-4 | Pregunta | Radio de «incidencias cercanas» (100 m provisional). | Calidad de la deduplicación. | Ajustar en la Entrega 4 con pruebas de uso. |
-| Q-5 | Pregunta | ¿Se añaden trazas distribuidas (OpenTelemetry y Tempo)? Muestran cuánto tarda cada paso de una petición y ayudan a decidir qué conviene hacer asíncrono. | A favor: detalle por petición que ni los logs ni las métricas agregadas dan. En contra: un contenedor más (R-2), instrumentar cada servicio y guardar el contexto de la traza en el outbox, que si no la corta. Sin ellas quedan los logs por `requestId` y `events.lag.seconds`. | Preguntar al profesor si las espera y decidir en equipo. |
 
 ## 12. Revisión y resultado
 
