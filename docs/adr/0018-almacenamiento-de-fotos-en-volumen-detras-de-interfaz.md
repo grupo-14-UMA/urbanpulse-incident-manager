@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded
 ---
 
 # ADR-0018: Almacenamiento de fotografías en un volumen detrás de una interfaz
+
+Sustituido por [ADR-0026](0026-fotos-en-cloudinary-con-urls-firmadas.md).
 
 ## Contexto
 

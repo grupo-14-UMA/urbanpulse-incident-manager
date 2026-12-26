@@ -1,8 +1,10 @@
 ---
-status: accepted
+status: superseded
 ---
 
 # ADR-0006: Arquitectura monolítica para el desarrollo inicial
+
+Sustituido por [ADR-0022](0022-servicios-de-incidencias-contexto-y-auditoria.md).
 
 ## Contexto
 
