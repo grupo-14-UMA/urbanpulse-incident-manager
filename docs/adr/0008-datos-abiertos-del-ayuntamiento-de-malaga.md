@@ -4,6 +4,8 @@ status: accepted
 
 # ADR-0008: Utilizaremos la API proporcionada por el ayuntamiento de Málaga (<https://datosabiertos.malaga.eu/>)
 
+Concretado por [ADR-0027](0027-contexto-como-instantanea-por-incidencia.md).
+
 ## Contexto
 
 UrbanPulse necesita información externa de la ciudad para mostrar el contexto urbano de las incidencias y ayudar a los operadores a tomar decisiones. Esta información se utilizará principalmente para los requisitos RF21 (Barrio y distrito), RF22 (Activo urbano), RF23 (Contexto externo) y RF24 (Vista contextual).Se ha decidido estudiar los conjuntos de datos del portal de Datos Abiertos del Ayuntamiento de Málaga. Aunque no se integrarán en la primera entrega, se seleccionan los siguientes para futuras versiones:

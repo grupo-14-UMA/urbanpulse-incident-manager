@@ -4,6 +4,8 @@ status: accepted
 
 # ADR-0019: Ciclo de vida de la incidencia
 
+Modificado por [ADR-0025](0025-reporte-e-incidencia-normalizada.md), que añade el estado final `MERGED`.
+
 ## Contexto
 
 Hasta ahora toda incidencia se quedaba en `REPORTED` para siempre: el ciudadano no sabía si alguien la había mirado, el operador no podía aceptarla, descartarla ni priorizarla, y el técnico no podía indicar que había empezado o terminado el trabajo. Nadie podía saber quién cambió qué y cuándo. Los requisitos RF09 a RF12 piden un ciclo de vida con estados, prioridad, asignación a un técnico y trazabilidad de los cambios. Es la regla central del dominio y es difícil de cambiar después.
