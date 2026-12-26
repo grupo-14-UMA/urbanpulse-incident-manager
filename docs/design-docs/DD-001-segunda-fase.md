@@ -471,9 +471,9 @@ La caché meteorológica vive en **Redis**, usado solo como caché: sin persiste
 
 | Tabla | Contenido | Índices | Crecimiento |
 |---|---|---|---|
-| `audit_entry` | `id uuid`, `event_id`, `type`, `incident_id`, `actor_id`, `actor_role`, `occurred_at`, `recorded_at`, `before jsonb`, `after jsonb`. **Particionada por mes** sobre `occurred_at`; PK `(id, occurred_at)`; único `(event_id, occurred_at)`. | `(incident_id, occurred_at)`, `(actor_id, occurred_at)`, `(type, occurred_at)` | Crece sin límite por definición. El particionado mensual acota lo que toca cada consulta, y una tarea programada crea la partición del mes siguiente por adelantado. |
+| `audit_entry` | `id uuid`, `event_id`, `type`, `incident_id`, `actor_id`, `actor_role`, `occurred_at`, `recorded_at`, `before jsonb`, `after jsonb`. **Particionada por mes** sobre `occurred_at`; PK `(id, occurred_at)`; único `(event_id, occurred_at)`. | `(incident_id, occurred_at)`, `(actor_id, occurred_at)`, `(type, occurred_at)` | Crece sin límite por definición. El particionado mensual acota lo que toca cada consulta, y una tarea programada mantiene creadas las de los 3 meses siguientes. Una partición por defecto recoge lo que no encaje en ninguna. |
 
-- **Inalterable:** el usuario de base de datos del servicio solo tiene `INSERT` y `SELECT` sobre `audit_entry`; las migraciones usan otro usuario.
+- **Inalterable:** el usuario de base de datos del servicio solo tiene `INSERT` y `SELECT` sobre `audit_entry`; las migraciones usan otro usuario. Para crear particiones, el servicio llama a una función SQL de ese otro usuario (`SECURITY DEFINER`, con `search_path` fijo), que solo sabe crear la partición de un mes: el servicio no puede crear, modificar ni borrar tablas.
 - **Consistencia:** dentro de cada servicio es transaccional. Entre servicios es eventual: la auditoría y el contexto van segundos por detrás (RQ04, RQ06).
 - **Migraciones:** como no hay datos en producción, las migraciones nuevas cambian los tipos sin conservar datos, y las bases de datos locales se recrean con `docker compose down -v`.
 - **Privacidad:** la auditoría guarda `actor_id` y rol, y solo la consultan Auditor y Administrador. El ciudadano sigue viendo solo el rol en el historial. Un ciudadano nunca ve los reportes ni las fotos de otros ciudadanos.
@@ -629,6 +629,7 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
   - El servicio de contexto también consume `ReportSplit`; sin él, una incidencia separada se quedaba sin contexto (7.2).
   - Se fija qué `incidentId` lleva cada evento al fusionar y separar, y cómo sabe el ciudadano que su reporte se unió a otra incidencia (7.2, 7.3).
   - La subida a Cloudinary se reintenta con espera exponencial y *jitter* (7.4).
+  - Las particiones de auditoría se crean con una función que se ejecuta con los permisos de su dueño, porque el usuario del servicio solo puede insertar y leer (7.3).
   - Los fallos inyectados duran 1-2 minutos y se comprueban con un script fuera de CI (10).
   - Las fotos se descargan con la URL de la API de Cloudinary, la única que caduca sin un plan de pago (6.8).
   - Se añaden el intento de despliegue en AWS, los 12 factores y la adaptación de las pruebas de carga (7.6 y 9).
