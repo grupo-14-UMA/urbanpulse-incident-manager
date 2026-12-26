@@ -23,7 +23,7 @@ Se elige la opción 2 con **Cloudinary**:
 - La subida sigue pasando por el backend, con la validación actual: de 1 a 3 fotos, hasta 5 MB, tipo MIME `image/jpeg`, `image/png` o `image/webp` coherente con sus *magic bytes*. Los ciudadanos adjuntan fotos a su reporte (`POST /api/reports/{id}/photos`, máximo 3 por reporte) y el técnico asignado, a la incidencia (`POST /api/incidents/{id}/photos`, máximo 3 por incidencia). El límite se protege bloqueando la fila del reporte o de la incidencia.
 - Una implementación `CloudinaryPhotoStorage` de `PhotoStorage` sube las fotos como recursos de **entrega autenticada**, nunca públicos. `Attachment` guarda solo los metadatos y el `public_id` como `storage_key`.
 - `GET /api/incidents/{id}/photos/{photoId}` comprueba los permisos y responde `302` a una URL firmada que caduca a los 5 minutos (provisional). La URL es la de descarga de la API de Cloudinary (`privateDownload` con `type` `authenticated` y `expires_at`), porque una URL firmada normal no caduca. Se calcula localmente, sin llamar a Cloudinary. El ciudadano solo accede a las fotos de su reporte y a las del técnico.
-- La subida tiene un timeout de 10 s y un *circuit breaker*; si Cloudinary falla responde 503 y el reporte ya guardado no se ve afectado.
+- La subida reintenta los fallos temporales hasta 2 veces con espera exponencial y *jitter*, con un máximo de 10 s en total, y tiene un *circuit breaker*; si Cloudinary sigue fallando responde 503 y el reporte ya guardado no se ve afectado.
 
 ## Consecuencias
 

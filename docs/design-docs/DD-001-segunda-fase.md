@@ -125,7 +125,7 @@ El profesor añadió cinco funcionalidades (RF27-RF31) y varios requisitos adici
 | RQ02 | Operadores abren el dashboard mientras se registran reportes. | Latencia p95 de `GET /api/dashboard/indicators`. | p95 ≤ 500 ms | k6 con dos escenarios simultáneos |
 | RQ03 | Mapa del operador, con un millón de incidencias (EC01). | Latencia p95 de `GET /api/incidents/map`. | p95 ≤ 1 s (EC01 exige < 5 s) | k6 y experimento 4 |
 | RQ04 | Un cambio de estado llega a auditoría. | Retraso entre `occurredAt` y `recordedAt`. | p95 ≤ 10 s | Métrica del consumidor (Micrometer) |
-| RQ05 | Auditoría caída 15 minutos y después recuperada (E8). | Eventos del catálogo sin entrada de auditoría. | 0 | Fallo inyectado y comparación del outbox con la auditoría |
+| RQ05 | Auditoría caída y después recuperada (E8). | Eventos del catálogo sin entrada de auditoría. | 0 | Fallo inyectado y comparación del outbox con la auditoría |
 | RQ06 | Contexto de una incidencia nueva. | Tiempo hasta que el contexto está `COMPLETE`, con los proveedores disponibles. | p95 ≤ 60 s | Métrica del servicio de contexto |
 | RQ07 | Disponibilidad del registro de reportes. | Peticiones correctas de `POST /api/reports` sobre el total. | 99,5 % mensual | Prometheus |
 | RQ08 | OpenWeatherMap, Cloudinary o un servicio secundario caídos. | Registros de reporte fallidos por esa causa. | 0 | Fallo inyectado (sección 10) |
@@ -363,7 +363,7 @@ sequenceDiagram
 - **Secuencia: fusionar (E3).**
   1. `POST /api/incidents/{destino}/merge {sourceIncidentId}`.
   2. En una transacción: bloquea las dos incidencias en orden de identificador (`SELECT … FOR UPDATE`, sin interbloqueos) y comprueba que las dos están abiertas y son distintas.
-  3. Mueve los reportes y las fotos del origen al destino, pone el origen en `MERGED` con `merged_into_id`, recalcula `report_count` y escribe `StatusChange` y `IncidentsMerged` en el outbox.
+  3. Mueve los reportes y las fotos del origen al destino, pone el origen en `MERGED` con `merged_into_id`, recalcula `report_count` escribe `StatusChange` y guarda en el outbox `IncidentsMerged` y el `IncidentStatusChanged` del origen.
 
 ### 7.2. Interfaces y contratos
 
@@ -375,7 +375,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 |---|---|---|---|---|
 | `POST` | `/api/reports` | Ciudadano | Registra un reporte `{ id?, title, description, latitude, longitude, categoryId?, incidentId? }`. Sin `incidentId` crea una incidencia nueva en `REPORTED`; con él, se suma a una incidencia abierta (409 si ya no está abierta). Un `id` generado por el cliente hace el reintento idempotente: si existe y es del mismo autor, devuelve el reporte existente. Sustituye a `POST /api/incidents`. | — |
 | `GET` | `/api/incidents/nearby?latitude=&longitude=` | Ciudadano | Incidencias **abiertas** en un radio de 100 m (provisional): solo título, categoría, estado, localización redondeada y número de reportes. | Máx. 10, índice GiST |
-| `GET` | `/api/reports/mine?page=&size=` | Ciudadano | Sus reportes con el estado de la incidencia a la que pertenecen (y si se fusionó). Sustituye a `/api/incidents/mine`. | Máx. 50 por página, índice `(reporter_id, created_at DESC, id DESC)` |
+| `GET` | `/api/reports/mine?page=&size=` | Ciudadano | Sus reportes con el estado de la incidencia a la que pertenecen y `mergedFromIncidentId`: la incidencia de la que vino el reporte por una fusión, o nulo. Sustituye a `/api/incidents/mine`. | Máx. 50 por página, índice `(reporter_id, created_at DESC, id DESC)` |
 | `GET` | `/api/reports/{id}` | Ciudadano autor · personal | Detalle del reporte. | — |
 | `GET` | `/api/incidents/{id}/reports?cursor=&size=` | Operador · Técnico | Reportes de una incidencia, con texto y fotos. | Máx. 50, cursor, índice `(incident_id, created_at, id)` |
 | `POST` | `/api/incidents/{id}/merge` | Operador | `{ sourceIncidentId }`. Fusiona el origen en `{id}` (E3). 409 si alguna no está abierta o son la misma. | — |
@@ -423,13 +423,16 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 | Tipo | Cuándo | `payload` |
 |---|---|---|
 | `ReportSubmitted` | Un ciudadano registra un reporte o se suma | `reportId`, `newIncident`, `latitude`, `longitude`, `categoryId` |
-| `IncidentStatusChanged` | Validar, rechazar, asignar, empezar, resolver, fusionar | `from`, `to`, `note` |
+| `IncidentStatusChanged` | Validar, rechazar, asignar, empezar, resolver; el origen de una fusión (`to`: `MERGED`); la incidencia creada al separar (`from` nulo, `to`: `REPORTED`) | `from`, `to`, `note` |
 | `IncidentPriorityChanged` | Cambia la prioridad o su justificación | `from`, `to`, `justification` |
 | `IncidentAssigned` | Se asigna un técnico | `technicianId` |
 | `PhotoAttached` | Se adjunta una foto | `photoId`, `reportId` (nulo si es del técnico) |
 | `IncidentsMerged` | Fusión | `sourceIncidentId`, `targetIncidentId`, `movedReportIds` |
 | `ReportSplit` | Separación | `reportId`, `fromIncidentId`, `newIncidentId`, `latitude`, `longitude` |
 
+- **A qué incidencia pertenece un evento:** `incidentId` es la incidencia que cambia. Fusionar y separar cambian dos, así que cada operación genera dos eventos y la línea de tiempo de ambas queda completa sin que auditoría tenga que interpretar el `payload`:
+  - Fusionar: `IncidentsMerged` con el destino e `IncidentStatusChanged` con el origen.
+  - Separar: `ReportSplit` con la incidencia original e `IncidentStatusChanged` con la nueva. Este último marca su inicio, que necesitan los tiempos medios entre estados. Contexto usa `newIncidentId` del `payload` de `ReportSplit`.
 - **Sin datos personales:** los eventos llevan `userId` y rol, nunca nombre ni email, y tampoco el texto del reporte.
 - **Versionado:** un cambio incompatible crea `version: 2` y los consumidores aceptan las dos durante la transición. Añadir campos no cambia la versión.
 - **Idempotencia:** entrega al menos una vez. Auditoría descarta los duplicados por la restricción única de `event_id`; contexto, por la clave primaria `incident_id`.
@@ -446,7 +449,7 @@ Cada servicio es el **único dueño** de su base de datos. Ningún servicio lee 
 | Tabla | Cambios / columnas | Índices | Crecimiento |
 |---|---|---|---|
 | `incident` | `id uuid`; `merged_into_id uuid` (nulo); `report_count`; `resolved_at`; el título, la localización y la categoría se copian del primer reporte. Nuevo estado `MERGED` en `Status`. | Los de ADR-0020, sobre `uuid`. Parcial `(merged_into_id)` cuando no es nulo. | Uno por problema, menos que reportes |
-| `report` | `id uuid`, `incident_id`, `reporter_id`, `title`, `description`, `location`, `category_id`, `created_at` | `(incident_id, created_at, id)`, `(reporter_id, created_at DESC, id DESC)` | Uno por aviso. Es la tabla que más crece del servicio; acceso siempre por índice. |
+| `report` | `id uuid`, `incident_id`, `reporter_id`, `title`, `description`, `location`, `category_id`, `created_at`, `merged_from_incident_id` (nulo salvo que llegara por una fusión; separar lo vacía) | `(incident_id, created_at, id)`, `(reporter_id, created_at DESC, id DESC)` | Uno por aviso. Es la tabla que más crece del servicio; acceso siempre por índice. |
 | `attachment` | `id uuid`, `incident_id`, `report_id` (nulo para fotos del técnico), `storage_key` (`public_id` de Cloudinary) | `(incident_id, id)`, `(report_id, id)` | Máx. 3 por reporte y 3 del técnico por incidencia |
 | `user`, `status_change` | Pasan a `uuid`. Roles nuevos `ADMINISTRATOR` y `AUDITOR`, con cuentas en `db/dev-seed`. | Sin cambios | Sin cambios |
 | `outbox` | `id uuid`, `type`, `payload jsonb`, `occurred_at`, `published_at` (nulo hasta publicarse) | Parcial `(occurred_at) WHERE published_at IS NULL`; `(published_at)` para la purga | Acotada: los publicados se borran a los 7 días (provisional) |
@@ -478,13 +481,13 @@ La caché meteorológica vive en **Redis**, usado solo como caché: sin persiste
 
 ### 7.4. Fallos, concurrencia y resiliencia
 
-Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reintento y *circuit breaker*). Todos los valores son provisionales y se ajustarán midiendo.
+Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reintentos con espera exponencial y *jitter*, y *circuit breaker*). Todos los valores son provisionales y se ajustarán midiendo.
 
 | Si falla… | Efecto | Estrategia |
 |---|---|---|
-| OpenWeatherMap | El contexto no tiene tiempo. | Timeout de 3 s. El mensaje se reintenta con espera creciente (5 intentos) y el contexto queda `PENDING`, o `PARTIAL` si el resto se calculó. El registro no se ve afectado. |
+| OpenWeatherMap | El contexto no tiene tiempo. | Timeout de 3 s. El mensaje se reintenta con espera exponencial y *jitter* (5 intentos) y el contexto queda `PENDING`, o `PARTIAL` si el resto se calculó. El registro no se ve afectado. |
 | Portal de datos abiertos | La recarga falla. | Se conserva la copia anterior y se reintenta en el siguiente ciclo. La métrica de antigüedad de los datos lo muestra. |
-| Cloudinary (subida) | No se adjunta la foto. | Timeout de 10 s y *circuit breaker*. El reporte ya está guardado porque la foto es una operación aparte. Responde 503 con un mensaje claro y la app ofrece reintentar. |
+| Cloudinary (subida) | No se adjunta la foto. | Hasta 2 reintentos con espera exponencial y *jitter*, solo ante fallos temporales (red, timeout, 429, 5xx), dentro de un máximo de 10 s en total, y *circuit breaker*. Sin credenciales el backend arranca y la subida responde igual. El reporte ya está guardado porque la foto es una operación aparte. Responde 503 con un mensaje claro y la app ofrece reintentar. |
 | Cloudinary (descarga) | La foto no se ve. | La URL firmada se calcula localmente, sin llamar a Cloudinary. Solo falla la carga de la imagen y los clientes ya tienen «reintentar». |
 | RabbitMQ | No se publican eventos. | Esperan en el outbox, que los publica al volver. Ninguna operación falla. |
 | Servicio de auditoría | No se registran cambios mientras está caído. | Los eventos esperan en la cola. Su dashboard devuelve 503 desde Nginx. Las operaciones no se ven afectadas (E8). |
@@ -545,7 +548,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Meteorología | `context.weather.calls{result}`, `context.weather.cache{hit\|miss\|error}` | `WARN` cuando falla el proveedor |
 | Datos abiertos | `context.dataset.age.seconds{dataset}`, `context.dataset.features{dataset}`, `context.dataset.refresh{result}` | `INFO` al recargar, `WARN` cuando falla |
 | Fotos | `photos.upload{result}`, `photos.upload.duration` | `WARN` cuando falla Cloudinary |
-| Indicadores | `dashboard.refresh.duration`, `dashboard.indicators.duration` | — |
+| Indicadores | `dashboard.indicators.duration`, `dashboard.indicators.cache{hit\|miss\|error}` | — |
 | Auditoría | `audit.entries.recorded{type}`, `audit.partitions.created` | `ERROR` si falta la partición del mes |
 
   **Nunca** aparecen en los logs: contraseñas, tokens, las URLs firmadas de Cloudinary, los textos de los reportes, ni nombres o emails sin enmascarar.
@@ -593,7 +596,7 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
 | RQ02 | Dos escenarios k6 simultáneos: dashboard y registro | Ídem | p95 ≤ 500 ms; conexiones del pool sin espera | Informe k6, `hikaricp_connections_pending` |
 | RQ03 | Experimento 4 sobre el mapa con 1.000 a 1.000.000 de incidencias | Ídem | p95 ≤ 1 s | Informe y `EXPLAIN (ANALYZE, BUFFERS)` |
 | RQ04, RQ06 | Carga sostenida midiendo el retraso de los consumidores | Ídem | p95 ≤ 10 s (auditoría), ≤ 60 s (contexto) | Métrica `events.lag.seconds` |
-| RQ05, RQ08 | Fallo inyectado: `docker compose stop audit` (y `context`, `rabbitmq`) durante 15 min con carga; bloquear OpenWeatherMap y Cloudinary con una URL inválida | Compose local | 0 registros fallidos; 0 eventos sin auditar tras la recuperación (comparación del outbox con `audit_entry`) | Prueba de integración en CI con Testcontainers y un informe manual |
+| RQ05, RQ08 | Fallo inyectado: `docker compose stop audit` (y `context`, `rabbitmq`) durante 1-2 min con carga; bloquear OpenWeatherMap y Cloudinary con una URL inválida | Compose local | 0 registros fallidos; 0 eventos sin auditar tras la recuperación (comparación del outbox con `audit_entry`) | Script de fallos inyectados e informe (#212) |
 | RQ09 | Pico de 1.000 reportes en un radio de 2 km | Compose local | Llamadas a OpenWeatherMap ≪ número de reportes | Métricas `context.weather.calls` y `cache` |
 | RF29 | Pruebas de dominio e integración: sumarse a una incidencia cerrada (409), fusiones concurrentes, separar el único reporte (409) | CI | Todas pasan | Tests en CI |
 | RA01 | Revisión de cada endpoint nuevo frente a la tabla de 7.2 | — | Todos con límite e índice | Revisión del PR |
@@ -624,6 +627,9 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
 - **Ajustes posteriores a la validación (2026-12-26),** para cubrir la lista final del profesor y corregir errores; el profesor no los ha revisado:
   - La caché del dashboard está en Redis, en lugar de la vista materializada (6.13). Los indicadores de auditoría tampoco usan una.
   - El servicio de contexto también consume `ReportSplit`; sin él, una incidencia separada se quedaba sin contexto (7.2).
+  - Se fija qué `incidentId` lleva cada evento al fusionar y separar, y cómo sabe el ciudadano que su reporte se unió a otra incidencia (7.2, 7.3).
+  - La subida a Cloudinary se reintenta con espera exponencial y *jitter* (7.4).
+  - Los fallos inyectados duran 1-2 minutos y se comprueban con un script fuera de CI (10).
   - Las fotos se descargan con la URL de la API de Cloudinary, la única que caduca sin un plan de pago (6.8).
   - Se añaden el intento de despliegue en AWS, los 12 factores y la adaptación de las pruebas de carga (7.6 y 9).
   - La topología incluye Redis y conserva los nombres de los contenedores que ya existen (7.6).
