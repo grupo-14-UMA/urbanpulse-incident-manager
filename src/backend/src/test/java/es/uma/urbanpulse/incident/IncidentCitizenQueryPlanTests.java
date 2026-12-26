@@ -5,6 +5,7 @@ import static es.uma.urbanpulse.TestAccounts.newCitizen;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -46,14 +47,14 @@ class IncidentCitizenQueryPlanTests {
 	@Test
 	void citizenListUsesItsIndexAgainstASequentialScanBaseline() {
 		AuthResponse citizen = newCitizen(client);
-		int reporterId = citizen.user().id();
+		UUID reporterId = citizen.user().id();
 		// This reporter owns 2% of the synthetic data. The remaining rows do not match.
 		jdbcTemplate.update("""
-				INSERT INTO "Incident" (title, description, location, status_id, reporter_id, created_at, updated_at)
-				SELECT 'mine-query-' || sample.id, 'synthetic benchmark row',
+				INSERT INTO "Incident" (id, title, description, location, status_id, reporter_id, created_at, updated_at)
+				SELECT gen_random_uuid(), 'mine-query-' || sample.id, 'synthetic benchmark row',
 					ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326),
 					(sample.id % 6) + 1,
-					CASE WHEN sample.id % 50 = 0 THEN ? ELSE NULL END,
+					CASE WHEN sample.id % 50 = 0 THEN ?::uuid ELSE NULL END,
 					now() - sample.id * interval '1 second',
 					now() - sample.id * interval '1 second'
 				FROM generate_series(1, 20000) AS sample(id)
@@ -78,7 +79,7 @@ class IncidentCitizenQueryPlanTests {
 		assertThat(indexed).contains("idx_incident_reporter_created_at_id").doesNotContain("Sort");
 	}
 
-	private String explain(String sql, int reporterId, boolean disableIndexScans) {
+	private String explain(String sql, UUID reporterId, boolean disableIndexScans) {
 		return transaction.execute(status -> {
 			if (disableIndexScans) {
 				jdbcTemplate.execute("SET LOCAL enable_indexscan = off");

@@ -9,6 +9,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -47,12 +48,12 @@ class IncidentCitizenQueryApiTests {
 	@Test
 	void aCitizenReadsOnlyTheirOwnIncidentsWhateverUserIdTheRequestCarries() {
 		LifecycleDriver colleagueFlow = new LifecycleDriver(this.client);
-		List<Integer> own = new ArrayList<>();
+		List<UUID> own = new ArrayList<>();
 		for (int i = 0; i < 3; i++) {
 			own.add(this.flow.report());
 		}
-		int colleaguesIncident = colleagueFlow.report();
-		Integer colleaguesUserId = colleagueFlow.citizen.user().id();
+		UUID colleaguesIncident = colleagueFlow.report();
+		UUID colleaguesUserId = colleagueFlow.citizen.user().id();
 
 		CitizenIncidentPageResponse page = mine(this.flow.citizen,
 				"/api/incidents/mine?page=0&size=20&userId=" + colleaguesUserId);
@@ -64,8 +65,8 @@ class IncidentCitizenQueryApiTests {
 
 	@Test
 	void rejectedAndResolvedIncidentsAreListedToo() {
-		int rejected = this.flow.rejected();
-		int resolved = this.flow.resolved();
+		UUID rejected = this.flow.rejected();
+		UUID resolved = this.flow.resolved();
 
 		CitizenIncidentPageResponse page = mine(this.flow.citizen, "/api/incidents/mine?page=0&size=20");
 		assertThat(page.incidents())
@@ -96,8 +97,8 @@ class IncidentCitizenQueryApiTests {
 
 	@Test
 	void incidentsReportedAtTheSameInstantAreOrderedByIdDescending() {
-		int first = this.flow.report();
-		int second = this.flow.report();
+		UUID first = this.flow.report();
+		UUID second = this.flow.report();
 		this.jdbcTemplate.update(
 				"UPDATE \"Incident\" SET \"created_at\" = ? WHERE \"id\" IN (?, ?)",
 				Timestamp.from(Instant.parse("2026-11-15T10:00:00.123Z")), first, second);
@@ -186,7 +187,7 @@ class IncidentCitizenQueryApiTests {
 
 	@Test
 	void anotherCitizenIsRejectedFromTheDetailAndTheHistory() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 		AuthResponse stranger = newCitizen(this.client);
 
 		this.client.get()

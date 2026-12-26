@@ -2,6 +2,7 @@ package es.uma.urbanpulse.incident;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -14,16 +15,16 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 
-public interface IncidentRepository extends JpaRepository<Incident, Integer>, JpaSpecificationExecutor<Incident>,
+public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSpecificationExecutor<Incident>,
 		IncidentCursorRepository {
 
 	@Override
 	@EntityGraph(attributePaths = { "category", "assignee" })
-	Optional<Incident> findById(Integer id);
+	Optional<Incident> findById(UUID id);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT incident FROM Incident incident WHERE incident.id = :id")
-	Optional<Incident> findByIdForUpdate(@Param("id") Integer id);
+	Optional<Incident> findByIdForUpdate(@Param("id") UUID id);
 
 	/**
 	 * Map query of the operator. ST_Intersects applies an indexable bounding-box prefilter, served by
@@ -102,7 +103,7 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			@Param("south") double south,
 			@Param("east") double east,
 			@Param("north") double north,
-			@Param("reporterId") int reporterId,
+			@Param("reporterId") UUID reporterId,
 			@Param("statusId") Integer statusId,
 			@Param("categoryId") Integer categoryId,
 			@Param("uncategorized") boolean uncategorized,
@@ -144,7 +145,7 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			@Param("south") double south,
 			@Param("east") double east,
 			@Param("north") double north,
-			@Param("assigneeId") int assigneeId,
+			@Param("assigneeId") UUID assigneeId,
 			@Param("statusId") Integer statusId,
 			@Param("categoryId") Integer categoryId,
 			@Param("uncategorized") boolean uncategorized,
@@ -154,13 +155,13 @@ public interface IncidentRepository extends JpaRepository<Incident, Integer>, Jp
 			@Param("fetchLimit") int fetchLimit);
 
 	@EntityGraph(attributePaths = { "category", "assignee" })
-	List<Incident> findByAssignee_IdAndStatusInOrderByCreatedAtDesc(
-			Integer assigneeId, List<IncidentStatus> statuses, Pageable pageable);
+	Slice<Incident> findByAssignee_IdAndStatusInOrderByCreatedAtDescIdDesc(
+			UUID assigneeId, List<IncidentStatus> statuses, Pageable pageable);
 
 	/**
 	 * Citizen "my incidents" query, every status included. The deterministic order
 	 * (created_at DESC, id DESC) is served by idx_incident_reporter_created_at_id.
 	 */
 	@EntityGraph(attributePaths = "category")
-	Slice<Incident> findByReporter_IdOrderByCreatedAtDescIdDesc(Integer reporterId, Pageable pageable);
+	Slice<Incident> findByReporter_IdOrderByCreatedAtDescIdDesc(UUID reporterId, Pageable pageable);
 }

@@ -10,10 +10,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +29,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import es.uma.urbanpulse.PostgisContainerConfiguration;
 import es.uma.urbanpulse.auth.AuthResponse;
+import es.uma.urbanpulse.incident.api.AssignedIncidentPageResponse;
 import es.uma.urbanpulse.incident.api.IncidentPageResponse;
 import es.uma.urbanpulse.incident.api.IncidentResponse;
 
@@ -104,6 +110,54 @@ class IncidentListApiTests {
 			.exchange().expectStatus().isBadRequest();
 	}
 
+	@ParameterizedTest
+	@CsvSource({ "createdAt,desc", "createdAt,asc", "priority,desc", "priority,asc" })
+	void cursorNeitherSkipsNorRepeatsIncidentsRegisteredAtTheSameInstant(String sortBy, String sortDirection) {
+		Instant sameInstant = Instant.parse("2026-01-01T00:00:00Z");
+		List<UUID> inserted = new ArrayList<>();
+		for (int i = 0; i < 7; i++) {
+			inserted.add(insertIncident("simultánea " + i, REPORTED, firstCategoryId, "HIGH", null, null, sameInstant));
+		}
+
+		List<UUID> visited = new ArrayList<>();
+		String cursor = "";
+		boolean hasMore = true;
+		while (hasMore && visited.size() <= inserted.size()) {
+			IncidentPageResponse page = loadPage("?size=2&sortBy=" + sortBy + "&sortDirection=" + sortDirection + cursor);
+			page.incidents().forEach(incident -> visited.add(incident.id()));
+			hasMore = page.hasMore();
+			cursor = "&cursor=" + page.nextCursor();
+		}
+
+		Comparator<UUID> byId = Comparator.comparing(UUID::toString);
+		inserted.sort(sortDirection.equals("asc") ? byId : byId.reversed());
+		assertThat(visited).containsExactlyElementsOf(inserted);
+	}
+
+	@Test
+	void technicianQueueNeitherSkipsNorRepeatsIncidentsRegisteredAtTheSameInstant() {
+		Instant sameInstant = Instant.parse("2026-01-01T00:00:00Z");
+		UUID technicianId = userId(TECHNICIAN_EMAIL);
+		List<UUID> inserted = new ArrayList<>();
+		for (int i = 0; i < 5; i++) {
+			inserted.add(insertIncident("simultánea " + i, VALIDATED, firstCategoryId, null, null, technicianId, sameInstant));
+		}
+		String technician = bearer(login(client, TECHNICIAN_EMAIL));
+
+		List<UUID> visited = new ArrayList<>();
+		for (int page = 0; page < 3; page++) {
+			AssignedIncidentPageResponse response = client.get()
+				.uri("/api/incidents/assigned?size=2&page=" + page).header("Authorization", technician)
+				.exchange().expectStatus().isOk().expectBody(AssignedIncidentPageResponse.class)
+				.returnResult().getResponseBody();
+			response.incidents().forEach(incident -> visited.add(incident.id()));
+			assertThat(response.hasMore()).isEqualTo(page < 2);
+		}
+
+		inserted.sort(Comparator.comparing(UUID::toString).reversed());
+		assertThat(visited).containsExactlyElementsOf(inserted);
+	}
+
 	@Test
 	void sortsByManualPriorityWithUnprioritizedIncidentsLast() {
 		insertIncident("sin prioridad", REPORTED, firstCategoryId, null, null, null, Instant.parse("2026-01-03T00:00:00Z"));
@@ -132,15 +186,15 @@ class IncidentListApiTests {
 	void scopesListResultsToOperatorCitizenAndAssignedTechnician() {
 		AuthResponse citizen = newCitizen(client);
 		AuthResponse anotherCitizen = newCitizen(client);
-		Integer technicianId = userId(TECHNICIAN_EMAIL);
-		Integer otherTechnicianId = userId(TECHNICIAN_2_EMAIL);
-		Integer ownRejected = insertIncident("propia rechazada", REJECTED, firstCategoryId, null,
+		UUID technicianId = userId(TECHNICIAN_EMAIL);
+		UUID otherTechnicianId = userId(TECHNICIAN_2_EMAIL);
+		UUID ownRejected = insertIncident("propia rechazada", REJECTED, firstCategoryId, null,
 				citizen.user().id(), null, Instant.parse("2026-01-01T00:00:00Z"));
-		Integer otherReported = insertIncident("ajena", REPORTED, firstCategoryId, null,
+		UUID otherReported = insertIncident("ajena", REPORTED, firstCategoryId, null,
 				anotherCitizen.user().id(), null, Instant.parse("2026-01-02T00:00:00Z"));
-		Integer assigned = insertIncident("asignada a técnico", VALIDATED, firstCategoryId, null,
+		UUID assigned = insertIncident("asignada a técnico", VALIDATED, firstCategoryId, null,
 				null, technicianId, Instant.parse("2026-01-03T00:00:00Z"));
-		Integer assignedElsewhere = insertIncident("asignada a otro", VALIDATED, firstCategoryId, null,
+		UUID assignedElsewhere = insertIncident("asignada a otro", VALIDATED, firstCategoryId, null,
 				null, otherTechnicianId, Instant.parse("2026-01-04T00:00:00Z"));
 
 		assertThat(loadPage(bearer(login(client, OPERATOR_EMAIL)), "").incidents())
@@ -176,17 +230,17 @@ class IncidentListApiTests {
 			.returnResult().getResponseBody();
 	}
 
-	private Integer insertIncident(String title, int statusId, Integer categoryId, String priority,
-			Integer reporterId, Integer assigneeId, Instant createdAt) {
+	private UUID insertIncident(String title, int statusId, Integer categoryId, String priority,
+			UUID reporterId, UUID assigneeId, Instant createdAt) {
 		return jdbcTemplate.queryForObject(
-				"INSERT INTO \"Incident\" (title, location, status_id, category_id, priority, reporter_id, "
-						+ "assignee_id, created_at, updated_at) VALUES (?, ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), "
+				"INSERT INTO \"Incident\" (id, title, location, status_id, category_id, priority, reporter_id, "
+						+ "assignee_id, created_at, updated_at) VALUES (gen_random_uuid(), ?, ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), "
 						+ "?, ?, ?, ?, ?, ?, ?) RETURNING id",
-				Integer.class, title, statusId, categoryId, priority, reporterId, assigneeId,
+				UUID.class, title, statusId, categoryId, priority, reporterId, assigneeId,
 				Timestamp.from(createdAt), Timestamp.from(createdAt));
 	}
 
-	private Integer userId(String email) {
-		return jdbcTemplate.queryForObject("SELECT id FROM \"User\" WHERE email = ?", Integer.class, email);
+	private UUID userId(String email) {
+		return jdbcTemplate.queryForObject("SELECT id FROM \"User\" WHERE email = ?", UUID.class, email);
 	}
 }

@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.user;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,7 @@ public class UserService {
 
 	/** The user a valid token belongs to; a token of a deleted user is no longer a valid session. */
 	@Transactional(readOnly = true)
-	public UserResponse findCurrent(Integer userId) {
+	public UserResponse findCurrent(UUID userId) {
 		return userRepository.findById(userId).map(UserResponse::from).orElseThrow(InvalidSessionException::new);
 	}
 

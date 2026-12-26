@@ -2,13 +2,14 @@ package es.uma.urbanpulse.user;
 
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.regex.Pattern;
+
+import org.hibernate.annotations.UuidGenerator;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -20,9 +21,9 @@ public class User {
 	private static final Pattern SURROUNDING_SPACES = Pattern.compile("^[\\s\\p{Z}]+|[\\s\\p{Z}]+$");
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	@UuidGenerator(style = UuidGenerator.Style.VERSION_7)
 	@Column(name = "id")
-	private Integer id;
+	private UUID id;
 
 	@Column(name = "name", nullable = false, length = 100)
 	private String name;
@@ -56,7 +57,7 @@ public class User {
 		return SURROUNDING_SPACES.matcher(email).replaceAll("").toLowerCase(Locale.ROOT);
 	}
 
-	public Integer getId() {
+	public UUID getId() {
 		return id;
 	}
 

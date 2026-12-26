@@ -8,6 +8,7 @@ import static es.uma.urbanpulse.TestAccounts.newCitizen;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.test.web.servlet.client.RestTestClient;
 
@@ -36,7 +37,7 @@ final class LifecycleDriver {
 	}
 
 	/** Reports an incident as the citizen: it is REPORTED. */
-	int report() {
+	UUID report() {
 		IncidentResponse created = this.client.post()
 			.uri("/api/incidents")
 			.header("Authorization", bearer(this.citizen))
@@ -51,48 +52,48 @@ final class LifecycleDriver {
 		return created.id();
 	}
 
-	int validated() {
-		int id = report();
+	UUID validated() {
+		UUID id = report();
 		post(id, "validate", this.operator, Map.of());
 		return id;
 	}
 
-	int assigned() {
-		int id = validated();
+	UUID assigned() {
+		UUID id = validated();
 		post(id, "assign", this.operator, Map.of("technicianId", this.technician.user().id()));
 		return id;
 	}
 
-	int inProgress() {
-		int id = assigned();
+	UUID inProgress() {
+		UUID id = assigned();
 		post(id, "start", this.technician, null);
 		return id;
 	}
 
-	int rejected() {
-		int id = report();
+	UUID rejected() {
+		UUID id = report();
 		post(id, "reject", this.operator, Map.of("reason", "Duplicada."));
 		return id;
 	}
 
-	int resolved() {
-		int id = inProgress();
+	UUID resolved() {
+		UUID id = inProgress();
 		post(id, "resolve", this.technician, Map.of("note", "Arreglada."));
 		return id;
 	}
 
-	void post(int id, String action, AuthResponse as, Object body) {
+	void post(UUID id, String action, AuthResponse as, Object body) {
 		request(id, action, as, body).expectStatus().isOk();
 	}
 
-	RestTestClient.ResponseSpec request(int id, String action, AuthResponse as, Object body) {
+	RestTestClient.ResponseSpec request(UUID id, String action, AuthResponse as, Object body) {
 		var spec = this.client.post()
 			.uri("/api/incidents/" + id + "/" + action)
 			.header("Authorization", bearer(as));
 		return (body == null ? spec : spec.body(body)).exchange();
 	}
 
-	RestTestClient.ResponseSpec putPriority(int id, AuthResponse as, Object body) {
+	RestTestClient.ResponseSpec putPriority(UUID id, AuthResponse as, Object body) {
 		return this.client.put()
 			.uri("/api/incidents/" + id + "/priority")
 			.header("Authorization", bearer(as))
@@ -100,14 +101,14 @@ final class LifecycleDriver {
 			.exchange();
 	}
 
-	RestTestClient.ResponseSpec history(int id, AuthResponse as) {
+	RestTestClient.ResponseSpec history(UUID id, AuthResponse as) {
 		return this.client.get()
 			.uri("/api/incidents/" + id + "/history")
 			.header("Authorization", bearer(as))
 			.exchange();
 	}
 
-	RestTestClient.ResponseSpec get(int id, AuthResponse as) {
+	RestTestClient.ResponseSpec get(UUID id, AuthResponse as) {
 		return this.client.get()
 			.uri("/api/incidents/" + id)
 			.header("Authorization", bearer(as))

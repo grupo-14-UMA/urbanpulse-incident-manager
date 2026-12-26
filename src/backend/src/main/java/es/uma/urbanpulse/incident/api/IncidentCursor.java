@@ -3,20 +3,21 @@ package es.uma.urbanpulse.incident.api;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.UUID;
 
 /** Opaque keyset position tied to the ordering used to produce it. */
 public record IncidentCursor(
 		String sortBy,
 		String sortDirection,
 		Instant createdAt,
-		int id,
+		UUID id,
 		int priorityRank) {
 
 	private static final String SEPARATOR = "|";
 
 	public String encode() {
 		String value = String.join(SEPARATOR, sortBy, sortDirection, createdAt.toString(),
-				Integer.toString(id), Integer.toString(priorityRank));
+				id.toString(), Integer.toString(priorityRank));
 		return Base64.getUrlEncoder().withoutPadding()
 				.encodeToString(value.getBytes(StandardCharsets.UTF_8));
 	}
@@ -35,9 +36,9 @@ public record IncidentCursor(
 				throw new IllegalArgumentException("Invalid incident cursor.");
 			}
 			Instant createdAt = Instant.parse(fields[2]);
-			int id = Integer.parseInt(fields[3]);
+			UUID id = UUID.fromString(fields[3]);
 			int priorityRank = Integer.parseInt(fields[4]);
-			if (id <= 0 || priorityRank < 0 || priorityRank > 5) {
+			if (priorityRank < 0 || priorityRank > 5) {
 				throw new IllegalArgumentException("Invalid incident cursor.");
 			}
 			return new IncidentCursor(fields[0], fields[1], createdAt, id, priorityRank);

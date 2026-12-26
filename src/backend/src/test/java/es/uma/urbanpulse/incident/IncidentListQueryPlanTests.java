@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,14 +51,14 @@ class IncidentListQueryPlanTests {
 		jdbcTemplate.update("DELETE FROM \"StatusChange\"");
 		jdbcTemplate.update("DELETE FROM \"Incident\"");
 		dropIndexesForBulkLoad();
-		int reporterId = userId("operador@urbanpulse.test");
-		int assigneeId = userId("tecnico1@urbanpulse.test");
+		UUID reporterId = userId("operador@urbanpulse.test");
+		UUID assigneeId = userId("tecnico1@urbanpulse.test");
 		int firstCategoryId = categoryId(1);
 		int secondCategoryId = categoryId(2);
 		jdbcTemplate.update("""
-				INSERT INTO "Incident" (title, location, status_id, category_id, priority, reporter_id,
+				INSERT INTO "Incident" (id, title, location, status_id, category_id, priority, reporter_id,
 					assignee_id, created_at, updated_at)
-				SELECT 'synthetic-' || sample.id,
+				SELECT gen_random_uuid(), 'synthetic-' || sample.id,
 					ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326),
 					(sample.id % 6) + 1,
 					CASE WHEN sample.id % 5 = 0 THEN ? ELSE ? END,
@@ -68,8 +69,8 @@ class IncidentListQueryPlanTests {
 						WHEN sample.id % 100 BETWEEN 26 AND 75 THEN 'LOW'
 						ELSE NULL
 					END,
-					CASE WHEN sample.id % 4 = 0 THEN ? ELSE NULL END,
-					CASE WHEN sample.id % 10 = 0 THEN ? ELSE NULL END,
+					CASE WHEN sample.id % 4 = 0 THEN ?::uuid ELSE NULL END,
+					CASE WHEN sample.id % 10 = 0 THEN ?::uuid ELSE NULL END,
 					now() - sample.id * interval '1 second',
 					now() - sample.id * interval '1 second'
 				FROM generate_series(1, ?) AS sample(id)
@@ -96,7 +97,7 @@ class IncidentListQueryPlanTests {
 				""");
 		assertPlanUses("idx_incident_created_at_id", """
 				SELECT id FROM "Incident"
-				WHERE (created_at, id) < (now() - interval '11 days', 950000)
+				WHERE (created_at, id) < (now() - interval '11 days', '80000000-0000-0000-0000-000000000000')
 				ORDER BY created_at DESC, id DESC LIMIT 20
 				""");
 		assertPlanUses("idx_incident_status_created_at_id", """
@@ -111,21 +112,21 @@ class IncidentListQueryPlanTests {
 				ORDER BY created_at DESC, id DESC LIMIT 20
 				""".formatted(firstCategoryId));
 		assertPlanUses("idx_incident_reporter_created_at_id", """
-				SELECT id FROM "Incident" WHERE reporter_id = %d
+				SELECT id FROM "Incident" WHERE reporter_id = '%s'
 				ORDER BY created_at DESC, id DESC LIMIT 20
 				""".formatted(reporterId));
 		assertPlanUses("idx_incident_assignee_created_at_id", """
-				SELECT id FROM "Incident" WHERE assignee_id = %d
+				SELECT id FROM "Incident" WHERE assignee_id = '%s'
 				ORDER BY created_at DESC, id DESC LIMIT 20
 				""".formatted(assigneeId));
 		assertPlanUses("idx_incident_priority_rank_created_at_id", """
 				SELECT id FROM "Incident"
-				WHERE (priority_rank_desc, created_at, id) < (3, now() - interval '11 days', 950000)
+				WHERE (priority_rank_desc, created_at, id) < (3, now() - interval '11 days', '80000000-0000-0000-0000-000000000000')
 				ORDER BY priority_rank_desc DESC, created_at DESC, id DESC LIMIT 20
 				""");
 		assertPlanUses("idx_incident_priority_rank_asc_created_at_id", """
 				SELECT id FROM "Incident"
-				WHERE (priority_rank, created_at, id) > (2, now() - interval '11 days', 950000)
+				WHERE (priority_rank, created_at, id) > (2, now() - interval '11 days', '80000000-0000-0000-0000-000000000000')
 				ORDER BY priority_rank ASC, created_at ASC, id ASC LIMIT 20
 				""");
 		assertPlanUses("idx_incident_priority_created_at_id", """
@@ -171,7 +172,7 @@ class IncidentListQueryPlanTests {
 
 	private void assertEndpointCursorUsesTupleComparison(String sortBy, String direction, int priorityRank) {
 		IncidentCursor cursor = new IncidentCursor(sortBy, direction,
-				Instant.now().minusSeconds(950_000), 950_000, priorityRank);
+				Instant.now().minusSeconds(950_000), UUID.fromString("80000000-0000-0000-0000-000000000000"), priorityRank);
 		IncidentSqlCaptureInspector.clear();
 		client.get().uri("/api/incidents?size=20&sortBy=" + sortBy + "&sortDirection=" + direction
 				+ "&cursor=" + cursor.encode())
@@ -187,8 +188,8 @@ class IncidentListQueryPlanTests {
 				.doesNotContain(" OR ");
 	}
 
-	private int userId(String email) {
-		return jdbcTemplate.queryForObject("SELECT id FROM \"User\" WHERE email = ?", Integer.class, email);
+	private UUID userId(String email) {
+		return jdbcTemplate.queryForObject("SELECT id FROM \"User\" WHERE email = ?", UUID.class, email);
 	}
 
 	private void dropIndexesForBulkLoad() {

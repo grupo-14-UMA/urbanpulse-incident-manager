@@ -2,6 +2,9 @@ package es.uma.urbanpulse.incident;
 
 import java.time.Instant;
 import java.util.Objects;
+import java.util.UUID;
+
+import org.hibernate.annotations.UuidGenerator;
 
 import es.uma.urbanpulse.user.User;
 import jakarta.persistence.Column;
@@ -9,8 +12,6 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -22,9 +23,9 @@ import jakarta.persistence.Table;
 public class StatusChange {
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	@UuidGenerator(style = UuidGenerator.Style.VERSION_7)
 	@Column(name = "id")
-	private Long id;
+	private UUID id;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(name = "incident_id", nullable = false, updatable = false,
@@ -65,7 +66,7 @@ public class StatusChange {
 		this.note = note;
 	}
 
-	public Long getId() {
+	public UUID getId() {
 		return id;
 	}
 

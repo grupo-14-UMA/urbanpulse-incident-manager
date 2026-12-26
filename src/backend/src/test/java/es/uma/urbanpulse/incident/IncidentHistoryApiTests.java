@@ -5,6 +5,7 @@ import static es.uma.urbanpulse.TestAccounts.login;
 import static es.uma.urbanpulse.TestAccounts.newCitizen;
 
 import java.util.Map;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +40,7 @@ class IncidentHistoryApiTests {
 
 	@Test
 	void registeringAnIncidentWritesTheInitialEntryByTheCitizen() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 
 		this.flow.history(id, this.flow.citizen).expectStatus().isOk().expectBody()
 			.jsonPath("$.length()").isEqualTo(1)
@@ -53,7 +54,7 @@ class IncidentHistoryApiTests {
 
 	@Test
 	void entriesComeOldestFirst() {
-		int id = this.flow.resolved();
+		UUID id = this.flow.resolved();
 
 		this.flow.history(id, this.flow.operator).expectBody()
 			.jsonPath("$.length()").isEqualTo(5)
@@ -66,11 +67,11 @@ class IncidentHistoryApiTests {
 
 	@Test
 	void everyEntryIsReturnedEvenWhenTheLifecycleExceedsFive() {
-		int id = this.flow.resolved();
+		UUID id = this.flow.resolved();
 		// A synthetic sixth entry, newer than the resolution, proves nothing is capped at five.
 		this.jdbcTemplate.update("""
-				INSERT INTO "StatusChange" ("incident_id", "previous_status_id", "new_status_id", "changed_by_id", "changed_at", "note")
-				VALUES (?, 6, 2, (SELECT id FROM "User" WHERE email = 'tecnico1@urbanpulse.test'),
+				INSERT INTO "StatusChange" ("id", "incident_id", "previous_status_id", "new_status_id", "changed_by_id", "changed_at", "note")
+				VALUES (gen_random_uuid(), ?, 6, 2, (SELECT id FROM "User" WHERE email = 'tecnico1@urbanpulse.test'),
 					now() + interval '1 hour', 'Reabierta por revisión.')
 				""", id);
 
@@ -90,7 +91,7 @@ class IncidentHistoryApiTests {
 
 	@Test
 	void onlyTheAssignedTechnicianReadsTheHistory() {
-		int id = this.flow.assigned();
+		UUID id = this.flow.assigned();
 		AuthResponse other = login(this.client, TECHNICIAN_2_EMAIL);
 
 		this.flow.history(id, this.flow.technician).expectStatus().isOk();
@@ -102,7 +103,7 @@ class IncidentHistoryApiTests {
 
 	@Test
 	void onlyTheReporterReadsTheHistoryAndSeesTheRejectionReason() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 		this.flow.post(id, "reject", this.flow.operator, Map.of("reason", "Duplicada."));
 
 		this.flow.history(id, this.flow.citizen).expectStatus().isOk().expectBody()
@@ -112,7 +113,7 @@ class IncidentHistoryApiTests {
 
 	@Test
 	void historyNeverExposesNamesOrUserIds() {
-		int id = this.flow.resolved();
+		UUID id = this.flow.resolved();
 
 		for (AuthResponse reader : new AuthResponse[] { this.flow.citizen, this.flow.operator,
 				this.flow.technician }) {

@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -12,6 +13,8 @@ import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -50,12 +53,13 @@ public class AuthTokens {
 		this.decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(ALGORITHM).build();
 		JwtTimestampValidator timestamps = new JwtTimestampValidator();
 		timestamps.setClock(clock);
-		this.decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtTypeValidator.jwt(), timestamps));
+		this.decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtTypeValidator.jwt(), timestamps,
+				new JwtClaimValidator<String>(JwtClaimNames.SUB, AuthTokens::isUuid)));
 		this.lifetime = lifetime;
 		this.clock = clock;
 	}
 
-	public IssuedToken issue(Integer userId, Role role) {
+	public IssuedToken issue(UUID userId, Role role) {
 		Instant issuedAt = clock.instant();
 		Instant expiresAt = issuedAt.plus(lifetime);
 		JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -82,8 +86,22 @@ public class AuthTokens {
 		return decoder;
 	}
 
+	/** Tokens issued before ids were UUIDs are still signed and in date: reject them, so the client logs in again. */
+	private static boolean isUuid(String subject) {
+		if (subject == null) {
+			return false;
+		}
+		try {
+			UUID.fromString(subject);
+			return true;
+		}
+		catch (IllegalArgumentException exception) {
+			return false;
+		}
+	}
+
 	public static TokenSubject subjectOf(Jwt jwt) {
-		return new TokenSubject(Integer.valueOf(jwt.getSubject()), Role.valueOf(jwt.getClaimAsString(ROLE_CLAIM)));
+		return new TokenSubject(UUID.fromString(jwt.getSubject()), Role.valueOf(jwt.getClaimAsString(ROLE_CLAIM)));
 	}
 
 }

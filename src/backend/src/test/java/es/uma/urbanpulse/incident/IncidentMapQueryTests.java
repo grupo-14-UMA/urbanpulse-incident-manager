@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 
@@ -133,9 +134,9 @@ class IncidentMapQueryTests {
 		Integer categoryId = jdbcTemplate.queryForObject(
 				"SELECT id FROM \"Category\" ORDER BY id LIMIT 1", Integer.class);
 		jdbcTemplate.update(
-				"INSERT INTO \"Incident\" (title, location, status_id, category_id) "
-						+ "VALUES ('categorized', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 1, ?), "
-						+ "('uncategorized', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 1, NULL)",
+				"INSERT INTO \"Incident\" (id, title, location, status_id, category_id) "
+						+ "VALUES (gen_random_uuid(), 'categorized', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 1, ?), "
+						+ "(gen_random_uuid(), 'uncategorized', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 1, NULL)",
 				categoryId);
 
 		assertThat(loadMapResponse("&categoryId=" + categoryId).incidents())
@@ -146,13 +147,13 @@ class IncidentMapQueryTests {
 
 	@Test
 	void technicianMapOnlyReturnsOpenIncidentsAssignedToThatTechnician() {
-		Integer technicianId = userId(TECHNICIAN_EMAIL);
-		Integer otherTechnicianId = userId("tecnico2@urbanpulse.test");
+		UUID technicianId = userId(TECHNICIAN_EMAIL);
+		UUID otherTechnicianId = userId("tecnico2@urbanpulse.test");
 		jdbcTemplate.update(
-				"INSERT INTO \"Incident\" (title, location, status_id, assignee_id) "
-						+ "VALUES ('asignada', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 4, ?), "
-						+ "('asignada a otro', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 4, ?), "
-						+ "('sin asignar', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 1, NULL)",
+				"INSERT INTO \"Incident\" (id, title, location, status_id, assignee_id) "
+						+ "VALUES (gen_random_uuid(), 'asignada', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 4, ?), "
+						+ "(gen_random_uuid(), 'asignada a otro', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 4, ?), "
+						+ "(gen_random_uuid(), 'sin asignar', ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 1, NULL)",
 				technicianId, otherTechnicianId);
 
 		IncidentMapResponse response = client.get()
@@ -193,7 +194,7 @@ class IncidentMapQueryTests {
 	}
 
 	/** Explains the SQL that the endpoint sends, forcing the plan that knows no parameter values. */
-	private String genericMapPlan(String callerAuthorization, Integer callerId) {
+	private String genericMapPlan(String callerAuthorization, UUID callerId) {
 		IncidentSqlCaptureInspector.clear();
 		client.get().uri(MAP_BOUNDS).header("Authorization", callerAuthorization).exchange().expectStatus().isOk();
 		String sql = IncidentSqlCaptureInspector.lastMapSelect();
@@ -201,8 +202,8 @@ class IncidentMapQueryTests {
 		AtomicInteger position = new AtomicInteger();
 		String numbered = Pattern.compile("\\?").matcher(sql)
 				.replaceAll(match -> "\\$" + position.incrementAndGet());
-		String callerType = callerId == null ? "" : "int, ";
-		String callerValue = callerId == null ? "" : callerId + ", ";
+		String callerType = callerId == null ? "" : "uuid, ";
+		String callerValue = callerId == null ? "" : "'" + callerId + "', ";
 
 		return transaction.execute(status -> {
 			jdbcTemplate.execute("SET LOCAL plan_cache_mode = force_generic_plan");
@@ -239,32 +240,32 @@ class IncidentMapQueryTests {
 
 	private void insertIncident(String title, double longitude, double latitude, int statusId) {
 		jdbcTemplate.update(
-				"INSERT INTO \"Incident\" (title, location, status_id) "
-						+ "VALUES (?, ST_SetSRID(ST_MakePoint(?, ?), 4326), ?)",
+				"INSERT INTO \"Incident\" (id, title, location, status_id) "
+						+ "VALUES (gen_random_uuid(), ?, ST_SetSRID(ST_MakePoint(?, ?), 4326), ?)",
 				title, longitude, latitude, statusId);
 	}
 
-	private Integer userId(String email) {
-		return jdbcTemplate.queryForObject("SELECT id FROM \"User\" WHERE email = ?", Integer.class, email);
+	private UUID userId(String email) {
+		return jdbcTemplate.queryForObject("SELECT id FROM \"User\" WHERE email = ?", UUID.class, email);
 	}
 
 	private void insertReportedIncidents(int count) {
 		jdbcTemplate.update(
-				"INSERT INTO \"Incident\" (title, location, status_id) "
-						+ "SELECT 'reported-' || sample.id, "
+				"INSERT INTO \"Incident\" (id, title, location, status_id) "
+						+ "SELECT gen_random_uuid(), 'reported-' || sample.id, "
 						+ "ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), 1 "
 						+ "FROM generate_series(1, ?) AS sample(id)",
 				count);
 	}
 
 	/** Every status in the same proportion, half of the incidents owned by the citizen and half assigned. */
-	private void insertSpatialGrid(int count, int reporterId, int assigneeId) {
+	private void insertSpatialGrid(int count, UUID reporterId, UUID assigneeId) {
 		jdbcTemplate.update(
-				"INSERT INTO \"Incident\" (title, location, status_id, reporter_id, assignee_id) "
-						+ "SELECT 'grid-' || sample.id, "
+				"INSERT INTO \"Incident\" (id, title, location, status_id, reporter_id, assignee_id) "
+						+ "SELECT gen_random_uuid(), 'grid-' || sample.id, "
 						+ "ST_SetSRID(ST_MakePoint(-4.55 + (sample.id % 200) * 0.0015, "
 						+ "36.60 + (sample.id / 200) * 0.003), 4326), (sample.id % 6) + 1, "
-						+ "CASE WHEN sample.id % 2 = 0 THEN ?::int END, CASE WHEN sample.id % 2 = 1 THEN ?::int END "
+						+ "CASE WHEN sample.id % 2 = 0 THEN ?::uuid END, CASE WHEN sample.id % 2 = 1 THEN ?::uuid END "
 						+ "FROM generate_series(1, ?) AS sample(id)",
 				reporterId, assigneeId, count);
 	}
