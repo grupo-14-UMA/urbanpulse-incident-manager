@@ -1,0 +1,18 @@
+ calls | mean_ms | total_ms | rows | shared_blks_hit | shared_blks_read |                                                                      query                                                                       
+-------+---------+----------+------+-----------------+------------------+--------------------------------------------------------------------------------------------------------------------------------------------------
+     9 |  10.381 |     93.4 |    0 |            8267 |             3338 | EXPLAIN (ANALYZE, BUFFERS) SELECT incident."id", incident."title", incident."description", ST_Y(incident."location"), ST_X(incident."location"),+
+       |         |          |      |                 |                  |     category."id", category."name", incident."status_id
+     1 |   7.752 |      7.8 |    1 |             503 |                0 | SELECT created_at AS cursor_created_at, id AS cursor_id FROM "Incident"                                                                         +
+       |         |          |      |                 |                  | WHERE status_id = $1 ORDER BY created_at DESC, id DESC                                                                                          +
+       |         |          |      |                 |                  |   OFFSET (SELECT LEAST($2, (count(*) - $3) / $4) * $5 - $6 FROM "Incident
+     1 |   1.216 |      1.2 |    0 |             506 |               20 | EXPLAIN (ANALYZE, BUFFERS)                                                                                                                      +
+       |         |          |      |                 |                  | SELECT incident.* FROM "Incident" incident                                                                                                      +
+       |         |          |      |                 |                  | WHERE $1 AND incident."status_id" = $2 AND incident."category_id" = $3                                                                          +
+       |         |          |      |                 |                  |   AND incident."created_at" >= now() - interval $4 AND inci
+     1 |   0.451 |      0.5 |    0 |             101 |                7 | EXPLAIN (ANALYZE, BUFFERS)                                                                                                                      +
+       |         |          |      |                 |                  | SELECT incident.* FROM "Incident" incident                                                                                                      +
+       |         |          |      |                 |                  | WHERE incident."status_id" = $1                                                                                                                 +
+       |         |          |      |                 |                  |   AND (incident."created_at", incident."id") < ($2, $3)                                                                                         +
+       |         |          |      |                 |                  | ORDER BY incident."created_at" DESC, incid
+(4 rows)
+

@@ -1,0 +1,15 @@
+                                                                               QUERY PLAN                                                                               
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.43..336.77 rows=21 width=241) (actual time=0.096..0.203 rows=21 loops=1)
+   Buffers: shared hit=117 read=17
+   ->  Index Scan using idx_incident_status_created_at_id on "Incident" incident  (cost=0.43..103799.29 rows=6481 width=241) (actual time=0.094..0.200 rows=21 loops=1)
+         Index Cond: ((status_id = 2) AND (created_at >= (now() - '180 days'::interval)) AND (created_at < (now() - '7 days'::interval)))
+         Filter: (category_id = 1)
+         Rows Removed by Filter: 109
+         Buffers: shared hit=117 read=17
+ Planning:
+   Buffers: shared hit=377 read=3
+ Planning Time: 0.883 ms
+ Execution Time: 0.242 ms
+(11 rows)
+

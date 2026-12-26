@@ -11,6 +11,7 @@ const operations = [
   ['list', 'GET /api/incidents (filtrada, primera página)'],
   ['cursor', 'GET /api/incidents (siguiendo nextCursor)'],
 ];
+const createOperation = ['create', 'POST /api/incidents'];
 const depths = ['01', '02-05', '06-10', '11-20', '21+'];
 
 const repetitionsOf = directory => !existsSync(directory) ? [] : readdirSync(directory, { withFileTypes: true })
@@ -42,8 +43,9 @@ const errors = summaries => stats(summaries, s => s.metrics.bench_errors.values.
 const cell = (x, unit = '') => `${x.mean.toFixed(2)}${unit} (${x.min.toFixed(2)}–${x.max.toFixed(2)}${unit})`;
 
 const measured = {};
-for (const label of [...sizes, '1m-index']) {
-  for (const [operation] of operations) {
+for (const label of [...sizes, '1m-index', '1m-full-gist', '1m-open-gist']) {
+  const measuredOperations = label.endsWith('-gist') ? [operations[0], createOperation] : operations;
+  for (const [operation] of measuredOperations) {
     const summaries = load(label, operation);
     if (summaries) (measured[label] ??= {})[operation] = summaries;
   }
@@ -112,19 +114,28 @@ for (const size of present.filter(s => measured[s].cursor)) {
   markdown += `| ${size} | ${cells.join(' | ')} |\n`;
 }
 
-markdown += `\n## Índice parcial de #132 con 1M\n\n`;
+markdown += `\n## Índice parcial sin cambiar la consulta, con 1M\n\n`;
 if (measured['1m'] && measured['1m-index']) {
-  markdown += `Mismo dump de 1M, esquema actual frente a \`CREATE INDEX … USING gist (location) WHERE status_id IN (1, 2, 4, 5)\` (\`scripts/bench/exp4-partial-index.sql\`).\n\n`;
+  markdown += `Mismo dump de 1M con el índice GiST completo, y añadiendo \`CREATE INDEX … USING gist (location) WHERE status_id IN (1, 2, 4, 5)\` mientras la consulta del mapa recibía los estados como parámetros. Medido antes de #132.\n\n`;
   for (const [operation, name] of operations.filter(([o]) => measured['1m-index'][o])) {
     markdown += `### ${name}\n\n| Variante | p50 | p95 | p99 | peticiones/s | errores |\n| --- | ---: | ---: | ---: | ---: | ---: |\n`
-      + `${row('esquema actual', measured['1m'][operation]).replace(/^\|/, '|')}\n${row('con índice parcial', measured['1m-index'][operation])}\n\n`;
+      + `${row('índice completo', measured['1m'][operation]).replace(/^\|/, '|')}\n${row('con ambos índices', measured['1m-index'][operation])}\n\n`;
   }
   markdown += `Planes (\`EXPLAIN (ANALYZE, BUFFERS)\`) y uso de índices:\n\n`;
   for (const label of ['1m', '1m-index']) {
-    markdown += `- ${label === '1m' ? 'Esquema actual' : 'Con índice parcial'}: [\`${label}/explain/\`](${label}/explain/) y \`${label}/<repetición>/<operación>.index-usage.txt\`\n`;
+    markdown += `- ${label === '1m' ? 'Índice completo' : 'Con ambos índices'}: [\`${label}/explain/\`](${label}/explain/) y \`${label}/<repetición>/<operación>.index-usage.txt\`\n`;
   }
-} else {
-  markdown += `Falta ejecutar \`scripts/bench/run.sh exp4 1m index\` tres veces.\n`;
+}
+
+markdown += `\n## Índice parcial con los estados como literales (#132), con 1M\n\n`;
+if (measured['1m-full-gist'] && measured['1m-open-gist']) {
+  const variants = [['1m-full-gist', 'antes'], ['1m-open-gist', 'después']];
+  markdown += `Mismo dump y misma sesión, alternando dos versiones del backend: **antes**, índice GiST completo y estados como parámetros; **después**, solo el índice parcial y estados como literales.\n\n`;
+  for (const [operation, name] of [operations[0], createOperation]) {
+    markdown += `### ${name}\n\n| Versión | p50 | p95 | p99 | peticiones/s | errores |\n| --- | ---: | ---: | ---: | ---: | ---: |\n`
+      + variants.map(([label, title]) => row(title, measured[label][operation])).join('\n') + '\n\n';
+  }
+  markdown += `Planes y uso de índices: ${variants.map(([label, title]) => `[${title}](${label}/)`).join(' y ')}.\n`;
 }
 
 markdown += `\n## Estadísticas e índices de cada ejecución\n\nCada ejecución guarda junto a su JSON \`<operación>.index-usage.txt\` (\`pg_stat_user_indexes\` de \`Incident\`) y \`<operación>.pg-stat-statements.txt\` (\`pg_stat_statements\`, cuando la extensión de #145 está instalada). Los planes de cada tamaño y variante están en \`<tamaño>/explain/\`.\n\n`;
