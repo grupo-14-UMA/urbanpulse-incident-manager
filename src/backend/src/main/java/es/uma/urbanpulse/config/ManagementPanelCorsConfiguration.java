@@ -5,6 +5,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import es.uma.urbanpulse.api.RequestIdFilter;
+
 @Configuration
 public class ManagementPanelCorsConfiguration implements WebMvcConfigurer {
 
@@ -21,6 +23,7 @@ public class ManagementPanelCorsConfiguration implements WebMvcConfigurer {
                 .allowedOrigins(managementPanelOrigin)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
+                .exposedHeaders(RequestIdFilter.HEADER)
                 .maxAge(3600);
     }
 }

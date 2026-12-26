@@ -210,8 +210,9 @@ ALTER TABLE "UrbanAsset" ADD FOREIGN KEY ("asset_type_id") REFERENCES "AssetType
 
 ALTER TABLE "UrbanContext" ADD FOREIGN KEY ("type_context_id") REFERENCES "ContextType" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
-CREATE INDEX "idx_incident_location_gist"
-  ON "Incident" USING GIST ("location");
+CREATE INDEX "idx_incident_location_open_gist"
+  ON "Incident" USING GIST ("location")
+  WHERE "status_id" IN (1, 2, 4, 5);
 
 CREATE INDEX "idx_incident_created_at_id"
   ON "Incident" ("created_at" DESC, "id" DESC);

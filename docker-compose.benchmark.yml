@@ -1,0 +1,18 @@
+services:
+  db:
+    cpus: 2
+    mem_limit: 2g
+  backend:
+    cpus: 2
+    mem_limit: 2g
+  k6:
+    image: grafana/k6:1.4.0
+    profiles: [benchmark]
+    user: "${BENCH_UID:-1000}:${BENCH_GID:-1000}"
+    environment:
+      BASE_URL: http://backend:8080
+      K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: p(50),p(95),p(99),min,max
+    volumes:
+      - ./load-tests:/scripts:ro
+      - ./docs/benchmarks/results:/results

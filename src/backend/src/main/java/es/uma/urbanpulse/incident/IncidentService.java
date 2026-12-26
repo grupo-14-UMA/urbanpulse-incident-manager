@@ -15,7 +15,6 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,6 +25,7 @@ import org.springframework.data.domain.Slice;
 import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.category.Category;
 import es.uma.urbanpulse.category.CategoryRepository;
+import es.uma.urbanpulse.observability.BusinessMetrics;
 import es.uma.urbanpulse.incident.api.AssignIncidentRequest;
 import es.uma.urbanpulse.incident.api.AssignedIncidentPageResponse;
 import es.uma.urbanpulse.incident.api.CitizenIncidentPageResponse;
@@ -58,7 +58,7 @@ import es.uma.urbanpulse.user.UserRepository;
 @Service
 public class IncidentService {
 
-	private static final Logger LOGGER = LoggerFactory.getLogger(IncidentService.class);
+	private static final Logger log = LoggerFactory.getLogger(IncidentService.class);
 	private static final int MAP_RESULT_LIMIT = 500;
 	static final int MAX_ASSIGNED_PAGE_SIZE = 50;
 	static final int MAX_MINE_PAGE_SIZE = 50;
@@ -73,6 +73,7 @@ public class IncidentService {
 	private final UserRepository userRepository;
 	private final StatusChangeRepository statusChangeRepository;
 	private final PhotoStorage photoStorage;
+	private final BusinessMetrics businessMetrics;
 
 	public IncidentService(
 			IncidentRepository incidentRepository,
@@ -80,13 +81,15 @@ public class IncidentService {
 			CategoryRepository categoryRepository,
 			UserRepository userRepository,
 			StatusChangeRepository statusChangeRepository,
-			PhotoStorage photoStorage) {
+			PhotoStorage photoStorage,
+			BusinessMetrics businessMetrics) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
 		this.categoryRepository = categoryRepository;
 		this.userRepository = userRepository;
 		this.statusChangeRepository = statusChangeRepository;
 		this.photoStorage = photoStorage;
+		this.businessMetrics = businessMetrics;
 	}
 
 	/** Registers an incident reported by the given citizen, taken from the token. */
@@ -109,49 +112,50 @@ public class IncidentService {
 		Incident saved = incidentRepository.save(incident);
 		statusChangeRepository.save(new StatusChange(
 				saved, null, IncidentStatus.REPORTED, saved.getReporter(), saved.getCreatedAt(), null));
+		businessMetrics.incidentCreated(category == null ? "uncategorized" : category.getName());
+		log.atInfo().setMessage("Incident created")
+				.addKeyValue("incidentId", saved.getId())
+				.addKeyValue("categoryId", category == null ? null : category.getId())
+				.addKeyValue("userId", caller.userId())
+				.log();
 		return toResponse(saved, caller);
 	}
 
 	@Transactional(readOnly = true)
 	public IncidentMapResponse findWithinBounds(IncidentMapQueryParameters query, TokenSubject caller) {
 		IncidentBounds bounds = query.toBounds();
-		long queryStartedAt = System.nanoTime();
 		List<IncidentMapProjection> candidates;
 		if (caller.role() == Role.CITIZEN) {
 			candidates = incidentRepository.findWithinBoundsForReporter(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
-						IncidentStatus.activeIds(), caller.userId(), statusId(query), query.getCategoryId(),
+						caller.userId(), statusId(query), query.getCategoryId(),
 						query.isUncategorized(), priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(),
 						MAP_RESULT_LIMIT + 1);
 		}
 		else if (caller.role() == Role.TECHNICIAN) {
 			candidates = incidentRepository.findWithinBoundsForAssignee(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
-						IncidentStatus.activeIds(), caller.userId(), statusId(query), query.getCategoryId(),
+						caller.userId(), statusId(query), query.getCategoryId(),
 						query.isUncategorized(), priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(),
 						MAP_RESULT_LIMIT + 1);
 		}
 		else {
 			candidates = incidentRepository.findWithinBounds(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
-						IncidentStatus.activeIds(), statusId(query), query.getCategoryId(), query.isUncategorized(),
+						statusId(query), query.getCategoryId(), query.isUncategorized(),
 						priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(), MAP_RESULT_LIMIT + 1);
 		}
-		long queryDurationMs = (System.nanoTime() - queryStartedAt) / 1_000_000;
 		boolean truncated = candidates.size() > MAP_RESULT_LIMIT;
 		List<IncidentResponse> incidents = candidates.stream()
 				.limit(MAP_RESULT_LIMIT)
 				.map(IncidentService::toResponse)
 				.toList();
-		LOGGER.info("Loaded {} map incidents for role {} (truncated={}) in {} ms",
-				incidents.size(), caller.role(), truncated, queryDurationMs);
 		return new IncidentMapResponse(incidents, truncated);
 	}
 
 	/** Returns one bounded page, scoped to the caller's role before optional filters are applied. */
 	@Transactional(readOnly = true)
 	public IncidentPageResponse findPage(IncidentQueryParameters query, TokenSubject caller) {
-		long queryStartedAt = System.nanoTime();
 		List<Incident> fetched = incidentRepository.findNextPage(
 				query, caller, query.cursorPosition(),
 				query.getSortBy(), query.getSortDirection(), query.getSize() + 1);
@@ -163,9 +167,6 @@ public class IncidentService {
 		String nextCursor = hasMore
 				? cursorFor(page.get(page.size() - 1), query.getSortBy(), query.getSortDirection())
 				: null;
-		long queryDurationMs = (System.nanoTime() - queryStartedAt) / 1_000_000;
-		LOGGER.info("Loaded incident page for role {} user {} (size={}, results={}, hasMore={}) in {} ms",
-				caller.role(), caller.userId(), query.getSize(), incidents.size(), hasMore, queryDurationMs);
 		return new IncidentPageResponse(incidents, query.getSize(), hasMore, nextCursor);
 	}
 
@@ -217,7 +218,6 @@ public class IncidentService {
 		if (caller.role() != Role.CITIZEN) {
 			throw new IncidentAccessDeniedException();
 		}
-		long queryStartedAt = System.nanoTime();
 		int boundedSize = Math.min(size, MAX_MINE_PAGE_SIZE);
 		Pageable request = PageRequest.of(page, boundedSize);
 		if (request.getOffset() > Integer.MAX_VALUE) {
@@ -226,9 +226,6 @@ public class IncidentService {
 		Slice<Incident> loaded = incidentRepository.findByReporter_IdOrderByCreatedAtDescIdDesc(
 				caller.userId(), request);
 		List<IncidentResponse> incidents = loaded.map(incident -> toResponse(incident, caller)).getContent();
-		long queryDurationMs = (System.nanoTime() - queryStartedAt) / 1_000_000;
-		LOGGER.info("Loaded {} incidents reported by citizen {} (page={}, hasMore={}) in {} ms",
-				incidents.size(), caller.userId(), page, loaded.hasNext(), queryDurationMs);
 		return new CitizenIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
 	}
 
@@ -273,8 +270,12 @@ public class IncidentService {
 						storageKey,
 						upload.format().mediaType(),
 						upload.bytes().length));
-				LOGGER.info("Stored incident photo: incidentId={}, photoId={}, contentType={}, sizeBytes={}",
-						incidentId, saved.getId(), saved.getFileType(), saved.getFileSize());
+				log.atInfo().setMessage("Incident photo stored")
+						.addKeyValue("incidentId", incidentId)
+						.addKeyValue("photoId", saved.getId())
+						.addKeyValue("contentType", saved.getFileType())
+						.addKeyValue("sizeBytes", saved.getFileSize())
+						.log();
 				responses.add(toPhotoResponse(incidentId, saved));
 			}
 		}
@@ -284,6 +285,7 @@ public class IncidentService {
 			}
 			throw exception;
 		}
+		businessMetrics.incidentPhotosUploaded(responses.size());
 		return responses;
 	}
 
@@ -364,8 +366,13 @@ public class IncidentService {
 		Incident incident = load(id);
 		IncidentPriority previous = incident.getPriority();
 		incident.changePriority(request.priority(), blankToNull(request.justification()));
-		LOGGER.info("Incident {} priority {} -> {} by role {} user {}",
-				incident.getId(), previous, incident.getPriority(), caller.role(), caller.userId());
+		log.atInfo().setMessage("Incident priority changed")
+				.addKeyValue("incidentId", incident.getId())
+				.addKeyValue("from", previous)
+				.addKeyValue("to", incident.getPriority())
+				.addKeyValue("role", caller.role())
+				.addKeyValue("userId", caller.userId())
+				.log();
 		return toResponse(incident, caller);
 	}
 
@@ -417,8 +424,14 @@ public class IncidentService {
 			TokenSubject caller) {
 		statusChangeRepository.save(new StatusChange(incident, previous, incident.getStatus(),
 				userRepository.getReferenceById(caller.userId()), Instant.now().truncatedTo(ChronoUnit.MILLIS), note));
-		LOGGER.info("Incident {} status {} -> {} by role {} user {}",
-				incident.getId(), previous, incident.getStatus(), caller.role(), caller.userId());
+		businessMetrics.incidentStatusChanged(previous.name(), incident.getStatus().name());
+		log.atInfo().setMessage("Incident status changed")
+				.addKeyValue("incidentId", incident.getId())
+				.addKeyValue("from", previous)
+				.addKeyValue("to", incident.getStatus())
+				.addKeyValue("role", caller.role())
+				.addKeyValue("userId", caller.userId())
+				.log();
 		return toResponse(incident, caller);
 	}
 
@@ -468,23 +481,23 @@ public class IncidentService {
 	private static void verifyUploadPermission(Incident incident, TokenSubject caller) {
 		if (caller.role() == Role.CITIZEN) {
 			if (incident.getReporter() == null || !incident.getReporter().getId().equals(caller.userId())) {
-				throw new AccessDeniedException("Citizen is not the reporter of incident " + incident.getId());
+				throw new IncidentAccessDeniedException();
 			}
 			return;
 		}
 		if (caller.role() == Role.TECHNICIAN) {
 			if (!isUser(incident.getAssignee(), caller)) {
-				throw new AccessDeniedException("Technician is not the assignee of incident " + incident.getId());
+				throw new IncidentAccessDeniedException();
 			}
 			return;
 		}
-		throw new AccessDeniedException("Role " + caller.role() + " cannot upload incident photos");
+		throw new IncidentAccessDeniedException();
 	}
 
 	private static void verifyReadPermission(Incident incident, TokenSubject caller) {
 		if (caller.role() == Role.CITIZEN
 				&& (incident.getReporter() == null || !incident.getReporter().getId().equals(caller.userId()))) {
-			throw new AccessDeniedException("Citizen is not the reporter of incident " + incident.getId());
+			throw new IncidentAccessDeniedException();
 		}
 	}
 

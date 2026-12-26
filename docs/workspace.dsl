@@ -12,6 +12,7 @@ workspace "UrbanPulse" "Modelo C4" {
             web = container "Panel de gestión" "Validación, asignación, configuración y análisis, para operadores, administradores y analistas" "React / Vite / Leaflet"
             api = container "Backend API" "Lógica de negocio y acceso a datos" "Spring Boot"
             db = container "PostgreSQL" "Almacena incidencias, usuarios y auditoría" "PostgreSQL" "Database"
+            prometheus = container "Prometheus" "Recoge métricas del backend en el perfil Compose observability" "Prometheus"
         }
 
         datosAbiertos = softwareSystem "Datos Abiertos Málaga" "datosabiertos.malaga.eu" "Externo"
@@ -29,6 +30,7 @@ workspace "UrbanPulse" "Modelo C4" {
         mobile -> api "HTTPS / JSON"
         web -> api "HTTPS / JSON"
         api -> db "JDBC"
+        prometheus -> api "Scrape de métricas cada 15 s"
     }
 
     views {

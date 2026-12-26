@@ -1,0 +1,15 @@
+ relname  |                 indexrelname                 | idx_scan | idx_tup_read | idx_tup_fetch | size  
+----------+----------------------------------------------+----------+--------------+---------------+-------
+ Incident | Incident_pkey                                |     3276 |        11699 |         11699 | 40 kB
+ Incident | idx_incident_status_created_at_id            |     1167 |        81690 |         75390 | 56 kB
+ Incident | idx_incident_assignee_created_at_id          |      600 |          600 |             0 | 56 kB
+ Incident | idx_incident_created_at_id                   |       90 |           90 |             0 | 48 kB
+ Incident | idx_incident_location_gist                   |        0 |            0 |             0 | 56 kB
+ Incident | idx_incident_priority_created_at_id          |        0 |            0 |             0 | 56 kB
+ Incident | idx_incident_priority_rank_asc_created_at_id |        0 |            0 |             0 | 56 kB
+ Incident | idx_incident_priority_rank_created_at_id     |        0 |            0 |             0 | 56 kB
+ Incident | idx_incident_reporter_created_at_id          |        0 |            0 |             0 | 56 kB
+ Incident | idx_incident_active_assignee_created_at      |        0 |            0 |             0 | 40 kB
+ Incident | idx_incident_category_created_at_id          |        0 |            0 |             0 | 56 kB
+(11 rows)
+

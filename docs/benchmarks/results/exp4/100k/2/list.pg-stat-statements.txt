@@ -1,0 +1,6 @@
+ calls | mean_ms | total_ms | rows  | shared_blks_hit | shared_blks_read |                                                                                                  query                                                                                                   
+-------+---------+----------+-------+-----------------+------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  1180 |   0.333 |    392.6 | 24780 |          188487 |               19 | SELECT incident.* FROM "Incident" incident WHERE $6 AND incident."status_id" = $1 AND incident."category_id" = $2 AND incident."created_at" >= $3 AND incident."created_at" < $4 ORDER BY incident."crea
+  1180 |   0.184 |    217.5 | 24780 |           57798 |               22 | select i1_0.id,a1_0.id,a1_0.email,a1_0.name,a1_0.password_hash,a1_0.role_id,c1_0.id,c1_0.name,i1_0.created_at,i1_0.description,i1_0.location,i1_0.priority,i1_0.priority_justification,i1_0.priority_ran
+(2 rows)
+

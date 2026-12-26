@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BENCH_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+if command -v cygpath >/dev/null 2>&1; then
+  BENCH_ROOT=$(cygpath -m "$BENCH_ROOT")
+  export MSYS_NO_PATHCONV=1
+fi
+export COMPOSE_PROJECT_NAME=urbanpulse-bench
+export BENCH_UID=$(id -u) BENCH_GID=$(id -g)
+export DB_PORT=15432 SERVER_PORT=18080 MANAGEMENT_PANEL_PORT=18081 PROMETHEUS_PORT=19090 GRAFANA_PORT=13000
+BENCH_DATA="$BENCH_ROOT/data/bench"
+COMPOSE=(docker compose -f "$BENCH_ROOT/docker-compose.yml" -f "$BENCH_ROOT/docker-compose.benchmark.yml")
+
+size_count() {
+  case "$1" in
+    1k) echo 1000 ;;
+    10k) echo 10000 ;;
+    100k) echo 100000 ;;
+    1m) echo 1000000 ;;
+    *) echo "Size must be 1k, 10k, 100k or 1m" >&2; return 2 ;;
+  esac
+}
+
+wait_backend() {
+  local attempt
+  for attempt in $(seq 1 90); do
+    if "${COMPOSE[@]}" exec -T backend sh -c 'curl --fail --silent --output /dev/null "http://127.0.0.1:${MANAGEMENT_SERVER_PORT:-8081}/actuator/health"' 2>/dev/null; then
+      return
+    fi
+    sleep 2
+  done
+  echo 'Backend health check timed out' >&2
+  return 1
+}
+
+restore_dump() {
+  local size=$1
+  test -s "$BENCH_DATA/$size.dump" || { echo "Missing $BENCH_DATA/$size.dump; run prepare.sh" >&2; return 1; }
+  "${COMPOSE[@]}" stop backend >/dev/null
+  # pg_restore cleans all database objects and recreates the exact saved snapshot.
+  "${COMPOSE[@]}" exec -T db sh -c 'pg_restore --exit-on-error --clean --if-exists --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BENCH_DATA/$size.dump"
+  "${COMPOSE[@]}" up -d backend >/dev/null
+  wait_backend
+}
+
+psql_db() {
+  "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
+}
+
+# pg_restore does not restore planner statistics, and reset_db_stats also clears the counters that
+# trigger autovacuum: without this, the planner would work blind for the whole run.
+analyze_db() {
+  psql_db -q -c 'VACUUM ANALYZE' >/dev/null
+}
+
+# Statistics of the measured run only: restores leave counters from the restore itself.
+reset_db_stats() {
+  psql_db -q -c 'SELECT pg_stat_reset()' >/dev/null
+  if [[ "$(psql_db -At -c "SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements'")" == 1 ]]; then
+    psql_db -q -c 'SELECT pg_stat_statements_reset()' >/dev/null
+  fi
+}
+
+# Index usage always; per-query statistics when pg_stat_statements is installed (#145).
+dump_db_stats() {
+  local prefix=$1
+  psql_db -c 'SELECT relname, indexrelname, idx_scan, idx_tup_read, idx_tup_fetch, pg_size_pretty(pg_relation_size(indexrelid)) AS size FROM pg_stat_user_indexes WHERE relname = '"'Incident'"' ORDER BY idx_scan DESC' > "$prefix.index-usage.txt"
+  if [[ "$(psql_db -At -c "SELECT count(*) FROM pg_extension WHERE extname = 'pg_stat_statements'")" == 1 ]]; then
+    psql_db -c 'SELECT calls, round(mean_exec_time::numeric, 3) AS mean_ms, round(total_exec_time::numeric, 1) AS total_ms, rows, shared_blks_hit, shared_blks_read, left(query, 200) AS query FROM pg_stat_statements WHERE query ILIKE '"'%Incident%'"' ORDER BY total_exec_time DESC LIMIT 20' > "$prefix.pg-stat-statements.txt"
+  else
+    echo 'pg_stat_statements is not installed in this database' > "$prefix.pg-stat-statements.txt"
+  fi
+}

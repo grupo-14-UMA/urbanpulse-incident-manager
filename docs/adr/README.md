@@ -33,11 +33,12 @@ Cada ADR recoge una decisión relevante: su contexto, las opciones consideradas,
 | [0017](0017-instantes-en-utc-con-zona-explicita.md) | Instantes en UTC con zona explícita | accepted |
 | [0018](0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md) | Almacenamiento de fotografías en un volumen detrás de una interfaz | superseded por [0026](0026-fotos-en-cloudinary-con-urls-firmadas.md) |
 | [0019](0019-ciclo-de-vida-de-la-incidencia.md) | Ciclo de vida de la incidencia | accepted |
-| [0020](0020-paginacion-filtros-e-indices-de-incidencias.md) | Paginación y filtros de incidencias en el servidor | proposed |
-| [0021](0021-carga-sintetica-por-lotes-con-postgresql.md) | Generar datos sintéticos con SQL por lotes | proposed |
+| [0020](0020-paginacion-filtros-e-indices-de-incidencias.md) | Paginación y filtros de incidencias en el servidor | accepted |
+| [0021](0021-carga-sintetica-por-lotes-con-postgresql.md) | Generar datos sintéticos con SQL por lotes | accepted |
 | [0022](0022-servicios-de-incidencias-contexto-y-auditoria.md) | Servicios de incidencias, contexto y auditoría | accepted |
 | [0023](0023-eventos-con-rabbitmq-y-outbox-transaccional.md) | Eventos con RabbitMQ y outbox transaccional | accepted |
 | [0024](0024-uuidv7-como-identificador-de-entidades.md) | UUIDv7 como identificador de las entidades | accepted |
 | [0025](0025-reporte-e-incidencia-normalizada.md) | Reporte e incidencia normalizada | accepted |
 | [0026](0026-fotos-en-cloudinary-con-urls-firmadas.md) | Fotos en Cloudinary con descarga por URL firmada | accepted |
 | [0027](0027-contexto-como-instantanea-por-incidencia.md) | Contexto como instantánea por incidencia | accepted |
+| [0028](0028-metricas-del-backend-con-prometheus.md) | Métricas del backend con Micrometer y Prometheus | accepted |

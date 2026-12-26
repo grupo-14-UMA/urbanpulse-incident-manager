@@ -1,0 +1,28 @@
+{
+  "source": "Prometheus remote write of the same run (k6_bench_cursor_depth_duration_*), last value; milliseconds",
+  "commit": "a2183f9fe1a098474c15f2feaa6520bc36961f4f",
+  "metrics": {
+    "bench_cursor_depth_duration{depth:01}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 5.593029,
+        "p(95)": 25.304840749999745,
+        "p(99)": 1932.8570464999998,
+        "min": 4.035865,
+        "max": 1938.90856
+      }
+    },
+    "bench_cursor_depth_duration{depth:02-05}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 6.2072705,
+        "p(95)": 29.628891349999922,
+        "p(99)": 99.96931526000006,
+        "min": 3.878998,
+        "max": 202.740917
+      }
+    }
+  }
+}

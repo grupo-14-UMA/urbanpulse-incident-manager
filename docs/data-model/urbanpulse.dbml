@@ -78,6 +78,7 @@ Table Incident {
     (priority_rank, created_at, id) [name: 'idx_incident_priority_rank_asc_created_at_id']
     (priority, created_at, id) [name: 'idx_incident_priority_created_at_id']
     (assignee_id, created_at, id) [name: 'idx_incident_active_assignee_created_at', note: 'Partial index for open technician work; status_id IN (1, 2, 4, 5).']
+    (location) [name: 'idx_incident_location_open_gist', note: 'Partial GiST index for the map; status_id IN (1, 2, 4, 5).']
   }
 }
 

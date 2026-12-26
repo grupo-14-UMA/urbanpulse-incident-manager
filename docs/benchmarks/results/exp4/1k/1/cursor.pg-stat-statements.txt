@@ -1,0 +1,8 @@
+ calls | mean_ms | total_ms | rows  | shared_blks_hit | shared_blks_read |                                                                                                  query                                                                                                   
+-------+---------+----------+-------+-----------------+------------------+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+   950 |   0.189 |    179.9 | 19950 |           18276 |                4 | select i1_0.id,a1_0.id,a1_0.email,a1_0.name,a1_0.password_hash,a1_0.role_id,c1_0.id,c1_0.name,i1_0.created_at,i1_0.description,i1_0.location,i1_0.priority,i1_0.priority_justification,i1_0.priority_ran
+   940 |   0.159 |    149.9 | 19510 |           55495 |                5 | SELECT incident.* FROM "Incident" incident WHERE $5 AND incident."status_id" = $1 AND (incident."created_at", incident."id") < ($2, $3) ORDER BY incident."created_at" DESC, incident."id" DESC fetch fi
+   240 |   0.503 |    120.6 |  5040 |            1228 |                2 | SELECT incident.* FROM "Incident" incident WHERE $3 AND incident."status_id" = $1 ORDER BY incident."created_at" DESC, incident."id" DESC fetch first $2 rows only
+   230 |   0.170 |     39.1 |  4600 |            4140 |                0 | select i1_0.id,a1_0.id,a1_0.email,a1_0.name,a1_0.password_hash,a1_0.role_id,c1_0.id,c1_0.name,i1_0.created_at,i1_0.description,i1_0.location,i1_0.priority,i1_0.priority_justification,i1_0.priority_ran
+(4 rows)
+

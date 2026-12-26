@@ -1,0 +1,61 @@
+{
+  "source": "Prometheus remote write of the same run (k6_bench_cursor_depth_duration_*), last value; milliseconds",
+  "commit": "a2183f9fe1a098474c15f2feaa6520bc36961f4f",
+  "metrics": {
+    "bench_cursor_depth_duration{depth:01}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 10.334589999999999,
+        "p(95)": 1490.4903723499997,
+        "p(99)": 1525.81950409,
+        "min": 6.219547,
+        "max": 1529.637074
+      }
+    },
+    "bench_cursor_depth_duration{depth:02-05}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 11.8048775,
+        "p(95)": 31.552606249999997,
+        "p(99)": 73.53603559,
+        "min": 5.966932,
+        "max": 86.214166
+      }
+    },
+    "bench_cursor_depth_duration{depth:06-10}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 10.8363385,
+        "p(95)": 18.586076199999997,
+        "p(99)": 22.622618109999998,
+        "min": 4.748593,
+        "max": 24.919202
+      }
+    },
+    "bench_cursor_depth_duration{depth:11-20}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 10.824511000000001,
+        "p(95)": 15.97619534999998,
+        "p(99)": 33.997979709999996,
+        "min": 3.9250349999999994,
+        "max": 38.330066
+      }
+    },
+    "bench_cursor_depth_duration{depth:21+}": {
+      "type": "trend",
+      "contains": "time",
+      "values": {
+        "med": 10.968871499999999,
+        "p(95)": 15.2454736,
+        "p(99)": 17.54126068999999,
+        "min": 4.882731,
+        "max": 18.633881
+      }
+    }
+  }
+}

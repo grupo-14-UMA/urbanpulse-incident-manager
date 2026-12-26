@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" font-family="sans-serif" font-size="12">
+<rect width="640" height="360" fill="white"/><text x="70" y="22" font-size="15" font-weight="bold">p99 frente al tamaño de datos</text>
+<line x1="70" y1="310" x2="490" y2="310" stroke="#333"/><line x1="70" y1="40" x2="70" y2="310" stroke="#333"/>
+<line x1="70" y1="310" x2="490" y2="310" stroke="#ddd"/><text x="64" y="314" text-anchor="end">0.0</text>
+<line x1="70" y1="242.5" x2="490" y2="242.5" stroke="#ddd"/><text x="64" y="246.5" text-anchor="end">121</text>
+<line x1="70" y1="175" x2="490" y2="175" stroke="#ddd"/><text x="64" y="179" text-anchor="end">242</text>
+<line x1="70" y1="107.5" x2="490" y2="107.5" stroke="#ddd"/><text x="64" y="111.5" text-anchor="end">364</text>
+<line x1="70" y1="40" x2="490" y2="40" stroke="#ddd"/><text x="64" y="44" text-anchor="end">485</text>
+<text x="70" y="328" text-anchor="middle">1k</text>
+<text x="210" y="328" text-anchor="middle">10k</text>
+<text x="350" y="328" text-anchor="middle">100k</text>
+<text x="490" y="328" text-anchor="middle">1m</text>
+<text x="280" y="352" text-anchor="middle">incidencias</text><text x="14" y="32">ms</text>
+<polyline fill="none" stroke="#1f77b4" stroke-width="2" points="70,218.34768612883 210,64.54545454545456 350,130.90409621642723 490,89.65736686411395"/>
+<circle cx="70" cy="218.34768612883" r="3.5" fill="#1f77b4"/>
+<circle cx="210" cy="64.54545454545456" r="3.5" fill="#1f77b4"/>
+<circle cx="350" cy="130.90409621642723" r="3.5" fill="#1f77b4"/>
+<circle cx="490" cy="89.65736686411395" r="3.5" fill="#1f77b4"/>
+<rect x="502" y="40" width="12" height="12" fill="#1f77b4"/><text x="520" y="51">map</text>
+<polyline fill="none" stroke="#d62728" stroke-width="2" points="70,273.64432680319146 210,235.812986823952 350,261.1621128105018 490,251.84757146353405"/>
+<circle cx="70" cy="273.64432680319146" r="3.5" fill="#d62728"/>
+<circle cx="210" cy="235.812986823952" r="3.5" fill="#d62728"/>
+<circle cx="350" cy="261.1621128105018" r="3.5" fill="#d62728"/>
+<circle cx="490" cy="251.84757146353405" r="3.5" fill="#d62728"/>
+<rect x="502" y="76" width="12" height="12" fill="#d62728"/><text x="520" y="87">list</text>
+<polyline fill="none" stroke="#2ca02c" stroke-width="2" points="70,243.78720481297293 210,240.8901382369892 350,254.7566908786667 490,241.63539349167831"/>
+<circle cx="70" cy="243.78720481297293" r="3.5" fill="#2ca02c"/>
+<circle cx="210" cy="240.8901382369892" r="3.5" fill="#2ca02c"/>
+<circle cx="350" cy="254.7566908786667" r="3.5" fill="#2ca02c"/>
+<circle cx="490" cy="241.63539349167831" r="3.5" fill="#2ca02c"/>
+<rect x="502" y="112" width="12" height="12" fill="#2ca02c"/><text x="520" y="123">cursor</text>
+</svg>

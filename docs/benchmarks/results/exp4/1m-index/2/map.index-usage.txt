@@ -1,0 +1,16 @@
+ relname  |                 indexrelname                 | idx_scan | idx_tup_read | idx_tup_fetch | size  
+----------+----------------------------------------------+----------+--------------+---------------+-------
+ Incident | idx_incident_location_gist                   |     1053 |    102999196 |             0 | 39 MB
+ Incident | idx_incident_location_open_gist              |       90 |      2711520 |          6032 | 20 MB
+ Incident | idx_incident_assignee_created_at_id          |        0 |            0 |             0 | 39 MB
+ Incident | idx_incident_category_created_at_id          |        0 |            0 |             0 | 39 MB
+ Incident | idx_incident_created_at_id                   |        0 |            0 |             0 | 30 MB
+ Incident | Incident_pkey                                |        0 |            0 |             0 | 21 MB
+ Incident | idx_incident_priority_rank_asc_created_at_id |        0 |            0 |             0 | 39 MB
+ Incident | idx_incident_priority_rank_created_at_id     |        0 |            0 |             0 | 39 MB
+ Incident | idx_incident_reporter_created_at_id          |        0 |            0 |             0 | 39 MB
+ Incident | idx_incident_status_created_at_id            |        0 |            0 |             0 | 39 MB
+ Incident | idx_incident_priority_created_at_id          |        0 |            0 |             0 | 39 MB
+ Incident | idx_incident_active_assignee_created_at      |        0 |            0 |             0 | 19 MB
+(12 rows)
+
