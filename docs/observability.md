@@ -50,7 +50,9 @@ El dashboard **UrbanPulse PostgreSQL** responde si la base de datos está limita
 
 El dashboard **UrbanPulse k6 Run** responde cuánta carga genera el experimento y qué latencia observa el cliente frente al backend. Muestra VUs, iteraciones por segundo, peticiones por segundo, tasa acumulada de peticiones fallidas por endpoint y `dropped_iterations` acumuladas por experimento, tamaño, repetición y operación. Los percentiles p95 y p99 de k6 y la tasa fallida de k6 son acumulados desde el inicio de cada ejecución; el rango temporal del dashboard no los convierte en medidas de ventana. Un panel superpone `k6_http_req_duration_p95` acumulado y el p95 de servidor calculado con el histograma HTTP de Micrometer en la ventana reciente. Ambos filtran por ruta de plantilla, pero durante una rampa pueden diferir porque son estadísticas distintas. El p99 también es acumulado por ejecución. El remote write de k6 usa el prefijo `k6_`; las series de latencia llevan el sufijo del cuantil y sus valores están en segundos, según `K6_PROMETHEUS_RW_TREND_STATS`. Las métricas de tendencia que k6 publica para p95, p99 y tasa de fallos describen la ejecución acumulada desde su inicio.
 
-Los logs no tienen dashboard: se consultan en Grafana Explore ([Buscar logs en Grafana](#buscar-logs-en-grafana)).
+### Dashboard de logs
+
+El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
 
 ## Logs
 
@@ -163,7 +165,7 @@ Los comandos del benchmark arrancan solo los servicios que nombran y no incluyen
 
 ### Buscar logs en Grafana
 
-En `http://localhost:3000`, abre **Explore**, elige la fuente **Loki** y escribe la consulta en modo *Code*. El periodo se elige en el selector de tiempo. `| json` convierte cada campo en una etiqueta filtrable y une los anidados con `_` (`log.logger` pasa a ser `log_logger`).
+Para el uso habitual está el dashboard [UrbanPulse Logs](#dashboard-de-logs). Para consultas que sus filtros no cubren, en `http://localhost:3000` abre **Explore**, elige la fuente **Loki** y escribe la consulta en modo *Code*. El periodo se elige en el selector de tiempo. `| json` convierte cada campo en una etiqueta filtrable y une los anidados con `_` (`log.logger` pasa a ser `log_logger`).
 
 ```logql
 # Errores del backend (con el selector de tiempo en la última hora)
@@ -184,7 +186,7 @@ En `http://localhost:3000`, abre **Explore**, elige la fuente **Loki** y escribe
 
 La búsqueda por id muestra las líneas que se escribieron para esa petición, no una traza con la duración de cada paso. Con el nivel `INFO`, el backend no escribe ninguna para una lectura que sale bien: solo aparece la de Nginx, si la petición pasó por el panel. La app móvil llama directamente al backend, así que sus lecturas correctas solo aparecen con `LOG_LEVEL=DEBUG`.
 
-Las métricas no llevan el `requestId`. Para ir de un pico de 5xx en un dashboard a su causa, busca en Explore los errores de ese mismo intervalo y toma de ahí el id.
+Las métricas no llevan el `requestId`. Para ir de un pico de 5xx en un dashboard a su causa, abre **UrbanPulse Logs** en ese mismo intervalo, filtra por nivel `ERROR` y pulsa **View request** en la línea.
 
 ### Leer los logs en la terminal
 

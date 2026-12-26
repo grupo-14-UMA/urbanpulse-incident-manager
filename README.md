@@ -13,8 +13,8 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] Cuentas de usuario con roles (ciudadano, operador y técnico) y autenticación con token en la API.
 - [x] Documentación interactiva de la API (Swagger UI).
 - [x] Observabilidad del backend: logs estructurados en JSON (ECS) con `X-Request-Id` por petición y métricas de HTTP, JVM, pool de conexiones y negocio en formato Prometheus.
-- [x] Dashboards provisionados en Grafana para API, saturación, PostgreSQL y pruebas de carga k6.
-- [x] Logs de los contenedores centralizados en Loki y consultables desde Grafana por servicio, nivel e id de petición.
+- [x] Dashboards provisionados en Grafana para API, saturación, PostgreSQL, logs y pruebas de carga k6.
+- [x] Logs de los contenedores centralizados en Loki y consultables en un dashboard de Grafana por servicio, nivel, texto e id de petición.
 - [x] Generador de un dataset sintético de millones de incidencias y pruebas de carga reproducibles con k6 sobre 1k, 10k, 100k y 1M incidencias.
 
 ## Tecnologías
