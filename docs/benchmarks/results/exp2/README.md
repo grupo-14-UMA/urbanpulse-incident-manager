@@ -12,7 +12,7 @@ Todas las configuraciones tienen tres repeticiones. Los resultados incluyen comm
 - `2b-rate-24`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
 - `2b-rate-25`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
 - `2b-rate-50`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
-- `2b-rate-100`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
+- `2b-rate-100`: 3 repeticiones; se usan run-4, run-5, run-6; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
 - `2b-rate-200`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
 - `2c`: 3 repeticiones; se usan run-1, run-2, run-3; mezcla de tráfico propuesta (no observada en producción): {"map":60,"list":15,"detail":10,"mine":5,"assigned":5,"create":5}.
 
@@ -137,19 +137,19 @@ Configuración: `{"rateIterationsPerSecond":50,"timeUnit":"1s","duration":"2m","
 
 ## 2b-rate-100
 
-Configuración: `{"rateIterationsPerSecond":100,"timeUnit":"1s","duration":"2m","preAllocatedVUs":100,"maxVUs":200}`. Commit: `d42e8f3561e952c11b2969616542ee961dcd0b63`. Cada celda muestra media (mínimo–máximo) de tres repeticiones. Latencias en ms, throughput en peticiones/s y errores en porcentaje. Límites: backend 2 CPU / 2g; db 2 CPU / 2g.
+Configuración: `{"rateIterationsPerSecond":100,"timeUnit":"1s","duration":"2m","preAllocatedVUs":100,"maxVUs":200}`. Commit: `5e884306b9b2e5068e36ddde1854a0d8dda00660`. Cada celda muestra media (mínimo–máximo) de tres repeticiones. Latencias en ms, throughput en peticiones/s y errores en porcentaje. Límites: backend 2 CPU / 2g; db 2 CPU / 2g.
 
-- **rate-100-iter-s**: 71.36 (69.32–75.28) peticiones/s de media (un request por iteración).
-- **dropped_iterations (total de la ejecución)**: 3663, 2967, 3683 en las tres repeticiones.
+- **rate-100-iter-s**: 96.31 (95.93–96.75) peticiones/s de media (un request por iteración).
+- **dropped_iterations (total de la ejecución)**: 449, 488, 390 en las tres repeticiones.
 
 | Fase | Operación | p50 (ms) | p95 (ms) | p99 (ms) | peticiones/s | errores |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| rate-100-iter-s | map | 2682.61 (2540.66–2771.63) | 5710.29 (5370.20–5960.46) | 8353.23 (7771.85–9001.56) | 43.22 (42.31–44.88) | 0.00 (0.00–0.00)% |
-| rate-100-iter-s | list | 2525.70 (2402.28–2612.04) | 5479.23 (5199.22–5642.39) | 8741.84 (7860.60–10499.23) | 10.61 (10.04–11.47) | 0.00 (0.00–0.00)% |
-| rate-100-iter-s | detail | 2492.26 (2357.42–2567.90) | 5530.99 (5211.96–5756.18) | 8325.48 (7496.85–8808.49) | 6.98 (6.64–7.39) | 0.00 (0.00–0.00)% |
-| rate-100-iter-s | mine | 2485.19 (2336.10–2571.12) | 5266.31 (5174.89–5315.84) | 7487.04 (6617.39–8304.15) | 3.49 (3.32–3.78) | 0.00 (0.00–0.00)% |
-| rate-100-iter-s | assigned | 2511.57 (2346.06–2596.12) | 5472.77 (5362.15–5632.13) | 8470.97 (8130.56–8857.82) | 3.51 (3.20–3.83) | 0.00 (0.00–0.00)% |
-| rate-100-iter-s | create | 2548.22 (2450.28–2617.41) | 5516.60 (5207.68–5758.81) | 8142.25 (7121.64–8768.03) | 3.56 (3.31–3.92) | 0.00 (0.00–0.00)% |
+| rate-100-iter-s | map | 16.04 (15.27–16.86) | 2764.06 (2482.62–2979.92) | 5359.73 (5146.95–5571.35) | 57.64 (57.22–58.20) | 0.00 (0.00–0.00)% |
+| rate-100-iter-s | list | 6.89 (6.57–7.38) | 2843.57 (2762.12–3005.36) | 5280.26 (4807.30–5909.88) | 14.69 (14.28–15.07) | 0.00 (0.00–0.00)% |
+| rate-100-iter-s | detail | 5.13 (4.90–5.55) | 2738.33 (2443.73–3103.36) | 4700.23 (4601.63–4889.00) | 9.60 (9.16–9.82) | 0.00 (0.00–0.00)% |
+| rate-100-iter-s | mine | 5.28 (4.89–5.82) | 2670.14 (2305.16–2912.25) | 5047.91 (3893.37–5809.06) | 4.90 (4.78–5.13) | 0.00 (0.00–0.00)% |
+| rate-100-iter-s | assigned | 5.59 (5.16–6.31) | 2487.92 (2155.79–2809.50) | 4189.54 (3897.05–4631.14) | 4.68 (4.55–4.81) | 0.00 (0.00–0.00)% |
+| rate-100-iter-s | create | 9.95 (9.23–10.73) | 2795.21 (2477.16–3250.24) | 4958.40 (4032.20–6553.74) | 4.80 (4.72–4.84) | 0.00 (0.00–0.00)% |
 
 ## 2b-rate-200
 
@@ -205,14 +205,14 @@ Configuración: `{"startRate":10,"stages":[{"duration":"1m","target":50},{"durat
 - Docker Engine 28.4.0; k6 1.4.0 (`grafana/k6:1.4.0`); PostgreSQL 17 / PostGIS 3.5 (`postgis/postgis:17-3.5`).
 - Límites de Docker: backend 2 CPU / 2 GB y PostgreSQL 2 CPU / 2 GB. Commit medido: `d42e8f3561e952c11b2969616542ee961dcd0b63`. Dataset sintético de 1.000.000 incidencias.
 - k6, Prometheus, backend y PostgreSQL se ejecutaron en el mismo portátil de 4 núcleos. El generador comparte CPU con el sistema bajo prueba, lo que puede influir en los `dropped_iterations` bajos y añade variabilidad.
-- Estas ejecuciones se midieron sin `ANALYZE` tras restaurar el dump, así que el planificador pudo trabajar sin estadísticas. `run.sh` lo ejecuta ahora en cada restauración; el efecto sobre estos resultados no se ha medido, y una repetición nueva no es directamente comparable con ellos.
+- Los runs históricos de esta tabla se midieron sin `ANALYZE` tras restaurar el dump. Los nuevos runs 2b a 100 iteraciones/s (run-4 a run-6) sí se midieron después de `ANALYZE`, que `run.sh` ejecuta ahora en cada restauración. Por ese cambio de preparación, sus resultados no son directamente comparables con los runs anteriores.
 
 ### Degradación y capacidad
 
 - En 2a, `/map` sube de p95 483 ms con 10 VUs a 2.249 ms con 100 VUs; no aparecen errores ni iteraciones descartadas. El incremento se acelera entre 25 y 50 VUs.
-- En 2b, el p95 de `/map` aumenta de 181 ms a 25 iteraciones/s a 2.304 ms a 50 iteraciones/s. A 100 iteraciones/s supera 5 s (media 5.710 ms) y a 200 se mantiene alrededor de 5.700 ms; ambas tasas incumplen p95 y descartan miles de iteraciones.
+- En los runs históricos de 2b, el p95 de `/map` aumenta de 181 ms a 25 iteraciones/s a 2.304 ms a 50 iteraciones/s; a 100 y 200 se situó alrededor de 5,7 s. La repetición de 100 iteraciones/s con `ANALYZE` obtuvo 2.764 ms de media, pero sigue incumpliendo el criterio de cero iteraciones descartadas. Los datos no son comparables directamente por la diferencia en la preparación de la base.
 - **20 iteraciones/s (20 peticiones/s) es la mayor tasa probada que cumple estrictamente los tres criterios en las tres repeticiones**: `/map` p95 media 150 ms (93–257), errores 0 % y `dropped_iterations` 0, 0, 0. A 23, 24 y 25 hubo solo 1–8 iteraciones descartadas de unas 3.000; el p95 de `/map` en esas ejecuciones abarcó 81–512 ms. Son fallos del criterio estricto, pero no evidencia por sí solos de saturación; podrían deberse a jitter del generador, aunque esta causa no se ha aislado. Las tasas 21 y 22 no se probaron. En 2a, el modelo de VUs cerrados llegó a unos 87 req/s a 100 VUs sin errores ni descartes, por lo que 20 req/s no debe presentarse como la capacidad general del servicio ni como su máximo.
-- La degradación más clara en 2b aparece a 50 iteraciones/s: `/map` p95 ronda 2,3 s y hay 115–139 iteraciones descartadas. A 100 y 200 iteraciones/s, `/map` p95 supera 5 s; en 2c el throughput crece poco de la segunda a la tercera etapa. Esto es evidencia de degradación bajo esas cargas, distinta del pequeño número de descartes en 23–25.
+- La degradación más clara de los runs históricos de 2b aparece a 50 iteraciones/s: `/map` p95 ronda 2,3 s y hay 115–139 iteraciones descartadas; a 100 y 200 iteraciones/s el p95 supera 5 s. La repetición de 100 iteraciones/s con `ANALYZE` reduce ese p95 a 2,76 s de media, aunque quedan 390–488 iteraciones descartadas. En 2c el throughput crece poco de la segunda a la tercera etapa. Esto es evidencia de degradación bajo esas cargas, distinta del pequeño número de descartes en 23–25.
 - En 2c, el throughput total medio crece de 30 peticiones/s en la primera etapa a 76 y 82 en las siguientes, mientras el p95 de `/map` llega a 4.385 ms y 4.726 ms. Esto sitúa la rodilla entre las etapas de 30 y 100 iteraciones/s; el tercer tramo no aumenta el throughput en proporción a la carga.
 
 ### Iteraciones descartadas
@@ -221,11 +221,19 @@ En los ejecutores `constant-arrival-rate` y `ramping-arrival-rate`, `dropped_ite
 
 ### Recurso que primero muestra saturación
 
-En consultas exploratorias al Prometheus local durante los runs 2b a 100 y 200 iteraciones/s se observó Hikari con las 10 conexiones activas y hasta 183–191 conexiones pendientes a 100/s, y 154–190 pendientes a 200/s. También se observó `process_cpu_usage` del backend de aproximadamente 0,99–1,00. Estas series no se exportaron como artefactos en esta PR, así que las cifras son observaciones no verificables aquí y no bastan para afirmar qué recurso se satura primero.
+Para completar la evidencia de 2b a 100 iteraciones/s se repitieron tres ejecuciones, `run-4` a `run-6`, con Prometheus, Grafana y los exporters del compose de benchmark activos. La base se restauró desde el dump de 1M y se ejecutó `ANALYZE` antes de medir. Prometheus consulta cada 15 segundos; por ello, el orden observado tiene esa resolución temporal.
 
-Los runs iniciales no arrancaron los exporters de #145: en esos intervalos faltan métricas históricas de CPU por contenedor y de consultas PostgreSQL. En los runs adicionales a 20, 23 y 24 iteraciones/s los targets de cAdvisor y PostgreSQL estuvieron disponibles, pero el Prometheus de esta máquina solo expone la serie cAdvisor para `id="/"` y PostgreSQL `pg_up`; no hay series por contenedor ni `pg_stat_*`. Por eso no se atribuye la cola Hikari a CPU o consultas de base de datos.
+En las tres repeticiones Hikari alcanzó el máximo de 10 conexiones activas y acumuló entre 175 y 185 solicitudes pendientes. En dos, esa fue la primera señal observada, un scrape antes de que `process_cpu_usage` del backend llegara a 0,95; en la tercera ambas señales aparecieron en el mismo scrape. Después, CPU del proceso llegó a 0,99–1,00. Esto señala espera del pool como primer indicador observable en dos ejecuciones, pero no prueba que la base de datos sea su causa. Con 100 iteraciones/s se completaron 96,31 peticiones/s de media (95,93–96,75), hubo 442,33 iteraciones descartadas de media (rango 390–488), p95 medio de `/map` de 2.764 ms y 0 % de errores HTTP. La tasa incumple el criterio estricto de cero descartes.
 
-La captura del dashboard de saturación queda pendiente: estas mediciones se hicieron sin el servicio Grafana. En el tercer run de 2a k6 avisó de timeout al enviar algunas muestras a Prometheus; los artefactos locales JSON y HTML sí se guardaron.
+![CPU del proceso backend durante la carga](grafana/urbanpulse-saturation-cpu.jpg)
+
+![Conexiones activas, máximas y pendientes de Hikari](grafana/urbanpulse-saturation-hikari.jpg)
+
+El exporter de PostgreSQL ya está operativo (`pg_up=1`) y muestra estados de conexiones, transacciones, tamaño y métricas de caché. La captura incluye conexiones y transacciones durante las ejecuciones. Aun así, no aparecieron series de `pg_stat_statements`, aunque la extensión está instalada; no hay evidencia suficiente para identificar consultas responsables. cAdvisor solo expone la serie del contenedor raíz (`id="/"`), sin etiquetas por servicio, de modo que CPU y memoria del backend y PostgreSQL no se pueden separar en el dashboard. La gráfica de CPU del proceso Java sí está disponible.
+
+![Conexiones y transacciones de PostgreSQL](grafana/urbanpulse-postgresql.jpg)
+
+Los dashboards locales están disponibles en `http://localhost:13000`: **UrbanPulse Saturation** y **UrbanPulse PostgreSQL**. Con esta evidencia se puede decir que Hikari es la primera señal de saturación en dos de tres repeticiones y simultánea con CPU en la restante; no se puede atribuir causalidad a PostgreSQL o al CPU del backend sin métricas por contenedor y estadísticas por consulta. El tercer run de 2a avisó de timeout al enviar algunas muestras a Prometheus; sus artefactos JSON y HTML sí se guardaron.
 
 El p99 de `create` en 2a a 10 VUs es muy variable: media de 3.643 ms y rango de 152–10.601 ms, frente a p95 medio de 185 ms. No hubo errores HTTP. Los resúmenes no incluyen trazas que permitan atribuir estos valores de cola a una causa específica; se reportan como outliers de latencia, no como una tendencia estable.
 
@@ -243,6 +251,6 @@ Para #174, la mezcla propuesta a 20 peticiones/s corresponde aproximadamente a 1
 
 **Cuerpo propuesto:**
 
-> En el experimento 2 con 1M de incidencias y límites de 2 CPU / 2 GB, Hikari llega a 10/10 conexiones activas y hasta 183–191 pendientes a 100 iteraciones/s. `/map` supera p95 5 s a esa tasa y el throughput total se aplana alrededor de 72–83 peticiones/s en los tramos de carga alta. Identificar con métricas por contenedor y `pg_stat_statements` qué mantiene ocupadas las conexiones; optimizar consultas o su ciclo de uso según la evidencia, y repetir el experimento para demostrar menos espera y mayor capacidad sin incumplir p95 < 5 s, errores < 1 % y cero iteraciones descartadas.
+> En el experimento 2 con 1M de incidencias y límites de 2 CPU / 2 GB, las tres nuevas repeticiones a 100 iteraciones/s mostraron Hikari en 10/10 conexiones activas y 175–185 solicitudes pendientes. El throughput medio fue 96,31 peticiones/s, p95 de `/map` 2.764 ms, 0 % errores y 390–488 iteraciones descartadas. Dos ejecuciones mostraron primero la espera en Hikari; en la tercera fue simultánea con CPU del proceso Java cercana al máximo. Para atribuir causa hacen falta métricas CPU por contenedor y estadísticas de consultas, que no estuvieron disponibles en esta medición.
 
-Este informe incluye los resultados y el diagnóstico disponible; las capturas Grafana y el detalle de CPU/consultas de PostgreSQL quedan pendientes de #144 y de métricas exportadas por contenedor.
+Este informe incorpora los resultados medidos y las capturas de Grafana. El detalle de CPU por contenedor y de consultas PostgreSQL sigue limitado por las métricas que exponen los exporters actuales.
