@@ -24,18 +24,19 @@ export function login(email) {
   if (!check(response, { 'login: 200': r => r.status === 200 }, { stage: 'setup' })) throw new Error(`Login failed: ${email}: ${response.status}`);
   return response.json('token');
 }
-export function measured(response, expected, route) {
-  const ok = check(response, { [`${route}: ${expected}`]: r => r.status === expected }, { stage: 'measured', name: route });
-  duration.add(response.timings.duration, { name: route });
-  requests.add(1, { name: route });
-  errors.add(!ok, { name: route });
+export function measured(response, expected, route, extraTags = {}) {
+  const tags = { ...extraTags, stage: 'measured', name: route };
+  const ok = check(response, { [`${route}: ${expected}`]: r => r.status === expected }, tags);
+  duration.add(response.timings.duration, { ...extraTags, name: route });
+  requests.add(1, { ...extraTags, name: route });
+  errors.add(!ok, { ...extraTags, name: route });
 }
-export function get(route, token, template = route) {
-  return http.get(url(route), { headers: auth(token), tags: { name: template, stage: 'measured' } });
+export function get(route, token, template = route, extraTags = {}) {
+  return http.get(url(route), { headers: auth(token), tags: { ...extraTags, name: template, stage: 'measured' } });
 }
-export function post(route, token, body, template = route, contentType = 'application/json') {
+export function post(route, token, body, template = route, contentType = 'application/json', extraTags = {}) {
   return http.post(url(route), body, { headers: { ...auth(token), 'Content-Type': contentType },
-    tags: { name: template, stage: 'measured' } });
+    tags: { ...extraTags, name: template, stage: 'measured' } });
 }
 export function viewport(vu, iteration) {
   const [lat, lon] = centres[(vu * 17 + iteration) % centres.length];
