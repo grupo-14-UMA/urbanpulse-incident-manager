@@ -1,0 +1,23 @@
+apiVersion: 1
+
+datasources:
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    editable: false
+    jsonData:
+      # Turns the request id of a line into a link to every line of that request. The first field reads
+      # it from the raw JSON (Explore); the second, from the parsed label (logs dashboard). `$$` escapes
+      # Grafana's own environment interpolation.
+      derivedFields:
+        - name: View request
+          matcherRegex: '"requestId":"([A-Za-z0-9._-]{1,64})"'
+          url: '/d/urbanpulse-logs?var-requestId=$${__value.raw}&from=$${__from}&to=$${__to}'
+          urlDisplayLabel: View request
+        - name: View request logs
+          matcherType: label
+          matcherRegex: '^requestId$'
+          url: '/d/urbanpulse-logs?var-requestId=$${__value.raw}&from=$${__from}&to=$${__to}'
+          urlDisplayLabel: View request

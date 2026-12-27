@@ -13,6 +13,9 @@ workspace "UrbanPulse" "Modelo C4" {
             api = container "Backend API" "Lógica de negocio y acceso a datos" "Spring Boot"
             db = container "PostgreSQL" "Almacena incidencias, usuarios y auditoría" "PostgreSQL" "Database"
             prometheus = container "Prometheus" "Recoge métricas del backend en el perfil Compose observability" "Prometheus"
+            alloy = container "Alloy" "Lee los logs de los contenedores en el perfil Compose observability" "Grafana Alloy"
+            loki = container "Loki" "Almacena los logs durante 7 días en el perfil Compose observability" "Grafana Loki"
+            grafana = container "Grafana" "Consulta métricas y logs en el perfil Compose observability" "Grafana"
         }
 
         datosAbiertos = softwareSystem "Datos Abiertos Málaga" "datosabiertos.malaga.eu" "Externo"
@@ -31,6 +34,12 @@ workspace "UrbanPulse" "Modelo C4" {
         web -> api "HTTPS / JSON"
         api -> db "JDBC"
         prometheus -> api "Scrape de métricas cada 15 s"
+        alloy -> api "Lee los logs por el socket de Docker"
+        alloy -> web "Lee los logs por el socket de Docker"
+        alloy -> db "Lee los logs por el socket de Docker"
+        alloy -> loki "Envía los logs"
+        grafana -> prometheus "PromQL"
+        grafana -> loki "LogQL"
     }
 
     views {

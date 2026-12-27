@@ -1,0 +1,53 @@
+// Reads the logs of this Compose project through the Docker socket and sends them to Loki.
+
+discovery.docker "compose" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "15s"
+
+  // The socket shows every container of the machine: keep only this Compose project.
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("COMPOSE_PROJECT_NAME")]
+  }
+}
+
+discovery.relabel "application" {
+  targets = discovery.docker.compose.targets
+
+  // Everything is collected except the observability stack, so a new service needs no change here.
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "prometheus|blackbox-exporter|grafana|postgres-exporter|postgres-exporter-statements|cadvisor|loki|alloy|k6"
+    action        = "drop"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "application" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.application.output
+  forward_to = [loki.process.application.receiver]
+}
+
+// Only bounded values become labels. The request id stays in the line: query it with `| json`.
+loki.process "application" {
+  stage.json {
+    expressions = { level = "log.level" }
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
