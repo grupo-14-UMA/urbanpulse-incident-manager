@@ -28,12 +28,35 @@ function readRuns(configuration) {
   };
 }
 
-function phaseNames(config, run) {
+function durationSeconds(duration) {
+  if (typeof duration !== 'string') throw new Error(`Invalid scenario duration: ${duration}`);
+
+  const units = { ns: 1e-9, us: 1e-6, 'µs': 1e-6, ms: 1e-3, s: 1, m: 60, h: 3600 };
+  const parts = [...duration.matchAll(/(\d+(?:\.\d+)?)(ns|us|µs|ms|s|m|h)/g)];
+  if (parts.length === 0 || parts.map(part => part[0]).join('') !== duration) {
+    throw new Error(`Invalid scenario duration: ${duration}`);
+  }
+
+  const seconds = parts.reduce((total, [, value, unit]) => total + Number(value) * units[unit], 0);
+  if (!Number.isFinite(seconds) || seconds <= 0) throw new Error(`Invalid scenario duration: ${duration}`);
+  return seconds;
+}
+
+function phaseNames(config, runs) {
   if (config === '2a') return [
-    ['10-vus', 120], ['25-vus', 120], ['50-vus', 120], ['100-vus', 120],
+    ['10-vus', runs.map(() => 120)],
+    ['25-vus', runs.map(() => 120)],
+    ['50-vus', runs.map(() => 120)],
+    ['100-vus', runs.map(() => 120)],
   ];
-  if (config.startsWith('2b-rate-')) return [[`rate-${config.slice('2b-rate-'.length)}-iter-s`, 120]];
-  return [['rate-10-to-50', 60], ['rate-50-to-150', 60], ['rate-150-to-300', 60]];
+  if (config.startsWith('2b-rate-')) {
+    return [[`rate-${config.slice('2b-rate-'.length)}-iter-s`, runs.map(run => durationSeconds(run.scenarioConfig?.duration))]];
+  }
+  return [
+    ['rate-10-to-50', runs.map(() => 60)],
+    ['rate-50-to-150', runs.map(() => 60)],
+    ['rate-150-to-300', runs.map(() => 60)],
+  ];
 }
 
 const format = value => Number.isFinite(value) ? value.toFixed(2) : 'n/a';
@@ -43,14 +66,14 @@ const runDetails = [];
 
 for (const configuration of configurations) {
   const { numbers: runNumbers, summaries: runs } = readRuns(configuration);
-  const phases = phaseNames(configuration, runs[0]);
+  const phases = phaseNames(configuration, runs);
   const operations = ['map', 'list', 'detail', 'mine', 'assigned', 'create'];
   const rows = [];
   const capacities = [];
 
-  for (const [phase, phaseSeconds] of phases) {
+  for (const [phase, phaseSecondsByRun] of phases) {
     for (const operation of operations) {
-      const measures = runs.map(run => {
+      const measures = runs.map((run, runIndex) => {
         const prefix = `exp2_${phase.replaceAll('-', '_')}_${operation}`;
         const latency = run.metrics[`${prefix}_duration`]?.values;
         const errors = run.metrics[`${prefix}_errors`]?.values;
@@ -60,7 +83,7 @@ for (const configuration of configurations) {
           p50: latency.med,
           p95: latency['p(95)'],
           p99: latency['p(99)'],
-          requestsPerSecond: count.count / phaseSeconds,
+          requestsPerSecond: count.count / phaseSecondsByRun[runIndex],
           errorRate: errors.rate * 100,
           count: count.count,
         };
@@ -71,7 +94,7 @@ for (const configuration of configurations) {
       const count = run.metrics[`exp2_${phase.replaceAll('-', '_')}_${operation}_requests`]?.values;
       return sum + (count?.count ?? 0);
     }, 0));
-    capacities.push(`- **${phase}**: ${range(routeCounts.map(count => count / phaseSeconds))} peticiones/s de media (un request por iteración).`);
+    capacities.push(`- **${phase}**: ${range(routeCounts.map((count, runIndex) => count / phaseSecondsByRun[runIndex]))} peticiones/s de media (un request por iteración).`);
   }
 
   const dropped = runs.map(run => run.metrics.dropped_iterations?.values?.count ?? 0);
