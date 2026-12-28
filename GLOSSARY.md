@@ -89,3 +89,7 @@ _Evitar_: frontend, app (sin más)
 **Panel de gestión** (`web`):
 Cliente web que usan el operador, el administrador y el analista.
 _Evitar_: dashboard, backoffice, portal, frontend
+
+**Gateway de API** (`API gateway`):
+Punto de entrada que recibe las llamadas de la app móvil y del panel y las enruta al servicio correspondiente. En UrbanPulse lo implementa Nginx, que también sirve el panel web.
+_Evitar_: proxy (sin contexto), balanceador

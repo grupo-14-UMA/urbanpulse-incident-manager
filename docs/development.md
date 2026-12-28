@@ -26,22 +26,22 @@ Variables de `.env`:
 | Variable | Descripción | Valor por defecto |
 | --- | --- | --- |
 | `DB_HOST` | Host de la base de datos para el backend | `localhost` |
-| `DB_PORT` | Puerto de la base de datos para el backend | `5432` |
+| `DB_PORT` | Puerto local (`127.0.0.1`) de la base de datos para el backend | `5432` |
 | `POSTGRES_DB` | Nombre de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_USER` | Usuario de la base de datos (compartido con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
-| `SERVER_PORT` | Puerto HTTP del backend | `8080` |
+| `SERVER_PORT` | Puerto HTTP del backend en `127.0.0.1`, solo para desarrollo local | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto interno del backend para health, info y métricas; no se publica al host | `8081` |
 | `LOG_LEVEL` | Nivel de log del código propio del backend (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`); ver [logs del backend](observability.md#logs) | `INFO` |
 | `CLOUDINARY_URL` | Cuenta de Cloudinary que guarda las fotografías: `cloudinary://<api_key>:<api_secret>@<cloud_name>`. Es un secreto. Sin ella el backend arranca con un aviso, y subir o ver una fotografía responde 503 | Vacío |
 | `PHOTO_STORAGE` | `cloudinary`, o `local` para dejar las fotografías en disco sin poder verlas (tests y pruebas de carga) | `cloudinary` |
 | `PHOTOS_DIR` | Carpeta de las fotografías con `PHOTO_STORAGE=local` | `./data/photos` |
 | `MANAGEMENT_PANEL_ORIGIN` | Origen permitido por CORS; en Compose sigue el puerto del panel, y para Vite se establece a `http://localhost:5173` | Derivado de `MANAGEMENT_PANEL_PORT` |
-| `MANAGEMENT_PANEL_PORT` | Puerto publicado para el panel en Docker Compose | `8081` |
-| `PROMETHEUS_PORT` | Puerto publicado para Prometheus con el perfil `observability` | `9090` |
-| `GRAFANA_PORT` | Puerto publicado para Grafana con el perfil `observability` | `3000` |
+| `MANAGEMENT_PANEL_PORT` | Puerto publicado a la red para el panel y la API en Docker Compose | `8081` |
+| `PROMETHEUS_PORT` | Puerto local (`127.0.0.1`) de Prometheus con el perfil `observability` | `9090` |
+| `GRAFANA_PORT` | Puerto local (`127.0.0.1`) de Grafana con el perfil `observability` | `3000` |
 | `GRAFANA_ADMIN_USER` | Usuario administrador local de Grafana | `admin` |
 | `GRAFANA_ADMIN_PASSWORD` | Contraseña administrador local de Grafana; valor predeterminado solo para desarrollo | `urbanpulse` |
 | `JWT_SECRET` | Secreto que firma los tokens de acceso, de al menos 32 bytes. Obligatorio | Valor solo para desarrollo en `.env.example` y Docker Compose |
@@ -57,9 +57,9 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose espera a que PostgreSQL acepte conexiones y a que el backend responda en `/actuator/health` por el puerto de gestión antes de iniciar el panel.
+Compose espera a que PostgreSQL acepte conexiones antes de iniciar el backend. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
-El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y reenvía las peticiones `/api/` al backend dentro de Compose. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
+El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
 
 Para iniciar Prometheus, Grafana, Loki, Alloy, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` y Grafana en `http://localhost:3000` (puertos configurables con `PROMETHEUS_PORT` y `GRAFANA_PORT`). Inicia sesión en Grafana con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` (por defecto `admin` / `urbanpulse`, solo para desarrollo). Grafana carga los datasources Prometheus y Loki y los dashboards versionados de API, saturación, PostgreSQL, k6 y logs. Loki no publica ningún puerto: los logs se miran en el dashboard [UrbanPulse Logs](observability.md#dashboard-de-logs). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol de monitorización (miembro de `pg_monitor`) y Flyway crea la extensión `pg_stat_statements` con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas, consultas, dashboards y pruebas de carga reproducibles.
 
@@ -73,8 +73,8 @@ export SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/dev-seed   # 
 ./mvnw spring-boot:run
 ```
 
-- Swagger UI: `http://localhost:8080/swagger-ui.html`
-- Documento OpenAPI: `http://localhost:8080/v3/api-docs`
+- Swagger UI del backend ejecutado fuera de Compose: `http://localhost:8080/swagger-ui.html`
+- Documento OpenAPI del backend ejecutado fuera de Compose: `http://localhost:8080/v3/api-docs`
 
 Flyway aplica al arrancar el backend las migraciones de `src/backend/src/main/resources/db/migration/`. La migración inicial activa PostGIS, crea las tablas `Incident` y `Category` y carga estas categorías: alumbrado, limpieza, mobiliario urbano, tráfico y semáforos, arbolado y otros. Las siguientes crean `User` y `Role`, cargan los roles `CITIZEN`, `OPERATOR` y `TECHNICIAN` y añaden a `Incident` el ciudadano que la registró; pasan las fechas a `timestamptz`; crean `Attachment` para los metadatos de las fotografías; y crean la tabla `Status` con los seis estados del ciclo de vida y la tabla `StatusChange` con el historial (con su entrada inicial para las incidencias que ya existían), además de añadir a `Incident` la prioridad, su justificación, el técnico asignado y `version` para el bloqueo optimista; `status_id` referencia `Status`. Las migraciones posteriores añaden los índices que respaldan las consultas por fecha, estado, categoría, reporter, assignee y prioridad, y el índice GiST parcial `idx_incident_location_open_gist`, que cubre la ubicación de las incidencias abiertas para el mapa. `priority_rank` y `priority_rank_desc` son columnas generadas y almacenadas para ordenar prioridades con y sin prioridad asignada, y mantener las no asignadas al final en ambos sentidos. La migración que añade estas columnas reescribe `Incident` y está separada de la creación de índices; consulta la ventana de mantenimiento en [deployment.md](deployment.md). La siguiente cambia a UUID los identificadores de `User`, `Incident`, `Attachment` y `StatusChange` y vacía esas tablas ([ADR-0024](adr/0024-uuidv7-como-identificador-de-entidades.md)). La última crea `UnconfirmedPhoto`, con las fotografías enviadas a Cloudinary que aún no tienen registro ([ADR-0026](adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)). La ubicación se almacena como `geometry(Point, 4326)`. Las fechas `created_at` y `updated_at` son `timestamptz` con valor por defecto `now()`, así que también las filas insertadas directamente en la base de datos quedan en un instante inequívoco. Las fotografías subidas se guardan en Cloudinary detrás de la interfaz `PhotoStorage`, mientras la tabla `Attachment` conserva sus metadatos y referencias.
 
@@ -151,10 +151,10 @@ npx expo start --tunnel
 La app lee la URL base del backend de la variable `EXPO_PUBLIC_API_URL`, definida en `src/frontend/.env`. Expo CLI solo carga los `.env` de la carpeta del proyecto Expo, así que este fichero es distinto del `.env` de la raíz (que usa Docker Compose). `src/frontend/.env` no se versiona; `src/frontend/.env.example` muestra el formato:
 
 ```bash
-EXPO_PUBLIC_API_URL=http://192.168.1.20:8080
+EXPO_PUBLIC_API_URL=http://192.168.1.20:8081
 ```
 
-El móvil no puede acceder al `localhost` del portátil, así que la variable debe apuntar a la IP del portátil en la red local. Si falta, la app muestra un aviso en la consola de `npx expo start`. Tras cambiar `.env`, reinicia `npx expo start`.
+La URL apunta al Nginx del panel, que es el punto de entrada para la app y el panel. El móvil no puede acceder al `localhost` del portátil, así que usa la IP del portátil y el puerto `MANAGEMENT_PANEL_PORT` (8081 por defecto). El backend y PostgreSQL solo publican sus puertos en `127.0.0.1`. Si falta la variable, la app muestra un aviso en la consola de `npx expo start`. Tras cambiar `.env`, reinicia `npx expo start`.
 
 Para obtener la IP local del portátil (suele empezar por `192.168.` o `10.`):
 
@@ -164,7 +164,7 @@ Para obtener la IP local del portátil (suele empezar por `192.168.` o `10.`):
 
 ## Panel de gestión web
 
-Para usar el panel ya compilado en Docker, arranca el entorno con `docker compose up -d --build` y abre `http://localhost:8081`. En este modo el navegador llama a `/api` en el mismo origen; Nginx reenvía esas solicitudes al backend.
+Para usar el panel ya compilado en Docker, arranca el entorno con `docker compose up -d --build` y abre `http://localhost:8081`. En este modo el navegador llama a `/api` en el mismo origen; Nginx reenvía las solicitudes al servicio correspondiente. La app móvil también usa ese Nginx, desde la IP del portátil en la red local.
 
 Para desarrollar el panel con Vite, ejecuta:
 
@@ -179,7 +179,7 @@ En Windows PowerShell, usa `Copy-Item .env.example .env` en lugar de `cp`. Vite 
 
 La ruta «Incidencias» consulta el listado del backend y solicita seis filas por cursor. Los filtros de estado, categoría (incluidas las incidencias sin categoría), prioridad y fechas y la ordenación por fecha o prioridad se calculan en el servidor; el panel muestra si hay una página siguiente sin solicitar el recuento completo de la tabla. También aparecen incidencias rechazadas y resueltas. El mapa permite filtrar por categoría y conserva la consulta acotada al área visible. El detalle muestra los datos del backend, la ubicación, hasta tres fotos adjuntas y los cinco cambios de estado más recientes. Según el estado, el operador puede validar o rechazar incidencias registradas, asignar incidencias validadas a un técnico y cambiar la prioridad de incidencias en gestión. El motivo del rechazo es obligatorio; ante un HTTP 409, el panel muestra el mensaje de la API cuando está disponible y recomienda recargar la incidencia.
 
-En Docker Compose, el navegador llama a `/api` en el mismo origen y Nginx reenvía esas solicitudes al backend. Con Vite, `VITE_API_URL` en `src/management-panel/.env` configura la URL base del backend y apunta por defecto a `http://localhost:8080`. El backend permite peticiones del origen indicado por `MANAGEMENT_PANEL_ORIGIN` solo en `/api/**`: para Vite, establece `MANAGEMENT_PANEL_ORIGIN=http://localhost:5173` en el `.env` de la raíz y recrea el backend con `docker compose up -d --force-recreate backend`; para Docker Compose, el origen predeterminado es `http://localhost:8081`.
+En Docker Compose, el navegador llama a `/api` en el mismo origen y Nginx enruta esas solicitudes al servicio correspondiente. Con Vite, `VITE_API_URL` en `src/management-panel/.env` apunta por defecto a `http://localhost:8081`, el Nginx del Compose; así ambos clientes usan el mismo punto de entrada. El backend permite peticiones del origen indicado por `MANAGEMENT_PANEL_ORIGIN` solo en `/api/**`: para Vite, establece `MANAGEMENT_PANEL_ORIGIN=http://localhost:5173` en el `.env` de la raíz y recrea el backend con `docker compose up -d --force-recreate backend`; para Docker Compose, el origen predeterminado es `http://localhost:8081`.
 
 ### Lint
 

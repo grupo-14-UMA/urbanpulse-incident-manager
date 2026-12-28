@@ -9,7 +9,7 @@ services:
       POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER:-urbanpulse_monitor}
       POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD:-urbanpulse_monitor}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./observability/postgres/monitor-role.sh:/docker-entrypoint-initdb.d/10-monitor-role.sh:ro
@@ -43,7 +43,7 @@ services:
       # Adds the seeded staff accounts (development only, never in a real deployment).
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/dev-seed
     ports:
-      - "${SERVER_PORT:-8080}:8080"
+      - "127.0.0.1:${SERVER_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent --output /dev/null http://127.0.0.1:$${MANAGEMENT_SERVER_PORT:-8081}/actuator/health"]
       interval: 5s
@@ -57,11 +57,13 @@ services:
   panel:
     build:
       context: ./src/management-panel
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8080}
+      CONTEXT_URL: ${CONTEXT_URL:-http://context:8080}
+      AUDIT_URL: ${AUDIT_URL:-http://audit:8080}
+      NGINX_ENVSUBST_FILTER: "^(BACKEND_URL|CONTEXT_URL|AUDIT_URL)$"
     ports:
       - "${MANAGEMENT_PANEL_PORT:-8081}:80"
-    depends_on:
-      backend:
-        condition: service_healthy
 
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -73,7 +75,7 @@ services:
     environment:
       MANAGEMENT_SERVER_PORT: ${MANAGEMENT_SERVER_PORT:-8081}
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./observability/prometheus/entrypoint.sh:/etc/prometheus/entrypoint.sh:ro
       - ./observability/prometheus/prometheus.yml.template:/etc/prometheus/prometheus.yml.template:ro
@@ -102,7 +104,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
