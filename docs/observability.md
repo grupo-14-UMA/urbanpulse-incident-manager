@@ -54,6 +54,20 @@ El dashboard **UrbanPulse k6 Run** responde cuánta carga genera el experimento 
 
 El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
 
+### Servicio de contexto
+
+Expone Actuator igual que el backend, con la etiqueta `application="urbanpulse-context"`. Prometheus todavía no lo consulta, porque no está en Compose. Además de las métricas HTTP, de JVM y del pool, publica:
+
+| Métrica | Etiquetas | Qué mide |
+| --- | --- | --- |
+| `context.dataset.age.seconds` | `dataset` | Segundos desde la última recarga correcta; `NaN` si nunca se ha cargado |
+| `context.dataset.features` | `dataset` | Elementos cargados |
+| `context.dataset.refresh` | `dataset`, `result` (`success`, `failure`) | Recargas |
+| `events.consumed` | `type`, `service` | Eventos procesados |
+| `events.duplicates` | `service` | Eventos repetidos que se ignoran |
+| `events.failed` | `service`, `result` (`retried`, `dead_lettered`) | Intentos fallidos y eventos que pasan a la cola de fallidos |
+| `events.lag` | `service` | Tiempo desde que ocurre el evento hasta que se guarda el contexto |
+
 ## Logs
 
 El log del backend es el log técnico de la aplicación: lo escribe Spring Boot por la salida estándar. No es el **Historial de estados** de una incidencia, que se guarda auditado en la base de datos (`StatusChange`).
@@ -79,8 +93,8 @@ Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/e
 3. Mensajes y claves en inglés; las claves en camelCase.
 4. Toda llamada usa la API fluida de SLF4J: `log.atInfo().setMessage("Incident created").addKeyValue("incidentId", id).log();`. Nunca marcadores `{}`, concatenación ni `String.format`. La excepción, cuando se registra, va en `setCause(...)`.
 5. Niveles:
-   - `ERROR`: un fallo inesperado que el sistema no sabe tratar, siempre con la excepción.
-   - `WARN`: una petición rechazada con un 4xx, salvo los 401 por token ausente o inválido.
+   - `ERROR`: un fallo inesperado que el sistema no sabe tratar, siempre con la excepción. También un evento que pasa a la cola de fallidos.
+   - `WARN`: una petición rechazada con un 4xx, salvo los 401 por token ausente o inválido, y un fallo que el sistema reintentará solo.
    - `INFO`: un evento de negocio que cambia el estado.
    - `DEBUG`: el rastro de cada petición y el detalle de diagnóstico.
    - `TRACE` no se usa.
@@ -96,7 +110,7 @@ Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/e
 - Cuerpos de petición o respuesta, *query strings* ni el contenido de las fotos.
 - `exception.getMessage()` en líneas `WARN`.
 
-Claves permitidas: `incidentId`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado) y `reason`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
+Claves permitidas: `incidentId`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado) y `reason`. El servicio de contexto añade `eventId`, `attempt`, `dataset`, `features` y `count`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
 
 La traza de una línea `ERROR` puede contener datos que venían en el mensaje de la excepción; por ejemplo, una violación de restricción de PostgreSQL incluye el valor en conflicto. Por eso el log del backend se trata como información sensible: no se comparte ni se pega en issues, PR o chats sin revisarlo antes.
 
@@ -116,6 +130,20 @@ Estas son todas las líneas que escribe el backend.
 | DEBUG | `RequestLog.unauthenticated` | `Request unauthenticated` | `method`, `path` |
 | DEBUG | `RequestLog.aborted` | `Request aborted` | `method`, `path` |
 | DEBUG | `RequestIdFilter` | `Request completed` | `method`, `path`, `status` |
+
+El servicio de contexto escribe las mismas líneas de `RequestLog` y `RequestIdFilter`, y estas. Las de eventos llevan el `requestId` de la petición que originó el evento, el `eventId` y el `incidentId`:
+
+| Nivel | Dónde | `message` | Campos |
+| --- | --- | --- | --- |
+| INFO | `DatasetService` | `Dataset refreshed` | `dataset`, `features` |
+| WARN | `DatasetService` | `Dataset refresh failed` | `dataset`, `reason`, `errorType` |
+| WARN | `StartupAndNightlyJobs` | `Initial dataset load failed` | `errorType` |
+| INFO | `StartupAndNightlyJobs` | `Processed events purged` | `count` |
+| INFO | `ReportEventListener` | `Incident context stored` | — |
+| DEBUG | `ReportEventListener` | `Duplicate event ignored` | — |
+| WARN | `ReportEventListener` | `Event processing failed` | `attempt`, `errorType` |
+| WARN | `ReportEventListener` | `Event could not be dead-lettered` | `attempt`, `errorType` |
+| ERROR | `ReportEventListener` | `Event dead-lettered` | `attempt`, `errorType` y la excepción |
 
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
 

@@ -12,6 +12,8 @@ workspace "UrbanPulse" "Modelo C4" {
             web = container "Panel de gestión" "Validación, asignación, configuración y análisis, para operadores, administradores y analistas" "React / Vite / Leaflet"
             api = container "Backend API" "Lógica de negocio y acceso a datos" "Spring Boot"
             db = container "PostgreSQL" "Almacena incidencias, usuarios y auditoría" "PostgreSQL" "Database"
+            contexto = container "Servicio de contexto" "Guarda los elementos urbanos cercanos a cada incidencia" "Spring Boot"
+            dbContexto = container "PostgreSQL de contexto" "Almacena los datos abiertos y el contexto de las incidencias" "PostgreSQL / PostGIS" "Database"
             prometheus = container "Prometheus" "Recoge métricas del backend en el perfil Compose observability" "Prometheus"
             alloy = container "Alloy" "Lee los logs de los contenedores en el perfil Compose observability" "Grafana Alloy"
             loki = container "Loki" "Almacena los logs durante 7 días en el perfil Compose observability" "Grafana Loki"
@@ -27,12 +29,13 @@ workspace "UrbanPulse" "Modelo C4" {
         administrador -> web "Administra"
         analista -> web "Consulta indicadores e informes"
 
-        sistema -> datosAbiertos "Consulta datos urbanos"
+        contexto -> datosAbiertos "Recarga conjuntos de datos" "HTTPS / GeoJSON"
         sistema -> openWeather "Consulta datos meteorológicos"
 
         mobile -> api "HTTPS / JSON"
         web -> api "HTTPS / JSON"
         api -> db "JDBC"
+        contexto -> dbContexto "JDBC"
         prometheus -> api "Scrape de métricas cada 15 s"
         alloy -> api "Lee los logs por el socket de Docker"
         alloy -> web "Lee los logs por el socket de Docker"

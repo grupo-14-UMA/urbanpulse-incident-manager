@@ -30,7 +30,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 | Loki + Alloy | Recogida y consulta de los logs en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | k6 | Pruebas de carga cuyas métricas recoge Prometheus | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | springdoc-openapi | Documentación de la API y Swagger UI | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
-| Testcontainers | Pruebas del backend contra PostgreSQL con PostGIS | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
+| Testcontainers | Pruebas del backend y del servicio de contexto contra PostgreSQL con PostGIS y RabbitMQ | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
 | React Native + Expo | Aplicación móvil | [ADR-0003](docs/adr/0003-react-native-con-expo-para-frontend.md) |
 | React + Vite + Leaflet | Panel de gestión web | [ADR-0014](docs/adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [ADR-0015](docs/adr/0015-react-vite-y-leaflet-para-panel-de-gestion.md) |
 | react-native-maps + OpenStreetMap | Mapa de incidencias en la aplicación móvil | [ADR-0004](docs/adr/0004-openstreetmap-como-fuente-de-mapas.md), [ADR-0005](docs/adr/0005-react-native-maps-como-renderizador.md) |
@@ -53,6 +53,7 @@ El panel web queda disponible en `http://localhost:8081`. Para desarrollarlo con
 
 ```text
 src/backend/    Backend Spring Boot (sus pruebas están en src/backend/src/test/)
+src/context-service/ Servicio de contexto urbano (Spring Boot)
 src/frontend/   Aplicación móvil React Native (Expo)
 src/management-panel/ Panel web React (Vite + Leaflet)
 scripts/        Generador del dataset sintético y scripts que preparan y ejecutan las pruebas de carga

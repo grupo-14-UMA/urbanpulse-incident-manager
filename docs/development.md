@@ -43,6 +43,12 @@ Variables de `.env`:
 | `GRAFANA_ADMIN_USER` | Usuario administrador local de Grafana | `admin` |
 | `GRAFANA_ADMIN_PASSWORD` | Contraseña administrador local de Grafana; valor predeterminado solo para desarrollo | `urbanpulse` |
 | `JWT_SECRET` | Secreto que firma los tokens de acceso, de al menos 32 bytes. Obligatorio | Valor solo para desarrollo en `.env.example` y Docker Compose |
+| `CONTEXT_DB_HOST`, `CONTEXT_DB_PORT` | Host y puerto de la base de datos del servicio de contexto | `localhost`, `5433` |
+| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Nombre, usuario y contraseña de esa base de datos | `urbanpulse_context` |
+| `RABBITMQ_HOST`, `RABBITMQ_PORT` | Host y puerto de RabbitMQ | `localhost`, `5672` |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Credenciales de RabbitMQ | `urbanpulse` |
+| `CONTEXT_RADIUS_METERS` | Radio en metros en el que un elemento urbano está cerca de una incidencia | `500` |
+| `CONTEXT_RETRY_DELAY` | Espera de un evento que falla antes de volver a intentarse. Si la cambias, borra la cola `context.reports.retry` | `30s` |
 
 El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
@@ -116,6 +122,22 @@ curl -s -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"operador@urbanpulse.test","password":"urbanpulse-dev"}'
 ```
+
+## Servicio de contexto
+
+Docker Compose todavía no lo incluye. Para ejecutarlo en local, arranca su base de datos y RabbitMQ:
+
+```bash
+docker run -d --name urbanpulse-db-context -p 127.0.0.1:5433:5432 -e POSTGRES_DB=urbanpulse_context -e POSTGRES_USER=urbanpulse_context -e POSTGRES_PASSWORD=urbanpulse_context postgis/postgis:17-3.5
+docker run -d --name urbanpulse-rabbitmq -p 127.0.0.1:5672:5672 -p 127.0.0.1:15672:15672 -e RABBITMQ_DEFAULT_USER=urbanpulse -e RABBITMQ_DEFAULT_PASS=urbanpulse rabbitmq:4.1-management-alpine
+cd src/context-service
+export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
+SERVER_PORT=8090 MANAGEMENT_SERVER_PORT=8091 ./mvnw spring-boot:run
+```
+
+Los puertos 8090 y 8091 evitan el choque con el backend y el panel. Swagger UI queda en `http://localhost:8090/swagger-ui.html` y acepta el token de un operador obtenido del backend. Al arrancar descarga los conjuntos del portal de datos abiertos; sin RabbitMQ funciona todo menos el cálculo de contextos nuevos.
+
+Usa un JDK 21 de Eclipse Temurin. El certificado del portal lo firma la FNMT, y algunos JDK, como el de Oracle, no incluyen esa autoridad: la recarga falla entonces con `SSLHandshakeException`.
 
 ## Aplicación móvil
 
@@ -212,6 +234,8 @@ cd src/backend
 ```
 
 Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, así que solo necesitan Docker en marcha, no una base de datos local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
+
+Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS y un RabbitMQ de Testcontainers y un portal simulado, así que no necesitan red.
 
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 

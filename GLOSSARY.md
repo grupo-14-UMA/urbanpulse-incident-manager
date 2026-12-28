@@ -50,6 +50,18 @@ _Evitar_: tipo, clase
 Imagen asociada a una incidencia. La API valida el fichero, guarda su contenido en el almacenamiento de fotos y conserva sus metadatos y referencia para mostrarla después.
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
+**Contexto** (`IncidentContext`):
+Elementos urbanos cercanos y tiempo que hacía cuando se registró una incidencia. Es una instantánea: no cambia aunque después cambien los datos de la ciudad.
+_Evitar_: entorno, enriquecimiento
+
+**Elemento urbano** (`DatasetFeature`):
+Objeto o suceso de la ciudad con localización, publicado en un conjunto de datos abiertos: un contenedor, un corte de tráfico.
+_Evitar_: activo, punto de interés
+
+**Conjunto de datos** (`Dataset`):
+Colección de elementos urbanos del portal de datos abiertos de Málaga que UrbanPulse copia y recarga con su propia frecuencia.
+_Evitar_: fuente, capa
+
 ### Actores
 
 **Usuario** (`User`):

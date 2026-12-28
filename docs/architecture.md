@@ -4,7 +4,7 @@ Este documento describe la arquitectura de UrbanPulse siguiendo el modelo C4. Di
 
 ## Visión general
 
-UrbanPulse es una plataforma para registrar, gestionar y analizar incidencias urbanas en Málaga. Tiene dos clientes: una aplicación móvil React Native con Expo para el ciudadano y el técnico, y un panel de gestión web con React para el operador, el administrador y el analista. Ambos usan un backend monolítico modular con Java 21 y Spring Boot 4, y PostgreSQL con PostGIS. Docker Compose proporciona el entorno local con la base de datos, el backend y el panel web. La aplicación móvil consume la API para mostrar, consultar y registrar incidencias. El panel ofrece un mapa y una lista de incidencias conectados con la API.
+UrbanPulse es una plataforma para registrar, gestionar y analizar incidencias urbanas en Málaga. Tiene dos clientes: una aplicación móvil React Native con Expo para el ciudadano y el técnico, y un panel de gestión web con React para el operador, el administrador y el analista. Ambos usan un backend monolítico modular con Java 21 y Spring Boot 4, y PostgreSQL con PostGIS. Un segundo servicio, el de contexto, tiene su propia base de datos y guarda los elementos urbanos cercanos a cada incidencia; todavía no forma parte de Docker Compose ni recibe eventos del backend. Docker Compose proporciona el entorno local con la base de datos, el backend y el panel web. La aplicación móvil consume la API para mostrar, consultar y registrar incidencias. El panel ofrece un mapa y una lista de incidencias conectados con la API.
 
 ## Nivel 1: Contexto del sistema
 
@@ -26,7 +26,7 @@ flowchart LR
     technician -->|Resuelve trabajos asignados<br/>aplicación móvil · prevista| urbanpulse
     staff -->|Panel web con mapa por área visible<br/>gestión funcional prevista| urbanpulse
     urbanpulse -->|Solicita teselas| osm
-    urbanpulse -.->|Enriquecimiento futuro| openData
+    urbanpulse -->|Recarga conjuntos de datos| openData
     urbanpulse -.->|Enriquecimiento futuro| weather
     urbanpulse -.->|Asistencia futura| ai
 ```
@@ -48,7 +48,7 @@ La aplicación móvil implementada autentica al usuario, renueva su sesión al a
 | Sistema | Uso | Estado |
 | --- | --- | --- |
 | OpenStreetMap, mediante teselas de `tile.openstreetmap.de` en móvil y el servicio estándar de teselas en web | Cartografía de la aplicación móvil y del panel de gestión, con atribución a OpenStreetMap | Usado por la aplicación móvil y el panel web |
-| Datos abiertos del Ayuntamiento de Málaga | Barrios, distritos, activos urbanos y otros datos de contexto | Previsto para versiones posteriores ([ADR-0008](adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md)) |
+| Datos abiertos del Ayuntamiento de Málaga | Contenedores de ropa y de aceite usados y cortes de tráfico, con licencia CC BY-SA 4.0 | Usado por el servicio de contexto ([ADR-0008](adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [ADR-0027](adr/0027-contexto-como-instantanea-por-incidencia.md)) |
 | OpenWeatherMap | Información meteorológica asociada a una incidencia | Aceptado ([ADR-0009](adr/0009-openweathermap-para-meteorologia.md)) |
 | Gemini / ChatGPT | Asistencia inteligente y análisis | Aceptado ([ADR-0010](adr/0010-gemini-y-chatgpt-como-ia-principal.md)) |
 
@@ -68,10 +68,14 @@ flowchart LR
         api[Backend API<br/>Java 21 · Spring Boot 4]
         db[(Base de datos<br/>PostgreSQL · PostGIS)]
         photos[(Volumen de fotografías<br/>Sistema de ficheros · Docker)]
+        ctx[Servicio de contexto<br/>Java 21 · Spring Boot 4]
+        dbctx[(Base de datos de contexto<br/>PostgreSQL · PostGIS)]
+        mq[[RabbitMQ<br/>previsto en Compose]]
     end
 
     osm[Teselas OpenStreetMap]
-    data[Fuentes de contexto<br/>Ayuntamiento · Meteorología · IA]
+    openData[Datos abiertos<br/>Ayuntamiento de Málaga]
+    data[Fuentes previstas<br/>Meteorología · IA]
 
     citizen --> mobile
     technician -.-> mobile
@@ -82,6 +86,10 @@ flowchart LR
     api -->|PhotoStorage| photos
     mobile -->|Teselas raster| osm
     web -->|Teselas raster| osm
+    api -.->|Eventos previstos| mq
+    mq -.->|ReportSubmitted · ReportSplit| ctx
+    ctx -->|JDBC| dbctx
+    ctx -->|Recarga periódica| openData
     api -.->|Integraciones futuras| data
 ```
 
@@ -98,6 +106,21 @@ Para desarrollo, `scripts/generate-synthetic-incidents.mjs` carga explícitament
 En el entorno local, Docker Compose publica el panel en el puerto `8081`, el backend en el puerto `8080` y PostgreSQL en el puerto `5432` por defecto. Nginx recibe las solicitudes del navegador y reenvía `/api/` al servicio `backend` dentro de la red de Compose. El backend se conecta a la base de datos mediante el nombre de servicio `db`. La aplicación móvil se inicia aparte con Expo. Para que un teléfono pueda acceder al backend, `EXPO_PUBLIC_API_URL` debe apuntar a la dirección de red del equipo que ejecuta Docker, no a `localhost`.
 
 Los dos clientes consumen la misma API REST mediante HTTP con JSON; la app móvil también envía fotografías con `multipart/form-data`. Los permisos dependen del rol, no de endpoints distintos por cliente ([ADR-0014](adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)). La aplicación móvil configura la URL con `EXPO_PUBLIC_API_URL` ([ADR-0003](adr/0003-react-native-con-expo-para-frontend.md)) y añade el token a las llamadas autenticadas. El token y los datos básicos de usuario se guardan en el almacenamiento seguro del dispositivo y se renuevan con `POST /api/auth/refresh` al arrancar. El panel configura el backend con `VITE_API_URL`, conserva su token en el almacenamiento local del navegador y lo renueva al abrirse. El backend permite CORS en `/api/**` para `MANAGEMENT_PANEL_ORIGIN`, cuyo valor local por defecto es `http://localhost:5173`.
+
+### Servicio de contexto
+
+Está en `src/context-service` ([ADR-0022](adr/0022-servicios-de-incidencias-contexto-y-auditoria.md), [ADR-0027](adr/0027-contexto-como-instantanea-por-incidencia.md)). Usa Java 21, Spring Boot 4 y SQL directo con `JdbcClient`, sin JPA, porque casi todo su trabajo son consultas espaciales. Nunca lee la base de datos del backend.
+
+- **Datos abiertos:** al arrancar y cada noche a las 04:00 (hora de Málaga) recarga los conjuntos cuya copia supera su frecuencia. Cada recarga sustituye el conjunto entero en una transacción; si falla, conserva la copia anterior, guarda el error y lo intenta de nuevo la noche siguiente. Un documento sin ningún elemento cuenta como fallo. Añadir otro conjunto GeoJSON es insertar una fila en `dataset`.
+- **Eventos:** consume `ReportSubmitted` con `newIncident: true` y `ReportSplit` de la cola `context.reports`, y guarda hasta 5 elementos por conjunto en un radio de 500 m. Un evento repetido no cambia nada. Uno que falla espera en `context.reports.retry` y, al quinto fallo, pasa a `context.reports.dlq` ([ADR-0023](adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md)).
+- **Sin RabbitMQ** el servicio sigue sano y responde a la API; el consumidor se reconecta solo.
+
+| Tabla | Contenido | Índices | Crecimiento |
+| --- | --- | --- | --- |
+| `dataset` | Configuración y última recarga de cada conjunto | Clave primaria | Unas pocas filas |
+| `dataset_feature` | Elementos urbanos con su geometría | GiST sobre `geom::geography` (el radio es en metros) y `dataset_id` | El tamaño de los conjuntos |
+| `incident_context` | Contexto de cada incidencia, con una copia de los elementos cercanos | Clave primaria `incident_id` | Una por incidencia, siempre leída por clave |
+| `processed_event` | Eventos ya procesados | Clave primaria y `processed_at` | Se purga a los 7 días |
 
 ## Nivel 3: Componentes del backend
 
@@ -150,6 +173,15 @@ La API REST expone estas rutas. La columna «Acceso» indica quién puede usarla
 Registro, inicio de sesión y renovación devuelven la misma respuesta: `{ token, expiresAt, user: { id, name, email, role } }`. Las respuestas de incidencias no exponen quién las registró. Las acciones devuelven 409 con «La incidencia está «Validada» y no admite esta acción.» (con la etiqueta del estado actual) cuando el estado no las permite, y 409 con «Otra persona ha cambiado esta incidencia. Recárgala e inténtalo de nuevo.» cuando otro cambio simultáneo se les adelanta. El ciclo de vida está en el [ADR-0019](adr/0019-ciclo-de-vida-de-la-incidencia.md).
 
 springdoc-openapi publica las operaciones y modelos en `http://localhost:8080/swagger-ui.html` y `http://localhost:8080/v3/api-docs`, que no requieren token. Swagger UI permite introducir el token con «Authorize».
+
+El servicio de contexto expone estas rutas en su propio puerto; Nginx todavía no las reenvía:
+
+| Método | Ruta | Acceso | Descripción |
+| --- | --- | --- | --- |
+| `GET` | `/api/context/incidents/{incidentId}` | Operador, Técnico, Administrador | Contexto de la incidencia: `{ status, weather, nearby: [{ dataset, type, name, distanceMeters }], attribution, computedAt }`. `nearby` va del más próximo al más lejano, con un máximo de 5 por conjunto. `weather` es nulo y `status`, `PARTIAL`, porque todavía no se consulta el tiempo. Devuelve 404 si aún no hay contexto. |
+| `GET` | `/api/context/datasets` | Operador, Administrador | Conjuntos configurados, con su licencia, número de elementos, última recarga y último error. |
+
+Valida los tokens que emite el backend con el mismo `JWT_SECRET`.
 
 ### Autenticación y roles
 
