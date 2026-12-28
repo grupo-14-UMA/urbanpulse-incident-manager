@@ -10,6 +10,7 @@ log_format json_access escape=json
 server {
     listen 80;
     server_name _;
+    absolute_redirect off;
     access_log /dev/stdout json_access;
     root /usr/share/nginx/html;
     index index.html;
@@ -21,6 +22,7 @@ server {
 
     location @service_unavailable {
         internal;
+        types { }
         default_type application/json;
         return 503 '{"message":"El servicio no está disponible en este momento.","errors":{}}';
     }
@@ -30,6 +32,7 @@ server {
         proxy_pass $upstream;
         proxy_intercept_errors on;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -40,6 +43,7 @@ server {
         proxy_pass $upstream;
         proxy_intercept_errors on;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -50,6 +54,7 @@ server {
         proxy_pass $upstream;
         proxy_intercept_errors on;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -67,6 +72,7 @@ server {
         proxy_pass $upstream;
         proxy_intercept_errors on;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -85,6 +91,7 @@ server {
         proxy_pass $upstream;
         proxy_intercept_errors on;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
@@ -103,6 +110,7 @@ server {
         proxy_pass $upstream;
         proxy_intercept_errors on;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

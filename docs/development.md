@@ -27,13 +27,12 @@ Variables de `.env`:
 | --- | --- | --- |
 | `DB_HOST` | Host de la base de datos para el backend | `localhost` |
 | `DB_PORT` | Puerto local (`127.0.0.1`) de la base de datos para el backend | `5432` |
-| `SERVER_PORT` | Puerto local (`127.0.0.1`) del backend | `8080` |
 | `POSTGRES_DB` | Nombre de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_USER` | Usuario de la base de datos (compartido con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
-| `SERVER_PORT` | Puerto HTTP del backend | `8080` |
+| `SERVER_PORT` | Puerto HTTP del backend en `127.0.0.1`, solo para desarrollo local | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto interno del backend para health, info y métricas; no se publica al host | `8081` |
 | `LOG_LEVEL` | Nivel de log del código propio del backend (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`); ver [logs del backend](observability.md#logs) | `INFO` |
 | `PHOTOS_DIR` | Carpeta local donde el backend guarda las fotografías cuando se ejecuta fuera de Docker | `./data/photos` |
