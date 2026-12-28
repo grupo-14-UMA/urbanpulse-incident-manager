@@ -6,12 +6,10 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -38,6 +36,7 @@ public class IncidentPhotoService {
 	private final IncidentRepository incidentRepository;
 	private final AttachmentRepository attachmentRepository;
 	private final PhotoStorage photoStorage;
+	private final PhotoDiscarder photoDiscarder;
 	private final BusinessMetrics businessMetrics;
 	private final Duration uploadTimeLimit;
 	private final TransactionTemplate readTransaction;
@@ -47,12 +46,14 @@ public class IncidentPhotoService {
 			IncidentRepository incidentRepository,
 			AttachmentRepository attachmentRepository,
 			PhotoStorage photoStorage,
+			PhotoDiscarder photoDiscarder,
 			BusinessMetrics businessMetrics,
 			PlatformTransactionManager transactionManager,
 			@Value("${urbanpulse.storage.upload-time-limit}") Duration uploadTimeLimit) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
 		this.photoStorage = photoStorage;
+		this.photoDiscarder = photoDiscarder;
 		this.businessMetrics = businessMetrics;
 		this.uploadTimeLimit = uploadTimeLimit;
 		this.readTransaction = new TransactionTemplate(transactionManager);
@@ -79,7 +80,7 @@ public class IncidentPhotoService {
 			saved = this.writeTransaction.execute(status -> saveAll(incidentId, photos, caller));
 		}
 		catch (RuntimeException exception) {
-			discard(keysToDiscard);
+			this.photoDiscarder.discard(keysToDiscard);
 			throw exception;
 		}
 
@@ -181,30 +182,6 @@ public class IncidentPhotoService {
 						incident, photo.storageKey(), photo.contentType(), photo.content().length)))
 				.map(attachment -> toResponse(incidentId, attachment))
 				.toList();
-	}
-
-	/** Runs apart from the request: the caller already waited for the upload and must not wait for the clean-up. */
-	private void discard(List<String> storageKeys) {
-		if (storageKeys.isEmpty()) {
-			return;
-		}
-		Map<String, String> requestContext = MDC.getCopyOfContextMap();
-		Thread.ofVirtual().name("photo-discard").start(() -> {
-			if (requestContext != null) {
-				MDC.setContextMap(requestContext);
-			}
-			for (String storageKey : storageKeys) {
-				try {
-					this.photoStorage.delete(storageKey);
-				}
-				catch (RuntimeException exception) {
-					log.atWarn().setMessage("Orphan photo left in storage")
-							.addKeyValue("storageKey", storageKey)
-							.addKeyValue("errorType", exception.getClass().getSimpleName())
-							.log();
-				}
-			}
-		});
 	}
 
 	private static byte[] readBytes(MultipartFile file) {

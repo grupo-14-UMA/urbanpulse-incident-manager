@@ -113,7 +113,7 @@ Estas son todas las líneas que escribe el backend.
 | INFO | `IncidentPhotoService.upload` | `Incident photo stored` | `incidentId`, `photoId`, `contentType`, `sizeBytes` |
 | INFO | `AuthService.register` | `Citizen registered` | `userId`, `email` |
 | WARN | `CloudinaryPhotoStorage`, al arrancar | `Photo storage not configured` | `reason` (falta `CLOUDINARY_URL` o no es válida) |
-| WARN | `IncidentPhotoService`, al deshacer una subida | `Orphan photo left in storage` | `storageKey`, `errorType` |
+| WARN | `PhotoDiscarder`, al deshacer una subida | `Orphan photo left in storage` | `storageKey`, `reason` (`queue_full`, `shutdown` o la clase del error) |
 | WARN | `RequestLog.rejected` | `Request rejected` | `method`, `path`, `status`, `errorType`, `userId` y `role` si hay usuario autenticado, y el contexto del error (`fields`, `incidentId`, `currentStatus`, `email`, `reason`) |
 | ERROR | `RequestLog.failed` | `Request failed` | `method`, `path`, `status` (500), `errorType` y la excepción |
 | DEBUG | `RequestLog.unauthenticated` | `Request unauthenticated` | `method`, `path` |
