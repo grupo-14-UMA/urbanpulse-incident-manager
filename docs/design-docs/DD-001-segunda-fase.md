@@ -404,7 +404,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 **Eventos (RabbitMQ)**
 
 - Un *topic exchange* `urbanpulse.events`, con el tipo de evento como clave de enrutado.
-- La cola `audit.events` se enlaza a `#` (todos los eventos); la cola `context.reports` se enlaza a `ReportSubmitted` y a `ReportSplit`, los dos que crean incidencias. Cada cola tiene su cola de fallidos (`*.dlq`).
+- La cola `audit.events` se enlaza a `#` (todos los eventos); la cola `context.reports` se enlaza a `ReportSubmitted` y a `ReportSplit`, los dos que crean incidencias. Cada cola tiene su cola de fallidos (`*.dlq`). La de contexto tiene además una cola de reintento, `context.reports.retry`, donde un evento que falla espera antes de volver.
 - Sobre común, JSON:
 
 ```json
@@ -437,7 +437,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 - **Versionado:** un cambio incompatible crea `version: 2` y los consumidores aceptan las dos durante la transición. Añadir campos no cambia la versión.
 - **Idempotencia:** entrega al menos una vez. Auditoría descarta los duplicados por la restricción única de `event_id`; contexto, por la clave primaria `incident_id`.
 - **Correlación:** `requestId` es el identificador (`X-Request-Id`) de la petición que originó el evento; se guarda con él en el outbox. Es nulo si el evento no viene de una petición. Solo sirve para seguirla en los logs: no detecta duplicados, porque una petición puede generar varios eventos y un reintento puede llegar con otro identificador.
-- **Orden:** una única cola por consumidor con un solo consumidor activo conserva el orden de publicación. Auditoría ordena siempre por `occurredAt`, no por orden de llegada.
+- **Orden:** una única cola por consumidor con un solo consumidor activo conserva el orden de publicación, salvo en los eventos que contexto reintenta, donde el orden no importa. Auditoría ordena siempre por `occurredAt`, no por orden de llegada.
 - **Acciones administrativas (N3):** cuando existan, se añaden al catálogo con `incidentId` nulo.
 
 ### 7.3. Modelo y gestión de datos
@@ -493,7 +493,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Servicio de auditoría | No se registran cambios mientras está caído. | Los eventos esperan en la cola. Su dashboard devuelve 503 desde Nginx. Las operaciones no se ven afectadas (E8). |
 | Redis | No hay caché meteorológica. | Timeout corto (500 ms). Se trata como un fallo de caché: se llama directamente a OpenWeatherMap y se sigue calculando el contexto. La métrica `context.weather.cache{error}` y un log `WARN` lo muestran; el riesgo es gastar más cupo mientras dure (RQ09). |
 | Servicio de contexto | No se enriquece. | Los eventos esperan en la cola. El panel muestra «Contexto no disponible». |
-| Evento que siempre falla | Bloquearía la cola. | Tras 5 intentos pasa a la cola de fallidos, con una métrica y un log `ERROR`. Se reprocesa a mano. |
+| Evento que siempre falla | Bloquearía la cola. | Contexto espera 30 s entre intentos en una cola de reintento, sin parar los demás eventos. Tras 5 intentos pasa a la cola de fallidos, con una métrica y un log `ERROR`. Se reprocesa a mano. |
 | Duplicados | El broker entrega dos veces. | Restricciones únicas en los consumidores (7.2). |
 | BD de incidencias | Cae el servicio principal. | No se mitiga en esta fase porque hay una sola instancia (R-5). |
 
@@ -634,6 +634,9 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
   - Las fotos se descargan con la URL de la API de Cloudinary, la única que caduca sin un plan de pago (6.8).
   - Se añaden el intento de despliegue en AWS, los 12 factores y la adaptación de las pruebas de carga (7.6 y 9).
   - La topología incluye Redis y conserva los nombres de los contenedores que ya existen (7.6).
+- **Ajustes al implementar el servicio de contexto (#194):**
+  - Los eventos que fallan esperan en una cola de reintento de RabbitMQ (7.2, 7.4, ADR-0023).
+  - Los conjuntos iniciales son ropa usada, aceite usado y cortes de tráfico; de los cortes se muestran todos, sin filtrar por vigencia (6.12, ADR-0027).
 - **Decisiones registradas:** [ADR-0022](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) a [ADR-0027](../adr/0027-contexto-como-instantanea-por-incidencia.md) (sección 8).
 - **Diferencias observadas tras implementar:** pendiente.
 
