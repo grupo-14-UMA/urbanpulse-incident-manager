@@ -17,6 +17,16 @@ BEGIN
     END IF;
 END $$;
 
+-- UUIDv7 with the given instant: 48 bits of milliseconds, the version, and the rest from md5(seed),
+-- so that the same input gives the same ids. PostgreSQL 17 has no uuidv7().
+CREATE FUNCTION pg_temp.synthetic_uuidv7(instant timestamptz, seed text) RETURNS uuid
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+    SELECT (lpad(to_hex(floor(extract(epoch FROM instant) * 1000)::bigint), 12, '0')
+        || '7' || substr(hash, 1, 3)
+        || '8' || substr(hash, 4, 15))::uuid
+    FROM (SELECT md5(seed) AS hash) AS hashed
+$$;
+
 CREATE TEMP TABLE synthetic_incident_actors ON COMMIT DROP AS
 SELECT (SELECT id FROM "User" WHERE role_id = 2 ORDER BY id LIMIT 1) AS operator_id,
        ARRAY(SELECT id FROM "User" WHERE role_id = 3 ORDER BY id) AS technician_ids,
@@ -36,8 +46,9 @@ BEGIN
     END IF;
 END $$;
 
-INSERT INTO "User" ("name", "email", "password_hash", "role_id")
-SELECT 'Ciudadano sintético ' || lpad(reporter_number::text, 6, '0'),
+INSERT INTO "User" ("id", "name", "email", "password_hash", "role_id")
+SELECT pg_temp.synthetic_uuidv7(generated_at, 'user-' || reporter_number),
+       'Ciudadano sintético ' || lpad(reporter_number::text, 6, '0'),
        'ciudadano.sintetico.' || lpad(reporter_number::text, 6, '0') || '@urbanpulse.test',
        '$2a$10$81bKAfcH6R4F6TNHkF9vJenOf9oSWT5NiW070c5HO/UyMJiI2QpP.',
        1
@@ -49,7 +60,7 @@ CROSS JOIN LATERAL generate_series(
 ON CONFLICT ("email") DO NOTHING;
 
 CREATE TEMP TABLE synthetic_incident_reporters ON COMMIT DROP AS
-SELECT row_number() OVER (ORDER BY id)::integer AS reporter_number,
+SELECT row_number() OVER (ORDER BY email)::integer AS reporter_number,
        id AS reporter_id
 FROM "User"
 WHERE role_id = 1
@@ -151,7 +162,7 @@ dated AS (
            END AS updated_at
     FROM timed
 )
-SELECT nextval(pg_get_serial_sequence('"Incident"', 'id'))::integer AS incident_id,
+SELECT pg_temp.synthetic_uuidv7(created_at, 'incident-' || sequence_number) AS incident_id,
        sequence_number,
        status_id,
        category_id,
@@ -210,9 +221,12 @@ SELECT incident_id,
 FROM synthetic_incident_rows;
 
 INSERT INTO "StatusChange" (
-    incident_id, previous_status_id, new_status_id, changed_by_id, changed_at, note
+    id, incident_id, previous_status_id, new_status_id, changed_by_id, changed_at, note
 )
-SELECT incident_id, NULL, 1, reporter_id, created_at, NULL
+SELECT pg_temp.synthetic_uuidv7(changed_at, 'status-' || new_status_id || '-' || incident_id),
+       incident_id, previous_status_id, new_status_id, changed_by_id, changed_at, note
+FROM (
+SELECT incident_id, NULL::integer, 1, reporter_id, created_at, NULL
 FROM synthetic_incident_rows
 UNION ALL
 SELECT incident_id, 1, 2, operator_id,
@@ -251,7 +265,8 @@ WHERE status_id IN (5, 6)
 UNION ALL
 SELECT incident_id, 5, 6, assignee_id, updated_at, 'Reparación sintética completada.'
 FROM synthetic_incident_rows
-WHERE status_id = 6;
+WHERE status_id = 6
+) AS changes(incident_id, previous_status_id, new_status_id, changed_by_id, changed_at, note);
 
 ANALYZE "Incident";
 ANALYZE "StatusChange";

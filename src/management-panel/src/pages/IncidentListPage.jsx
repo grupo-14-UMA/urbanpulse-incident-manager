@@ -248,7 +248,7 @@ export default function IncidentListPage() {
                       <Link className="incident-title-link" to={`/incidents/${incident.id}`}>
                         {incident.title}
                       </Link>
-                      <small>#{incident.id.toString().padStart(4, '0')}</small>
+                      <small>#{incident.id.slice(-8)}</small>
                     </td>
                     <td>{CATEGORY_LABELS[incident.categoryName] || incident.categoryName || 'Sin categoría'}</td>
                     <td><span className={`incident-status status-${incident.status.toLowerCase()}`}>{STATUS_LABELS[incident.status] || incident.status}</span></td>

@@ -116,7 +116,7 @@ export async function getTechnicians({ limit = 200, signal } = {}) {
   const boundedLimit = Math.min(Math.max(Number(limit) || 200, 1), 200);
   const technicians = await apiRequest('/api/technicians?limit=' + boundedLimit, { signal });
   if (!Array.isArray(technicians) || technicians.some((technician) =>
-    !technician || typeof technician.id !== 'number' || typeof technician.name !== 'string')) {
+    !technician || typeof technician.id !== 'string' || typeof technician.name !== 'string')) {
     throw new Error('La API devolvió una lista de técnicos no válida.');
   }
   return technicians;

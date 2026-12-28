@@ -75,7 +75,7 @@ class IncidentTimestampsTests {
 			.returnResult()
 			.getResponseBody();
 
-		assertThat(listed.incidents()).filteredOn((incident) -> incident.id().equals(created.get("id")))
+		assertThat(listed.incidents()).filteredOn((incident) -> incident.id().toString().equals(created.get("id")))
 			.singleElement()
 			.extracting(IncidentResponse::createdAt)
 			.isEqualTo(Instant.parse(createdAt.toString()));

@@ -71,7 +71,7 @@ WHERE status_id = 2 ORDER BY created_at DESC, id DESC
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT incident.* FROM "Incident" incident
 WHERE incident."status_id" = 2
-  AND (incident."created_at", incident."id") < (:'cursor_created_at', :cursor_id)
+  AND (incident."created_at", incident."id") < (:'cursor_created_at', :'cursor_id')
 ORDER BY incident."created_at" DESC, incident."id" DESC
 LIMIT 21;
 SQL

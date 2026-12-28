@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
@@ -64,8 +65,8 @@ class IncidentAccessApiTests {
 
 		assertThat(created).isNotNull();
 		// The API does not expose the reporter until "my incidents" (#67), so read it from the table.
-		Integer reporterId = this.jdbcTemplate.queryForObject(
-				"SELECT reporter_id FROM \"Incident\" WHERE id = ?", Integer.class, created.id());
+		UUID reporterId = this.jdbcTemplate.queryForObject(
+				"SELECT reporter_id FROM \"Incident\" WHERE id = ?", UUID.class, created.id());
 		assertThat(reporterId).isEqualTo(citizen.user().id());
 	}
 
@@ -127,7 +128,7 @@ class IncidentAccessApiTests {
 	@Test
 	void technicianLoadsOnlyTheirAssignedOpenIncidents() {
 		LifecycleDriver flow = new LifecycleDriver(this.client);
-		int assignedId = flow.assigned();
+		UUID assignedId = flow.assigned();
 
 		this.client.get()
 			.uri("/api/incidents/assigned?page=0&size=1")
@@ -137,7 +138,7 @@ class IncidentAccessApiTests {
 			.expectBody()
 			.jsonPath("$.page").isEqualTo(0)
 			.jsonPath("$.size").isEqualTo(1)
-			.jsonPath("$.incidents[?(@.id == " + assignedId + ")].status")
+			.jsonPath("$.incidents[?(@.id == '" + assignedId + "')].status")
 			.isEqualTo(List.of(IncidentStatus.ASSIGNED.name()));
 	}
 

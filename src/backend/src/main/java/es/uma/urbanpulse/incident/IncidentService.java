@@ -110,7 +110,8 @@ public class IncidentService {
 				userRepository.getReferenceById(caller.userId()));
 
 		Incident saved = incidentRepository.save(incident);
-		statusChangeRepository.save(new StatusChange(
+		// Flushed here, so that a rejected insert is never counted or logged as created.
+		statusChangeRepository.saveAndFlush(new StatusChange(
 				saved, null, IncidentStatus.REPORTED, saved.getReporter(), saved.getCreatedAt(), null));
 		businessMetrics.incidentCreated(category == null ? "uncategorized" : category.getName());
 		log.atInfo().setMessage("Incident created")
@@ -186,7 +187,7 @@ public class IncidentService {
 	}
 
 	@Transactional(readOnly = true)
-	public IncidentResponse findById(Integer id, TokenSubject caller) {
+	public IncidentResponse findById(UUID id, TokenSubject caller) {
 		Incident incident = load(id);
 		verifyReadPermission(incident, caller);
 		List<IncidentPhotoResponse> photos = attachmentRepository.findByIncidentIdOrderByIdAsc(id).stream()
@@ -201,15 +202,10 @@ public class IncidentService {
 			throw new IncidentAccessDeniedException();
 		}
 		int boundedSize = Math.min(size, MAX_ASSIGNED_PAGE_SIZE);
-		Pageable request = PageRequest.of(page, boundedSize + 1);
-		List<Incident> loaded = incidentRepository.findByAssignee_IdAndStatusInOrderByCreatedAtDesc(
-				caller.userId(), IncidentStatus.ACTIVE, request);
-		boolean hasMore = loaded.size() > boundedSize;
-		List<IncidentResponse> incidents = loaded.stream()
-				.limit(boundedSize)
-				.map(incident -> toResponse(incident, caller))
-				.toList();
-		return new AssignedIncidentPageResponse(incidents, page, boundedSize, hasMore);
+		Slice<Incident> loaded = incidentRepository.findByAssignee_IdAndStatusInOrderByCreatedAtDescIdDesc(
+				caller.userId(), IncidentStatus.ACTIVE, PageRequest.of(page, boundedSize));
+		List<IncidentResponse> incidents = loaded.map(incident -> toResponse(incident, caller)).getContent();
+		return new AssignedIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
 	}
 
 	/** One bounded page of the incidents reported by the citizen, newest first, every status included. */
@@ -231,7 +227,7 @@ public class IncidentService {
 
 	@Transactional
 	public List<IncidentPhotoResponse> uploadPhotos(
-			Integer incidentId,
+			UUID incidentId,
 			List<MultipartFile> files,
 			TokenSubject caller) {
 		Incident incident = incidentRepository.findByIdForUpdate(incidentId)
@@ -290,7 +286,7 @@ public class IncidentService {
 	}
 
 	@Transactional(readOnly = true)
-	public StoredPhotoContent loadPhoto(Integer incidentId, Integer photoId, TokenSubject caller) {
+	public StoredPhotoContent loadPhoto(UUID incidentId, UUID photoId, TokenSubject caller) {
 		Incident incident = incidentRepository.findById(incidentId)
 				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
 		verifyReadPermission(incident, caller);
@@ -310,7 +306,7 @@ public class IncidentService {
 
 	/** REPORTED to VALIDATED, setting the priority in the same step when given. */
 	@Transactional
-	public IncidentResponse validate(Integer id, ValidateIncidentRequest request, TokenSubject caller) {
+	public IncidentResponse validate(UUID id, ValidateIncidentRequest request, TokenSubject caller) {
 		String justification = blankToNull(request.priorityJustification());
 		// A body error, so it comes before the 404.
 		if (justification != null && request.priority() == null) {
@@ -323,7 +319,7 @@ public class IncidentService {
 	}
 
 	@Transactional
-	public IncidentResponse reject(Integer id, RejectIncidentRequest request, TokenSubject caller) {
+	public IncidentResponse reject(UUID id, RejectIncidentRequest request, TokenSubject caller) {
 		Incident incident = load(id);
 		IncidentStatus previous = incident.getStatus();
 		incident.reject();
@@ -331,7 +327,7 @@ public class IncidentService {
 	}
 
 	@Transactional
-	public IncidentResponse assign(Integer id, AssignIncidentRequest request, TokenSubject caller) {
+	public IncidentResponse assign(UUID id, AssignIncidentRequest request, TokenSubject caller) {
 		Incident incident = load(id);
 		incident.requireAssignable();
 		User technician = userRepository.findById(request.technicianId())
@@ -343,7 +339,7 @@ public class IncidentService {
 	}
 
 	@Transactional
-	public IncidentResponse start(Integer id, TokenSubject caller) {
+	public IncidentResponse start(UUID id, TokenSubject caller) {
 		Incident incident = load(id);
 		requireAssignee(incident, caller);
 		IncidentStatus previous = incident.getStatus();
@@ -352,7 +348,7 @@ public class IncidentService {
 	}
 
 	@Transactional
-	public IncidentResponse resolve(Integer id, ResolveIncidentRequest request, TokenSubject caller) {
+	public IncidentResponse resolve(UUID id, ResolveIncidentRequest request, TokenSubject caller) {
 		Incident incident = load(id);
 		requireAssignee(incident, caller);
 		IncidentStatus previous = incident.getStatus();
@@ -362,7 +358,7 @@ public class IncidentService {
 
 	/** Changes the priority of accepted, open work. Only status changes are audited, so no history entry. */
 	@Transactional
-	public IncidentResponse changePriority(Integer id, ChangePriorityRequest request, TokenSubject caller) {
+	public IncidentResponse changePriority(UUID id, ChangePriorityRequest request, TokenSubject caller) {
 		Incident incident = load(id);
 		IncidentPriority previous = incident.getPriority();
 		incident.changePriority(request.priority(), blankToNull(request.justification()));
@@ -378,7 +374,7 @@ public class IncidentService {
 
 	/** The complete history of an incident, oldest first. Never exposes who made a change, only their role. */
 	@Transactional(readOnly = true)
-	public List<StatusChangeResponse> findHistory(Integer id, TokenSubject caller) {
+	public List<StatusChangeResponse> findHistory(UUID id, TokenSubject caller) {
 		Incident incident = incidentRepository.findById(id)
 				.orElseThrow(() -> new IncidentNotFoundException(id));
 		boolean allowed = switch (caller.role()) {
@@ -399,7 +395,7 @@ public class IncidentService {
 				.toList();
 	}
 
-	private Incident load(Integer id) {
+	private Incident load(UUID id) {
 		return incidentRepository.findById(id).orElseThrow(() -> new IncidentNotFoundException(id));
 	}
 
@@ -422,7 +418,8 @@ public class IncidentService {
 
 	private IncidentResponse recordChange(Incident incident, IncidentStatus previous, String note,
 			TokenSubject caller) {
-		statusChangeRepository.save(new StatusChange(incident, previous, incident.getStatus(),
+		// Flushed here, so that a rejected write is never counted or logged as a change.
+		statusChangeRepository.saveAndFlush(new StatusChange(incident, previous, incident.getStatus(),
 				userRepository.getReferenceById(caller.userId()), Instant.now().truncatedTo(ChronoUnit.MILLIS), note));
 		businessMetrics.incidentStatusChanged(previous.name(), incident.getStatus().name());
 		log.atInfo().setMessage("Incident status changed")
@@ -510,7 +507,7 @@ public class IncidentService {
 		}
 	}
 
-	private static IncidentPhotoResponse toPhotoResponse(Integer incidentId, Attachment attachment) {
+	private static IncidentPhotoResponse toPhotoResponse(UUID incidentId, Attachment attachment) {
 		return new IncidentPhotoResponse(
 				attachment.getId(),
 				"/api/incidents/" + incidentId + "/photos/" + attachment.getId(),

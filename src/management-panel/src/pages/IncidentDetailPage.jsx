@@ -136,6 +136,7 @@ export default function IncidentDetailPage() {
             <div><dt>Justificación</dt><dd>{incident.priorityJustification}</dd></div>
           )}
           <div><dt>Fecha de registro</dt><dd>{formatDate(incident.createdAt)}</dd></div>
+          <div><dt>Identificador</dt><dd>{incident.id}</dd></div>
           <div><dt>Coordenadas</dt><dd>{incident.latitude.toFixed(5)}, {incident.longitude.toFixed(5)}</dd></div>
           {incident.assignee?.name && (
             <div><dt>Técnico asignado</dt><dd>{incident.assignee.name}</dd></div>

@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incident;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.stereotype.Repository;
 
@@ -102,8 +103,8 @@ public class IncidentRepositoryImpl implements IncidentCursorRepository {
 		if (incidents.isEmpty()) {
 			return incidents;
 		}
-		List<Integer> ids = incidents.stream().map(Incident::getId).toList();
-		Map<Integer, Incident> originallySelected = new HashMap<>();
+		List<UUID> ids = incidents.stream().map(Incident::getId).toList();
+		Map<UUID, Incident> originallySelected = new HashMap<>();
 		incidents.forEach(incident -> originallySelected.put(incident.getId(), incident));
 		List<Incident> hydrated = entityManager.createQuery("""
 				SELECT incident FROM Incident incident
@@ -113,7 +114,7 @@ public class IncidentRepositoryImpl implements IncidentCursorRepository {
 				""", Incident.class)
 				.setParameter("ids", ids)
 				.getResultList();
-		Map<Integer, Incident> byId = new HashMap<>();
+		Map<UUID, Incident> byId = new HashMap<>();
 		hydrated.forEach(incident -> byId.put(incident.getId(), incident));
 		return ids.stream().map(id -> byId.getOrDefault(id, originallySelected.get(id))).toList();
 	}

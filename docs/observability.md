@@ -63,7 +63,7 @@ El log del backend es el log técnico de la aplicación: lo escribe Spring Boot 
 Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/ecs/current/index.html) (*Elastic Common Schema*), generado por el *structured logging* de Spring Boot (`logging.structured.format.console: ecs`). La salida es JSON en todos los entornos, también en local.
 
 ```json
-{"@timestamp":"2026-12-03T14:10:00.097Z","log":{"level":"INFO","logger":"es.uma.urbanpulse.incident.IncidentService"},"process":{"pid":1,"thread":{"name":"http-nio-8080-exec-2"}},"service":{"name":"urbanpulse-backend"},"message":"Incident created","incidentId":42,"categoryId":3,"userId":7,"requestId":"5f0c…","ecs":{"version":"8.11"}}
+{"@timestamp":"2026-12-03T14:10:00.097Z","log":{"level":"INFO","logger":"es.uma.urbanpulse.incident.IncidentService"},"process":{"pid":1,"thread":{"name":"http-nio-8080-exec-2"}},"service":{"name":"urbanpulse-backend"},"message":"Incident created","incidentId":"019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc","categoryId":3,"userId":"019b5c3a-02f4-7b19-a6d3-0c5e8f7a1b24","requestId":"5f0c…","ecs":{"version":"8.11"}}
 ```
 
 - `@timestamp`, `log.level`, `log.logger`, `process` y `service` los pone Spring Boot.
@@ -146,7 +146,7 @@ Cualquier otro logger se ajusta con `logging.level.<paquete>` en `application.ya
 El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de los ficheros del panel como de las llamadas que reenvía a `/api/`:
 
 ```json
-{"@timestamp":"2026-12-26T18:08:06+00:00","method":"GET","path":"/api/incidents/42","status":200,"requestId":"5f0c…"}
+{"@timestamp":"2026-12-26T18:08:06+00:00","method":"GET","path":"/api/incidents/019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc","status":200,"requestId":"5f0c…"}
 ```
 
 `requestId` es el que devuelve el backend en `X-Request-Id`; queda vacío si la petición no llega al backend o este no responde. No se registran la IP del cliente ni la *query string*, que en el mapa contiene coordenadas. El formato está en `src/management-panel/nginx.conf`.
@@ -213,7 +213,7 @@ Desde la raíz del repositorio, prepara primero los dumps:
 scripts/bench/prepare.sh
 ```
 
-`prepare.sh` crea una base vacía para cada tamaño (1k, 10k, 100k y 1M incidencias), aplica las migraciones, añade usuarios de benchmark, ejecuta el generador sintético y guarda un `pg_dump -Fc` en `data/bench/`. Se pueden pasar tamaños concretos, por ejemplo `scripts/bench/prepare.sh 1m` para preparar solo el conjunto requerido por exp2. Esa carpeta está ignorada por Git. Los scripts usan los puertos 15432, 18080, 18081, 19090 y 13000 para no interferir con el entorno habitual. Solo se debe ejecutar sobre el proyecto Docker aislado `urbanpulse-bench`. Al terminar, detén y elimina sus contenedores con `docker compose -f docker-compose.yml -f docker-compose.benchmark.yml -p urbanpulse-bench down`.
+`prepare.sh` crea una base vacía para cada tamaño (1k, 10k, 100k y 1M incidencias), aplica las migraciones, añade usuarios de benchmark, ejecuta el generador sintético y guarda un `pg_dump -Fc` en `data/bench/`. Se pueden pasar tamaños concretos, por ejemplo `scripts/bench/prepare.sh 1m` para preparar solo el conjunto requerido por exp2. Un dump solo sirve para el esquema con el que se creó. Si es anterior a los identificadores UUID, no se puede restaurar, y la plantilla de base de datos que los scripts guardan a partir de él pierde las incidencias al aplicarse la migración V11. En ese caso, vuelve a ejecutar `prepare.sh`, que regenera el dump y borra la plantilla. Esa carpeta está ignorada por Git. Los scripts usan los puertos 15432, 18080, 18081, 19090 y 13000 para no interferir con el entorno habitual. Solo se debe ejecutar sobre el proyecto Docker aislado `urbanpulse-bench`. Al terminar, detén y elimina sus contenedores con `docker compose -f docker-compose.yml -f docker-compose.benchmark.yml -p urbanpulse-bench down`.
 
 Después de preparar los dumps, levanta la observabilidad dentro del mismo proyecto Compose del benchmark. Así Grafana consulta el Prometheus que recibe el remote write de k6 y cAdvisor observa los contenedores de ese mismo proyecto:
 

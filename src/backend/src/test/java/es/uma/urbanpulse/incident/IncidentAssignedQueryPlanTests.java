@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incident;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,14 +33,14 @@ class IncidentAssignedQueryPlanTests {
 	void prepareSyntheticDataset() {
 		jdbcTemplate.update("DELETE FROM \"StatusChange\"");
 		jdbcTemplate.update("DELETE FROM \"Incident\"");
-		Integer technicianId = jdbcTemplate.queryForObject(
-				"SELECT id FROM \"User\" WHERE email = 'tecnico1@urbanpulse.test'", Integer.class);
+		UUID technicianId = jdbcTemplate.queryForObject(
+				"SELECT id FROM \"User\" WHERE email = 'tecnico1@urbanpulse.test'", UUID.class);
 		jdbcTemplate.update("""
-				INSERT INTO "Incident" (title, description, location, status_id, assignee_id, created_at, updated_at)
-				SELECT 'assigned-query-' || sample.id, 'synthetic benchmark row',
+				INSERT INTO "Incident" (id, title, description, location, status_id, assignee_id, created_at, updated_at)
+				SELECT gen_random_uuid(), 'assigned-query-' || sample.id, 'synthetic benchmark row',
 					ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326),
 					CASE WHEN sample.id <= 18000 THEN 5 ELSE 6 END,
-					CASE WHEN sample.id <= 18000 THEN ? ELSE NULL END,
+					CASE WHEN sample.id <= 18000 THEN ?::uuid ELSE NULL END,
 					now() - (sample.id || ' seconds')::interval,
 					now() - (sample.id || ' seconds')::interval
 				FROM generate_series(1, 20000) AS sample(id)
@@ -49,8 +50,8 @@ class IncidentAssignedQueryPlanTests {
 
 	@Test
 	void assignedQueueUsesItsIndexAgainstASequentialScanBaseline() {
-		Integer technicianId = jdbcTemplate.queryForObject(
-				"SELECT id FROM \"User\" WHERE email = 'tecnico1@urbanpulse.test'", Integer.class);
+		UUID technicianId = jdbcTemplate.queryForObject(
+				"SELECT id FROM \"User\" WHERE email = 'tecnico1@urbanpulse.test'", UUID.class);
 		List<String> baseline = explain(technicianId, true);
 		List<String> indexed = explain(technicianId, false);
 
@@ -59,14 +60,14 @@ class IncidentAssignedQueryPlanTests {
 		assertThat(executionTime(indexed)).isLessThan(executionTime(baseline));
 	}
 
-	private List<String> explain(Integer technicianId, boolean disableIndexScans) {
+	private List<String> explain(UUID technicianId, boolean disableIndexScans) {
 		return jdbcTemplate.execute((ConnectionCallback<List<String>>) connection -> {
 			try (var settings = connection.createStatement()) {
 				settings.execute("SET enable_indexscan = " + (!disableIndexScans));
 				settings.execute("SET enable_bitmapscan = " + (!disableIndexScans));
 			}
 			try (var statement = connection.prepareStatement("EXPLAIN (ANALYZE, BUFFERS) " + ASSIGNED_INCIDENT_QUERY)) {
-				statement.setInt(1, technicianId);
+				statement.setObject(1, technicianId);
 				try (var result = statement.executeQuery()) {
 					List<String> plan = new java.util.ArrayList<>();
 					while (result.next()) {

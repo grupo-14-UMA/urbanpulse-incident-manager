@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -87,7 +88,9 @@ class IncidentPhotoApiTests {
 				.returnResult()
 				.getResponseBody();
 
+		assertThat(incident.id().version()).isEqualTo(7);
 		assertThat(uploaded).hasSize(3);
+		assertThat(uploaded).allSatisfy(photo -> assertThat(photo.id().version()).isEqualTo(7));
 		assertThat(uploaded).extracting(IncidentPhotoResponse::contentType)
 				.containsExactly("image/jpeg", "image/png", "image/webp");
 		assertThat(uploaded).extracting(IncidentPhotoResponse::sizeBytes)
@@ -308,7 +311,7 @@ class IncidentPhotoApiTests {
 	@Test
 	void technicianCanAttachResolutionPhoto() {
 		LifecycleDriver flow = new LifecycleDriver(this.client);
-		int incidentId = flow.inProgress();
+		UUID incidentId = flow.inProgress();
 
 		MultiValueMap<String, Object> multipart = new LinkedMultiValueMap<>();
 		multipart.add("photos", filePart("reparacion.jpg", MediaType.IMAGE_JPEG, SAMPLE_JPEG));
@@ -333,7 +336,7 @@ class IncidentPhotoApiTests {
 	@Test
 	void technicianCannotAttachPhotosToAnIncidentAssignedToSomeoneElse() {
 		LifecycleDriver flow = new LifecycleDriver(this.client);
-		int incidentId = flow.inProgress();
+		UUID incidentId = flow.inProgress();
 		AuthResponse otherTechnician = login(this.client, TECHNICIAN_2_EMAIL);
 
 		MultiValueMap<String, Object> multipart = new LinkedMultiValueMap<>();

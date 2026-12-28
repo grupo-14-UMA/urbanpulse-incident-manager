@@ -41,6 +41,20 @@ class ApiDocumentationTests {
 	}
 
 	@Test
+	void documentsEntityIdsAsUuids() {
+		this.client.get()
+			.uri("/v3/api-docs")
+			.exchange()
+			.expectStatus()
+			.isOk()
+			.expectBody()
+			.jsonPath("$.paths['/api/incidents/{id}'].get.parameters[0].schema.format").isEqualTo("uuid")
+			.jsonPath("$.paths['/api/incidents/{id}/photos/{photoId}'].get.parameters[1].schema.format").isEqualTo("uuid")
+			.jsonPath("$.components.schemas.IncidentResponse.properties.id.format").isEqualTo("uuid")
+			.jsonPath("$.components.schemas.AssignIncidentRequest.properties.technicianId.format").isEqualTo("uuid");
+	}
+
+	@Test
 	void servesSwaggerUi() {
 		URI swaggerUiPage = this.client.get()
 			.uri("/swagger-ui.html")

@@ -106,7 +106,7 @@ export default function IncidentActions({ incident, onUpdated }) {
       setActionError('Elige un técnico antes de asignar la incidencia.');
       return;
     }
-    void performAction('assign', () => assignIncident(incident.id, Number(technicianId)));
+    void performAction('assign', () => assignIncident(incident.id, technicianId));
   }
 
   function handlePriorityChange(event) {

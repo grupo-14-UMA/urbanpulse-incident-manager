@@ -50,7 +50,7 @@ class BackendLoggingApiTests {
 			.singleElement()
 			.satisfies(line -> {
 				assertThat(LogLines.level(line)).isEqualTo("INFO");
-				assertThat(line.get("incidentId").asInt()).isEqualTo(created.id());
+				assertThat(line.get("incidentId").asText()).isEqualTo(created.id().toString());
 				assertThat(line.has("categoryId")).isTrue();
 				assertThat(line.has("userId")).isTrue();
 			});
@@ -69,7 +69,7 @@ class BackendLoggingApiTests {
 				assertThat(line.get("method").asString()).isEqualTo("POST");
 				assertThat(line.get("path").asString()).isEqualTo("/api/incidents");
 				assertThat(line.get("errorType").asString()).isEqualTo("MethodArgumentNotValidException");
-				assertThat(line.get("userId").isInt()).isTrue();
+				assertThat(line.get("userId").isString()).isTrue();
 				assertThat(line.get("role").asString()).isEqualTo("CITIZEN");
 				assertThat(line.get("fields").toString()).contains("title");
 			});

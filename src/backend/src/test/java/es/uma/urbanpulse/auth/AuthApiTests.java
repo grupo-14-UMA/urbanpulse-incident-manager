@@ -8,12 +8,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
+import es.uma.urbanpulse.TestAccounts;
 import es.uma.urbanpulse.PostgisContainerConfiguration;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
@@ -23,6 +25,9 @@ class AuthApiTests {
 
 	@Autowired
 	private RestTestClient client;
+
+	@Value("${urbanpulse.security.jwt-secret}")
+	private String jwtSecret;
 
 	@Test
 	void citizenSignsUpAndGetsAToken() {
@@ -37,7 +42,7 @@ class AuthApiTests {
 			.expectBody()
 			.jsonPath("$.token").isNotEmpty()
 			.jsonPath("$.expiresAt").isNotEmpty()
-			.jsonPath("$.user.id").isNumber()
+			.jsonPath("$.user.id").value(id -> assertThat(UUID.fromString((String) id).version()).isEqualTo(7))
 			.jsonPath("$.user.name").isEqualTo("Ana García")
 			.jsonPath("$.user.email").isEqualTo(email)
 			.jsonPath("$.user.role").isEqualTo("CITIZEN")
@@ -260,6 +265,17 @@ class AuthApiTests {
 			.isOk()
 			.expectBody()
 			.jsonPath("$.email").isEqualTo(email);
+	}
+
+	/** The clients close the session on a 401, so a session stored before ids were UUIDs goes back to log in. */
+	@Test
+	void aTokenIssuedForAnIntegerIdGetsUnauthorized() {
+		String legacy = TestAccounts.tokenWithSubject("42", this.jwtSecret);
+
+		this.client.post().uri("/api/auth/refresh").header("Authorization", "Bearer " + legacy)
+			.exchange().expectStatus().isUnauthorized();
+		this.client.get().uri("/api/incidents").header("Authorization", "Bearer " + legacy)
+			.exchange().expectStatus().isUnauthorized();
 	}
 
 	@Test

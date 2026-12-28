@@ -6,6 +6,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.UUID;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -41,7 +42,7 @@ class PrometheusMetricsApiTests {
 	void managementPortScrapesHttpAndCustomRepositoryMetricsWithoutExposingActuatorOnPublicPort() throws Exception {
 		this.incidentRepository.findWithinBounds(-180, -90, 180, 90, null, null,
 			 false, null, Instant.EPOCH, Instant.now(), 501);
-		this.incidentRepository.findNextPage(new IncidentQueryParameters(), new TokenSubject(1, Role.OPERATOR), null,
+		this.incidentRepository.findNextPage(new IncidentQueryParameters(), new TokenSubject(UUID.randomUUID(), Role.OPERATOR), null,
 			"createdAt", "desc", IncidentQueryParameters.DEFAULT_PAGE_SIZE + 1);
 
 		HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
@@ -63,7 +64,7 @@ class PrometheusMetricsApiTests {
 				"""))
 			.build(), HttpResponse.BodyHandlers.ofString());
 		assertThat(createdIncident.statusCode()).isEqualTo(201);
-		int incidentId = new ObjectMapper().readTree(createdIncident.body()).get("id").asInt();
+		String incidentId = new ObjectMapper().readTree(createdIncident.body()).get("id").asText();
 		HttpResponse<String> detail = client.send(HttpRequest.newBuilder()
 			.uri(URI.create("http://localhost:" + this.serverPort + "/api/incidents/" + incidentId))
 			.header("Authorization", "Bearer " + token)

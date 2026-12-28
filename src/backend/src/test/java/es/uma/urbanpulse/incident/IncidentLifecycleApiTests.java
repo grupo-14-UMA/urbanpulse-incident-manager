@@ -6,10 +6,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class IncidentLifecycleApiTests {
 		this.flow = new LifecycleDriver(this.client);
 	}
 
-	private int historySize(int id) {
+	private int historySize(UUID id) {
 		return this.jdbcTemplate.queryForObject(
 				"SELECT count(*) FROM \"StatusChange\" WHERE incident_id = ?", Integer.class, id);
 	}
@@ -54,7 +55,7 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void validateMovesToValidatedAndAddsOneHistoryEntry() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 
 		this.flow.request(id, "validate", this.flow.operator, Map.of()).expectStatus().isOk()
 			.expectBody().jsonPath("$.status").isEqualTo("VALIDATED");
@@ -69,7 +70,7 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void rejectStoresTheReasonAsTheNote() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 
 		this.flow.request(id, "reject", this.flow.operator, Map.of("reason", "  Duplicada.  ")).expectStatus().isOk()
 			.expectBody().jsonPath("$.status").isEqualTo("REJECTED");
@@ -83,13 +84,13 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void assignSetsTheAssigneeAndTheStatus() {
-		int id = this.flow.validated();
+		UUID id = this.flow.validated();
 
 		this.flow.request(id, "assign", this.flow.operator, Map.of("technicianId", this.flow.technician.user().id()))
 			.expectStatus().isOk()
 			.expectBody()
 			.jsonPath("$.status").isEqualTo("ASSIGNED")
-			.jsonPath("$.assignee.id").isEqualTo(this.flow.technician.user().id())
+			.jsonPath("$.assignee.id").isEqualTo(this.flow.technician.user().id().toString())
 			.jsonPath("$.assignee.name").isEqualTo(this.flow.technician.user().name());
 
 		this.flow.history(id, this.flow.operator).expectBody()
@@ -101,7 +102,7 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void startAndResolveByTheAssigneeAreAuditedWithTheNote() {
-		int id = this.flow.assigned();
+		UUID id = this.flow.assigned();
 
 		this.flow.request(id, "start", this.flow.technician, null).expectStatus().isOk()
 			.expectBody().jsonPath("$.status").isEqualTo("IN_PROGRESS");
@@ -122,11 +123,11 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void changedByIsStoredForAuditing() {
-		int id = this.flow.validated();
+		UUID id = this.flow.validated();
 
-		Integer changedBy = this.jdbcTemplate.queryForObject(
+		UUID changedBy = this.jdbcTemplate.queryForObject(
 				"SELECT changed_by_id FROM \"StatusChange\" WHERE incident_id = ? AND new_status_id = 2",
-				Integer.class, id);
+				UUID.class, id);
 		assertThat(changedBy).isEqualTo(this.flow.operator.user().id());
 	}
 
@@ -134,7 +135,7 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void validateStoresPriorityAndJustification() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 
 		this.flow.request(id, "validate", this.flow.operator,
 				Map.of("priority", "URGENT", "priorityJustification", "  Cables al aire.  "))
@@ -146,18 +147,18 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void validateWithoutBodyOrWithEmptyBodyLeavesNoPriority() {
-		int withoutBody = this.flow.report();
+		UUID withoutBody = this.flow.report();
 		this.flow.request(withoutBody, "validate", this.flow.operator, null).expectStatus().isOk()
 			.expectBody().jsonPath("$.priority").isEmpty();
 
-		int emptyBody = this.flow.report();
+		UUID emptyBody = this.flow.report();
 		this.flow.request(emptyBody, "validate", this.flow.operator, Map.of()).expectStatus().isOk()
 			.expectBody().jsonPath("$.priority").isEmpty().jsonPath("$.priorityJustification").isEmpty();
 	}
 
 	@Test
 	void justificationWithoutPriorityIsRejected() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 
 		this.flow.request(id, "validate", this.flow.operator, Map.of("priorityJustification", "Urge."))
 			.expectStatus().isBadRequest()
@@ -168,13 +169,13 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void bodyErrorsComeBeforeTheNotFound() {
-		this.flow.request(2_000_000_000, "validate", this.flow.operator, Map.of("priorityJustification", "Urge."))
+		this.flow.request(UUID.randomUUID(), "validate", this.flow.operator, Map.of("priorityJustification", "Urge."))
 			.expectStatus().isBadRequest();
 	}
 
 	@Test
 	void unknownPriorityIsAnInvalidBody() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 
 		this.flow.request(id, "validate", this.flow.operator, Map.of("priority", "VERY_HIGH"))
 			.expectStatus().isBadRequest();
@@ -184,9 +185,9 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void changePriorityOnOpenAcceptedWorkReplacesPriorityAndJustificationWithoutHistory() {
-		for (IntSupplier stage : List.<IntSupplier>of(this.flow::validated, this.flow::assigned,
+		for (Supplier<UUID> stage : List.<Supplier<UUID>>of(this.flow::validated, this.flow::assigned,
 				this.flow::inProgress)) {
-			int id = stage.getAsInt();
+			UUID id = stage.get();
 			int before = historySize(id);
 
 			this.flow.putPriority(id, this.flow.operator, Map.of("priority", "HIGH", "justification", "Primera."))
@@ -202,15 +203,15 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void changePriorityIsRejectedOutsideAcceptedOpenWork() {
-		for (IntSupplier stage : List.<IntSupplier>of(this.flow::report, this.flow::rejected, this.flow::resolved)) {
-			this.flow.putPriority(stage.getAsInt(), this.flow.operator, Map.of("priority", "HIGH"))
+		for (Supplier<UUID> stage : List.<Supplier<UUID>>of(this.flow::report, this.flow::rejected, this.flow::resolved)) {
+			this.flow.putPriority(stage.get(), this.flow.operator, Map.of("priority", "HIGH"))
 				.expectStatus().isEqualTo(409);
 		}
 	}
 
 	@Test
 	void changePriorityRequiresAPriority() {
-		int id = this.flow.validated();
+		UUID id = this.flow.validated();
 
 		this.flow.putPriority(id, this.flow.operator, Map.of("justification", "Algo.")).expectStatus()
 			.isBadRequest()
@@ -221,8 +222,8 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void rejectAndResolveRequireATextOfAtMost1000Characters() {
-		int toReject = this.flow.report();
-		int toResolve = this.flow.inProgress();
+		UUID toReject = this.flow.report();
+		UUID toResolve = this.flow.inProgress();
 		String tooLong = "a".repeat(1001);
 
 		for (Object body : new Object[] { Map.of(), Map.of("reason", "   "), Map.of("reason", tooLong) }) {
@@ -251,24 +252,24 @@ class IncidentLifecycleApiTests {
 		AuthResponse tech = this.flow.technician;
 		Map<String, Object> assignBody = Map.of("technicianId", tech.user().id());
 
-		int validated = this.flow.validated();
+		UUID validated = this.flow.validated();
 		expectConflict(validated, "validate", op, Map.of(), "Validada");
 		expectConflict(validated, "reject", op, Map.of("reason", "x"), "Validada");
-		int reported = this.flow.report();
+		UUID reported = this.flow.report();
 		expectConflict(reported, "assign", op, assignBody, "Registrada");
 		// start and resolve check the assignee first, so use an assigned Incidencia.
-		int assigned = this.flow.assigned();
+		UUID assigned = this.flow.assigned();
 		expectConflict(assigned, "assign", op, assignBody, "Asignada");
 		expectConflict(assigned, "resolve", tech, Map.of("note", "x"), "Asignada");
-		int inProgress = this.flow.inProgress();
+		UUID inProgress = this.flow.inProgress();
 		expectConflict(inProgress, "start", tech, null, "En curso");
 
-		int rejected = this.flow.rejected();
+		UUID rejected = this.flow.rejected();
 		expectConflict(rejected, "validate", op, Map.of(), "Rechazada");
 		expectConflict(rejected, "reject", op, Map.of("reason", "x"), "Rechazada");
 		expectConflict(rejected, "assign", op, assignBody, "Rechazada");
 
-		int resolved = this.flow.resolved();
+		UUID resolved = this.flow.resolved();
 		expectConflict(resolved, "validate", op, Map.of(), "Resuelta");
 		expectConflict(resolved, "reject", op, Map.of("reason", "x"), "Resuelta");
 		expectConflict(resolved, "assign", op, assignBody, "Resuelta");
@@ -278,19 +279,19 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void assigningAnAssignedIncidentIsAConflictWhateverTheBodySays() {
-		int id = this.flow.assigned();
+		UUID id = this.flow.assigned();
 
-		expectConflict(id, "assign", this.flow.operator, Map.of("technicianId", 999999), "Asignada");
+		expectConflict(id, "assign", this.flow.operator, Map.of("technicianId", UUID.randomUUID()), "Asignada");
 	}
 
 	@Test
 	void startFromValidatedAsTheOnlyTechnicianWhoIsNotAssigneeIsForbidden() {
-		int id = this.flow.validated();
+		UUID id = this.flow.validated();
 
 		this.flow.request(id, "start", this.flow.technician, null).expectStatus().isForbidden();
 	}
 
-	private void expectConflict(int id, String action, AuthResponse as, Object body, String label) {
+	private void expectConflict(UUID id, String action, AuthResponse as, Object body, String label) {
 		this.flow.request(id, action, as, body).expectStatus().isEqualTo(409).expectBody()
 			.jsonPath("$.message").isEqualTo("La incidencia está «" + label + "» y no admite esta acción.");
 	}
@@ -299,8 +300,8 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void actionsReservedToAnotherRoleAreForbidden() {
-		int id = this.flow.report();
-		int technicianId = this.flow.technician.user().id();
+		UUID id = this.flow.report();
+		UUID technicianId = this.flow.technician.user().id();
 
 		for (AuthResponse wrong : new AuthResponse[] { this.flow.citizen, this.flow.technician }) {
 			this.flow.request(id, "validate", wrong, Map.of()).expectStatus().isForbidden()
@@ -318,22 +319,22 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void roleIsCheckedBeforeTheBody() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 
 		this.flow.request(id, "reject", this.flow.citizen, Map.of()).expectStatus().isForbidden();
 	}
 
 	@Test
 	void actionsRequireAToken() {
-		this.client.post().uri("/api/incidents/1/validate").exchange().expectStatus().isUnauthorized();
-		this.client.get().uri("/api/incidents/1/history").exchange().expectStatus().isUnauthorized();
+		this.client.post().uri("/api/incidents/" + UUID.randomUUID() + "/validate").exchange().expectStatus().isUnauthorized();
+		this.client.get().uri("/api/incidents/" + UUID.randomUUID() + "/history").exchange().expectStatus().isUnauthorized();
 	}
 
 	@Test
 	void anotherTechnicianCannotStartOrResolve() {
 		AuthResponse other = login(this.client, TECHNICIAN_2_EMAIL);
-		int assigned = this.flow.assigned();
-		int inProgress = this.flow.inProgress();
+		UUID assigned = this.flow.assigned();
+		UUID inProgress = this.flow.inProgress();
 
 		this.flow.request(assigned, "start", other, null).expectStatus().isForbidden()
 			.expectBody().jsonPath("$.message").isEqualTo(NOT_ALLOWED);
@@ -344,9 +345,9 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void assignToAnUnknownUserOrANonTechnicianIsABadRequest() {
-		int id = this.flow.validated();
+		UUID id = this.flow.validated();
 
-		for (int target : new int[] { 999999, this.flow.operator.user().id(), this.flow.citizen.user().id() }) {
+		for (UUID target : new UUID[] { UUID.randomUUID(), this.flow.operator.user().id(), this.flow.citizen.user().id() }) {
 			this.flow.request(id, "assign", this.flow.operator, Map.of("technicianId", target)).expectStatus()
 				.isBadRequest()
 				.expectBody()
@@ -355,17 +356,19 @@ class IncidentLifecycleApiTests {
 		}
 		this.flow.request(id, "assign", this.flow.operator, Map.of()).expectStatus().isBadRequest()
 			.expectBody().jsonPath("$.errors.technicianId").isEqualTo("Elige un técnico.");
+		this.flow.request(id, "assign", this.flow.operator, Map.of("technicianId", "7")).expectStatus().isBadRequest()
+			.expectBody().jsonPath("$.message").isNotEmpty();
 	}
 
 	// 9. Unknown incident
 
 	@Test
 	void unknownIncidentIsNotFoundOnEveryAction() {
-		int missing = 2_000_000_000;
+		UUID missing = UUID.randomUUID();
 
 		this.flow.request(missing, "validate", this.flow.operator, Map.of()).expectStatus().isNotFound();
 		this.flow.request(missing, "reject", this.flow.operator, Map.of("reason", "x")).expectStatus().isNotFound();
-		this.flow.request(missing, "assign", this.flow.operator, Map.of("technicianId", 1)).expectStatus()
+		this.flow.request(missing, "assign", this.flow.operator, Map.of("technicianId", UUID.randomUUID())).expectStatus()
 			.isNotFound();
 		this.flow.putPriority(missing, this.flow.operator, Map.of("priority", "LOW")).expectStatus().isNotFound();
 		this.flow.request(missing, "start", this.flow.technician, null).expectStatus().isNotFound();
@@ -377,19 +380,19 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void assigneeIsVisibleToStaffAndNeverToCitizens() {
-		int id = this.flow.assigned();
+		UUID id = this.flow.assigned();
 
 		this.flow.get(id, this.flow.operator).expectBody().jsonPath("$.assignee.id")
-			.isEqualTo(this.flow.technician.user().id());
+			.isEqualTo(this.flow.technician.user().id().toString());
 		this.flow.get(id, this.flow.technician).expectBody().jsonPath("$.assignee.id")
-			.isEqualTo(this.flow.technician.user().id());
+			.isEqualTo(this.flow.technician.user().id().toString());
 		this.flow.get(id, this.flow.citizen).expectBody().jsonPath("$.assignee").isEmpty();
 		this.flow.get(id, this.flow.citizen).expectBody().jsonPath("$.priority").isEmpty();
 	}
 
 	@Test
 	void citizenSeesThePriorityButNotTheAssignee() {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 		this.flow.post(id, "validate", this.flow.operator, Map.of("priority", "HIGH"));
 		this.flow.post(id, "assign", this.flow.operator, Map.of("technicianId", this.flow.technician.user().id()));
 
@@ -403,11 +406,11 @@ class IncidentLifecycleApiTests {
 	@Test
 	void mapKeepsOpenIncidentsAndDropsRejectedAndResolved() {
 		String bounds = "/api/incidents/map?west=-4.4217&south=36.7195&east=-4.4215&north=36.7197";
-		int validated = this.flow.validated();
-		int assigned = this.flow.assigned();
-		int inProgress = this.flow.inProgress();
-		int rejected = this.flow.rejected();
-		int resolved = this.flow.resolved();
+		UUID validated = this.flow.validated();
+		UUID assigned = this.flow.assigned();
+		UUID inProgress = this.flow.inProgress();
+		UUID rejected = this.flow.rejected();
+		UUID resolved = this.flow.resolved();
 		this.flow.putPriority(validated, this.flow.operator, Map.of("priority", "URGENT")).expectStatus().isOk();
 
 		byte[] body = this.client.get().uri(bounds)
@@ -415,9 +418,9 @@ class IncidentLifecycleApiTests {
 			.exchange().expectStatus().isOk().expectBody().returnResult().getResponseBody();
 		String json = new String(body);
 
-		assertThat(json).contains("\"id\":" + validated + ",", "\"id\":" + assigned + ",",
-				"\"id\":" + inProgress + ",");
-		assertThat(json).doesNotContain("\"id\":" + rejected + ",", "\"id\":" + resolved + ",");
+		assertThat(json).contains("\"id\":\"" + validated + "\",", "\"id\":\"" + assigned + "\",",
+				"\"id\":\"" + inProgress + "\",");
+		assertThat(json).doesNotContain("\"id\":\"" + rejected + "\",", "\"id\":\"" + resolved + "\",");
 		assertThat(json).contains("\"priority\":\"URGENT\"");
 		assertThat(json).doesNotContain("\"assignee\":{");
 	}
@@ -426,7 +429,7 @@ class IncidentLifecycleApiTests {
 
 	@Test
 	void twoConcurrentActionsOnTheSameIncidentCannotBothWin() throws Exception {
-		int id = this.flow.report();
+		UUID id = this.flow.report();
 		ExecutorService pool = Executors.newFixedThreadPool(2);
 		CountDownLatch go = new CountDownLatch(1);
 		try {

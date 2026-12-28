@@ -4,13 +4,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Objects;
+import java.util.UUID;
+
+import org.hibernate.annotations.UuidGenerator;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -24,9 +25,9 @@ public class Attachment {
 	private static final Clock CLOCK = Clock.systemUTC();
 
 	@Id
-	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	@UuidGenerator(style = UuidGenerator.Style.VERSION_7)
 	@Column(name = "id")
-	private Integer id;
+	private UUID id;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
 	@JoinColumn(
@@ -66,7 +67,7 @@ public class Attachment {
 		this.createdAt = Instant.now(CLOCK).truncatedTo(ChronoUnit.MILLIS);
 	}
 
-	public Integer getId() {
+	public UUID getId() {
 		return id;
 	}
 

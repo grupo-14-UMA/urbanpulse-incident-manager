@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 const SESSION_KEY = 'urbanpulse.session';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const ROLES = new Set(['CITIZEN', 'TECHNICIAN', 'OPERATOR']);
 
 function normalizeSession(value) {
@@ -12,7 +13,8 @@ function normalizeSession(value) {
   if (
     !user ||
     typeof user !== 'object' ||
-    !Number.isInteger(user.id) ||
+    typeof user.id !== 'string' ||
+    !UUID.test(user.id) ||
     typeof user.name !== 'string' ||
     typeof user.email !== 'string' ||
     !ROLES.has(user.role)

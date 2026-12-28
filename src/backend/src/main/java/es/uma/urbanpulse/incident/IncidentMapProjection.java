@@ -1,11 +1,12 @@
 package es.uma.urbanpulse.incident;
 
 import java.time.Instant;
+import java.util.UUID;
 
 /** Scalar fields needed to render a map marker, including its category in the same query. */
 public interface IncidentMapProjection {
 
-	Integer getId();
+	UUID getId();
 
 	String getTitle();
 

@@ -2,6 +2,7 @@ package es.uma.urbanpulse.incident.api;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 
@@ -12,7 +13,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Incidencia devuelta por la API.")
 public record IncidentResponse(
-		Integer id,
+		UUID id,
 		String title,
 		String description,
 		double latitude,
@@ -43,7 +44,7 @@ public record IncidentResponse(
 	}
 
 	public IncidentResponse(
-			Integer id,
+			UUID id,
 			String title,
 			String description,
 			double latitude,
@@ -60,7 +61,7 @@ public record IncidentResponse(
 	}
 
 	public IncidentResponse(
-			Integer id,
+			UUID id,
 			String title,
 			String description,
 			double latitude,

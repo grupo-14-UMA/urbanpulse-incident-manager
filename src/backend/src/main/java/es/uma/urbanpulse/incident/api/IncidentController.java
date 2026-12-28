@@ -3,6 +3,7 @@ package es.uma.urbanpulse.incident.api;
 import java.net.URI;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -140,7 +141,7 @@ public class IncidentController {
 							mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public IncidentResponse findById(@PathVariable Integer id, @AuthenticationPrincipal Jwt jwt) {
+	public IncidentResponse findById(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
 		return incidentService.findById(id, AuthTokens.subjectOf(jwt));
 	}
 
@@ -196,7 +197,7 @@ public class IncidentController {
 			@ApiResponse(responseCode = "409", description = CONFLICT, content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public IncidentResponse validate(@PathVariable Integer id,
+	public IncidentResponse validate(@PathVariable UUID id,
 			@Valid @RequestBody(required = false) ValidateIncidentRequest request, @AuthenticationPrincipal Jwt jwt) {
 		return incidentService.validate(id, request == null ? ValidateIncidentRequest.EMPTY : request,
 				AuthTokens.subjectOf(jwt));
@@ -216,7 +217,7 @@ public class IncidentController {
 			@ApiResponse(responseCode = "409", description = CONFLICT, content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public IncidentResponse reject(@PathVariable Integer id, @Valid @RequestBody RejectIncidentRequest request,
+	public IncidentResponse reject(@PathVariable UUID id, @Valid @RequestBody RejectIncidentRequest request,
 			@AuthenticationPrincipal Jwt jwt) {
 		return incidentService.reject(id, request, AuthTokens.subjectOf(jwt));
 	}
@@ -235,7 +236,7 @@ public class IncidentController {
 			@ApiResponse(responseCode = "409", description = CONFLICT, content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public IncidentResponse assign(@PathVariable Integer id, @Valid @RequestBody AssignIncidentRequest request,
+	public IncidentResponse assign(@PathVariable UUID id, @Valid @RequestBody AssignIncidentRequest request,
 			@AuthenticationPrincipal Jwt jwt) {
 		return incidentService.assign(id, request, AuthTokens.subjectOf(jwt));
 	}
@@ -255,7 +256,7 @@ public class IncidentController {
 			@ApiResponse(responseCode = "409", description = CONFLICT, content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public IncidentResponse changePriority(@PathVariable Integer id,
+	public IncidentResponse changePriority(@PathVariable UUID id,
 			@Valid @RequestBody ChangePriorityRequest request, @AuthenticationPrincipal Jwt jwt) {
 		return incidentService.changePriority(id, request, AuthTokens.subjectOf(jwt));
 	}
@@ -272,7 +273,7 @@ public class IncidentController {
 			@ApiResponse(responseCode = "409", description = CONFLICT, content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public IncidentResponse start(@PathVariable Integer id, @AuthenticationPrincipal Jwt jwt) {
+	public IncidentResponse start(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
 		return incidentService.start(id, AuthTokens.subjectOf(jwt));
 	}
 
@@ -290,7 +291,7 @@ public class IncidentController {
 			@ApiResponse(responseCode = "409", description = CONFLICT, content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public IncidentResponse resolve(@PathVariable Integer id, @Valid @RequestBody ResolveIncidentRequest request,
+	public IncidentResponse resolve(@PathVariable UUID id, @Valid @RequestBody ResolveIncidentRequest request,
 			@AuthenticationPrincipal Jwt jwt) {
 		return incidentService.resolve(id, request, AuthTokens.subjectOf(jwt));
 	}
@@ -308,7 +309,7 @@ public class IncidentController {
 			@ApiResponse(responseCode = "404", description = NOT_FOUND, content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public List<StatusChangeResponse> history(@PathVariable Integer id, @AuthenticationPrincipal Jwt jwt) {
+	public List<StatusChangeResponse> history(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
 		return incidentService.findHistory(id, AuthTokens.subjectOf(jwt));
 	}
 
@@ -329,7 +330,7 @@ public class IncidentController {
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
 	public ResponseEntity<List<IncidentPhotoResponse>> uploadPhotos(
-			@PathVariable Integer id,
+			@PathVariable UUID id,
 			@RequestParam(name = "photos", required = false) List<MultipartFile> photos,
 			@AuthenticationPrincipal Jwt jwt) {
 		List<IncidentPhotoResponse> uploaded = incidentService.uploadPhotos(id, photos, AuthTokens.subjectOf(jwt));
@@ -348,8 +349,8 @@ public class IncidentController {
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
 	public ResponseEntity<byte[]> downloadPhoto(
-			@PathVariable Integer id,
-			@PathVariable Integer photoId,
+			@PathVariable UUID id,
+			@PathVariable UUID photoId,
 			@AuthenticationPrincipal Jwt jwt) {
 		StoredPhotoContent photo = incidentService.loadPhoto(id, photoId, AuthTokens.subjectOf(jwt));
 		return ResponseEntity.ok()
