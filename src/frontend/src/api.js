@@ -67,7 +67,9 @@ function errorForResponse(payload, status, preserveUnauthorizedMessage) {
     return new ApiError('No tienes permiso para hacer esto.', { kind: 'forbidden', status, payload });
   }
   if (status >= 500) {
-    return new ApiError(SERVER_ERROR, { kind: 'server', status, payload });
+    // A 503 of the backend says which service is unavailable, such as the photos one.
+    const message = (status === 503 && getResponseErrorMessage(payload, status)) || SERVER_ERROR;
+    return new ApiError(message, { kind: 'server', status, payload });
   }
   if (status === 404) {
     return new ApiError(getResponseErrorMessage(payload, status) || 'Esta incidencia no existe.', { kind: 'notFound', status, payload });

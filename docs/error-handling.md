@@ -13,7 +13,7 @@ Política común de UrbanPulse ante una petición o un recurso que falla: qué v
 | Tipo | Ejemplo | Qué ve el usuario | Reintento automático | Botón «Reintentar» |
 | --- | --- | --- | --- | --- |
 | Sin conexión o timeout | Red caída, backend parado o sin respuesta dentro del plazo de la petición (10 s; 60 s para subir una fotografía) | «No se pudo conectar con UrbanPulse. Comprueba tu conexión e inténtalo de nuevo.» | Sí, solo en lecturas | Sí |
-| Error del servidor | HTTP 500, 502, 503, 504 | «Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.» | Solo 502, 503 y 504, y solo en lecturas | Sí |
+| Error del servidor | HTTP 500, 502, 503, 504 | «Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.» En la app móvil, un 503 con `message` muestra ese mensaje, como el del servicio de fotografías | Solo 502, 503 y 504, y solo en lecturas | Sí |
 | Datos no válidos | HTTP 400 | El `message` del backend y los mensajes de `errors`. Si no hay, «Revisa los datos e inténtalo de nuevo.» | No | No: el usuario corrige y vuelve a enviar |
 | Foto demasiado grande | HTTP 413 | «La foto supera el límite de 5 MB. Selecciona otra imagen o reduce su tamaño.» | No | No: la app reduce la foto antes de subirla; si persiste, el usuario elige otra |
 | No encontrado | HTTP 404 | Un texto propio de la pantalla, por ejemplo «Esta incidencia no existe». | No | No |

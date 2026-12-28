@@ -376,6 +376,26 @@ describe('mobile API client', () => {
     }
   });
 
+  test.each([
+    [
+      '{"message":"El servicio de fotografías no está disponible. Inténtalo de nuevo en unos minutos.","errors":{}}',
+      'El servicio de fotografías no está disponible. Inténtalo de nuevo en unos minutos.',
+    ],
+    ['<html>503 Service Unavailable</html>', 'Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.'],
+  ])('explains why a photo cannot be uploaded when the service is unavailable', async (body, message) => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    global.fetch.mockResolvedValueOnce({ ok: false, status: 503, text: async () => body });
+    const { uploadIncidentPhoto } = require('./api');
+
+    try {
+      await expect(uploadIncidentPhoto(42, { uri: 'file:///tmp/photo.jpg' }))
+        .rejects.toMatchObject({ kind: 'server', status: 503, message });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   test('surfaces the backend validation message when a photo is rejected for type or size', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: false,
