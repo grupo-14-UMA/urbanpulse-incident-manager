@@ -47,7 +47,7 @@ Tipo de problema al que pertenece una incidencia. Es opcional cuando el ciudadan
 _Evitar_: tipo, clase
 
 **Fotografía adjunta** (`Attachment`):
-Imagen asociada a una incidencia. La API valida el fichero, guarda su contenido en el almacenamiento de fotos y conserva sus metadatos y referencia para mostrarla después.
+Imagen asociada a una incidencia. La API valida el fichero, guarda su contenido en un servicio externo y conserva sus metadatos y referencia para mostrarla después.
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
 ### Actores

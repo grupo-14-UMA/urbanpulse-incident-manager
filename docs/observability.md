@@ -26,7 +26,7 @@ Prometheus está en `http://localhost:9090` y los objetivos de scrape en `/targe
 
 Todas las métricas incluyen `application="urbanpulse-backend"`. Las series de las métricas HTTP y de repositorios crecen con rutas, métodos y estados observados, pero no con IDs, emails ni texto libre.
 
-Los contadores de negocio son `incidents_created_events_total` (etiqueta `category`), `incidents_status_changes_total` (`from`, `to`), `incidents_photos_uploaded_total` y `auth_login_failures_total`. Se usa `incidents_created_events_total` porque la versión actual del registro Prometheus de Micrometer reserva el sufijo `created` para su marca temporal de creación. Los tres primeros avanzan después de confirmar la transacción; los fallos de login no llevan etiquetas de usuario. Ninguna métrica HTTP usa IDs de incidencias como URI. La retención local de Prometheus es de 15 días y el receptor remote-write está habilitado para los generadores de carga.
+Los contadores de negocio son `incidents_created_events_total` (etiqueta `category`), `incidents_status_changes_total` (`from`, `to`), `incidents_photos_uploaded_total` y `auth_login_failures_total`. `photos_upload_total` cuenta cada foto enviada al almacenamiento por resultado (`result`: `stored`, `timeout`, `connection`, `http_<estado>`, `circuit_open`, `time_limit`, `interrupted`, `not_configured` o `error`) y `photos_upload_duration_seconds` mide cuánto tarda, reintentos incluidos. Resilience4j publica los reintentos (`resilience4j_retry_calls_total`) y el estado del *circuit breaker* (`resilience4j_circuitbreaker_state`) con `name="photoStorage"`. Se usa `incidents_created_events_total` porque la versión actual del registro Prometheus de Micrometer reserva el sufijo `created` para su marca temporal de creación. Los tres primeros avanzan después de confirmar la transacción; los fallos de login no llevan etiquetas de usuario. Ninguna métrica HTTP usa IDs de incidencias como URI. La retención local de Prometheus es de 15 días y el receptor remote-write está habilitado para los generadores de carga.
 
 El exporter se conecta como `urbanpulse_monitor`, miembro de `pg_monitor`, con credenciales configurables en `.env`; nunca usa el usuario de la aplicación. PostgreSQL precarga `pg_stat_statements`, limita su catálogo a 5000 entradas y registra consultas de nivel superior. La migración V9 crea la extensión de forma idempotente y tolera que no esté disponible. La inicialización de rol por `docker-entrypoint-initdb.d` solo se ejecuta en un volumen nuevo; si se cambia la contraseña del rol con un volumen existente, actualízala también dentro de PostgreSQL. cAdvisor usa mounts de solo lectura y guarda las etiquetas de Compose para seleccionar servicios. En Docker Desktop para Windows la disponibilidad de contadores depende del backend WSL2; validar `/targets` y las series `compose_service` en esa plataforma.
 
@@ -94,9 +94,10 @@ Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/e
 - Emails completos: solo enmascarados (`a***@mail.com`).
 - Contraseñas, hashes, tokens ni la cabecera `Authorization`.
 - Cuerpos de petición o respuesta, *query strings* ni el contenido de las fotos.
+- Las URLs firmadas de las fotos ni `CLOUDINARY_URL`.
 - `exception.getMessage()` en líneas `WARN`.
 
-Claves permitidas: `incidentId`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado) y `reason`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
+Claves permitidas: `incidentId`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado), `storageKey` (la clave de una foto, nunca su URL) y `reason`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
 
 La traza de una línea `ERROR` puede contener datos que venían en el mensaje de la excepción; por ejemplo, una violación de restricción de PostgreSQL incluye el valor en conflicto. Por eso el log del backend se trata como información sensible: no se comparte ni se pega en issues, PR o chats sin revisarlo antes.
 
@@ -109,13 +110,17 @@ Estas son todas las líneas que escribe el backend.
 | INFO | `IncidentService.create` | `Incident created` | `incidentId`, `categoryId` (puede ser `null`), `userId` |
 | INFO | `IncidentService`, cambio de estado | `Incident status changed` | `incidentId`, `from`, `to`, `role`, `userId` |
 | INFO | `IncidentService.changePriority` | `Incident priority changed` | `incidentId`, `from`, `to`, `role`, `userId` |
-| INFO | `IncidentService`, subida de fotos | `Incident photo stored` | `incidentId`, `photoId`, `contentType`, `sizeBytes` |
+| INFO | `IncidentPhotoService.upload` | `Incident photo stored` | `incidentId`, `photoId`, `contentType`, `sizeBytes` |
 | INFO | `AuthService.register` | `Citizen registered` | `userId`, `email` |
+| WARN | `CloudinaryPhotoStorage`, al arrancar | `Photo storage not configured` | `reason` (falta `CLOUDINARY_URL` o no es válida) |
+| WARN | `IncidentPhotoService`, al deshacer una subida | `Orphan photo left in storage` | `storageKey`, `errorType` |
 | WARN | `RequestLog.rejected` | `Request rejected` | `method`, `path`, `status`, `errorType`, `userId` y `role` si hay usuario autenticado, y el contexto del error (`fields`, `incidentId`, `currentStatus`, `email`, `reason`) |
 | ERROR | `RequestLog.failed` | `Request failed` | `method`, `path`, `status` (500), `errorType` y la excepción |
 | DEBUG | `RequestLog.unauthenticated` | `Request unauthenticated` | `method`, `path` |
 | DEBUG | `RequestLog.aborted` | `Request aborted` | `method`, `path` |
 | DEBUG | `RequestIdFilter` | `Request completed` | `method`, `path`, `status` |
+
+Una subida que falla por Cloudinary produce un `Request rejected` con estado 503 y el motivo en `reason`, con los mismos valores que `result` en `photos_upload_total`.
 
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
 

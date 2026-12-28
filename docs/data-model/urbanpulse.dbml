@@ -90,7 +90,7 @@ Table Status {
 Table Attachment {
   id uuid [primary key, note: 'UUIDv7 generated in the application.']
   incident_id uuid [not null]
-  storage_key varchar(255) [not null, unique, note: 'Relative key in PhotoStorage (filesystem volume or S3).']
+  storage_key varchar(255) [not null, unique, note: 'Key in PhotoStorage: the Cloudinary public_id.']
   file_type varchar(50) [not null, note: 'Validated MIME type (image/jpeg, image/png, image/webp).']
   file_size bigint [not null, note: 'Size in bytes (> 0, <= 5 MB).']
   created_at timestamptz [not null]
