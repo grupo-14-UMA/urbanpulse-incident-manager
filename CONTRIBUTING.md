@@ -32,7 +32,7 @@ El dueño de un área desarrolla los issues con su etiqueta, revisa los PR que t
 4. **Pull request**: se abre contra `main` rellenando la plantilla y enlazando el issue con `Closes #<n>`.
 5. **Revisión y protección de `main`**: el ruleset **main protection** de GitHub exige abrir un PR y tener una aprobación de alguien distinto al autor. Una aprobación del autor no cuenta. Un push nuevo no descarta la aprobación existente. Los checks obligatorios son `Verify backend`, `Build management panel` y `Lint and test mobile app`; la rama debe estar actualizada con `main`. No se permiten pushes directos, force pushes ni borrar `main`; tampoco hay bypass para administradores.
 
-   Cualquier miembro del equipo puede aprobar un PR. Quien aprueba comprueba tanto el código como todos los criterios de aceptación del issue. El Reviewer pone especial atención al código y el Tester a los criterios de aceptación; esos focos complementan la responsabilidad de quien aprueba. Si hace falta otra revisión, se solicita manualmente en GitHub. Las carpetas ya no asignan revisores automáticamente.
+   Cualquier miembro del equipo puede aprobar un PR. Quien aprueba comprueba tanto el código como todos los criterios de aceptación del issue. El Reviewer pone especial atención al código y el Tester a los criterios de aceptación; esos focos complementan la responsabilidad de quien aprueba. Al abrir un PR, o al marcar como listo un borrador, GitHub pide la revisión a todo el equipo menos al autor, según [`.github/CODEOWNERS`](.github/CODEOWNERS); basta con que apruebe uno.
 6. **Merge**: lo hace el autor del PR una vez aprobado.
 
 Los PR se fusionan con *Squash and merge* y la rama se borra después del merge.
