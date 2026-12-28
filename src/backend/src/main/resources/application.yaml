@@ -61,4 +61,39 @@ urbanpulse:
     # Required, at least 32 bytes. No default on purpose: the backend does not start without it.
     jwt-secret: ${JWT_SECRET:}
   storage:
+    # "local" keeps the photos on disk without serving them: only for the tests and the load tests.
+    provider: ${PHOTO_STORAGE:cloudinary}
     photos-dir: ${PHOTOS_DIR:./data/photos}
+    # Without it the backend starts, and uploading or viewing a photo answers 503.
+    cloudinary-url: ${CLOUDINARY_URL:}
+    # For all the photos of a request, retries included.
+    upload-time-limit: 10s
+    attempt-timeout: 5s
+
+resilience4j:
+  retry:
+    instances:
+      photoStorage:
+        max-attempts: 3
+        # Waits about 200 and 400 ms, each one 50 % shorter or longer at random.
+        wait-duration: 200ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+        retry-exceptions:
+          - es.uma.urbanpulse.incident.CloudinaryFailureException$Temporary
+  circuitbreaker:
+    instances:
+      photoStorage:
+        # Opens when half of the last 10 calls failed, with at least 5, and tries again after 30 s.
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 2
+        record-exceptions:
+          - es.uma.urbanpulse.incident.CloudinaryFailureException$Temporary
+        ignore-exceptions:
+          - es.uma.urbanpulse.incident.CloudinaryFailureException$Permanent

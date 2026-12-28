@@ -1,0 +1,222 @@
+package es.uma.urbanpulse.incident;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.multipart.MultipartFile;
+
+import es.uma.urbanpulse.auth.TokenSubject;
+import es.uma.urbanpulse.incident.api.IncidentAccessDeniedException;
+import es.uma.urbanpulse.incident.api.IncidentNotFoundException;
+import es.uma.urbanpulse.incident.api.IncidentPhotoNotFoundException;
+import es.uma.urbanpulse.incident.api.IncidentPhotoResponse;
+import es.uma.urbanpulse.incident.api.InvalidIncidentPhotoException;
+import es.uma.urbanpulse.observability.BusinessMetrics;
+
+/** Attaches photos to incidents and gives access to them. */
+@Service
+public class IncidentPhotoService {
+
+	static final int MAX_PHOTOS_PER_INCIDENT = 3;
+
+	private static final Logger log = LoggerFactory.getLogger(IncidentPhotoService.class);
+
+	private final IncidentRepository incidentRepository;
+	private final AttachmentRepository attachmentRepository;
+	private final PhotoStorage photoStorage;
+	private final BusinessMetrics businessMetrics;
+	private final Duration uploadTimeLimit;
+	private final TransactionTemplate readTransaction;
+	private final TransactionTemplate writeTransaction;
+
+	public IncidentPhotoService(
+			IncidentRepository incidentRepository,
+			AttachmentRepository attachmentRepository,
+			PhotoStorage photoStorage,
+			BusinessMetrics businessMetrics,
+			PlatformTransactionManager transactionManager,
+			@Value("${urbanpulse.storage.upload-time-limit}") Duration uploadTimeLimit) {
+		this.incidentRepository = incidentRepository;
+		this.attachmentRepository = attachmentRepository;
+		this.photoStorage = photoStorage;
+		this.businessMetrics = businessMetrics;
+		this.uploadTimeLimit = uploadTimeLimit;
+		this.readTransaction = new TransactionTemplate(transactionManager);
+		this.readTransaction.setReadOnly(true);
+		this.writeTransaction = new TransactionTemplate(transactionManager);
+	}
+
+	/**
+	 * Attaches all the photos or none. The upload to the storage runs between two short transactions, so that a slow
+	 * storage never holds a database connection or the incident lock.
+	 */
+	public List<IncidentPhotoResponse> upload(UUID incidentId, List<MultipartFile> files, TokenSubject caller) {
+		int photoCount = files == null ? 0 : files.size();
+		this.readTransaction.executeWithoutResult(status -> verifyCanAttach(
+				this.incidentRepository.findById(incidentId)
+						.orElseThrow(() -> new IncidentNotFoundException(incidentId)),
+				photoCount, caller));
+		List<NewPhoto> photos = validate(incidentId, files);
+
+		List<String> keysToDiscard = new ArrayList<>(photos.size());
+		List<IncidentPhotoResponse> saved;
+		try {
+			storeAll(photos, keysToDiscard);
+			saved = this.writeTransaction.execute(status -> saveAll(incidentId, photos, caller));
+		}
+		catch (RuntimeException exception) {
+			discard(keysToDiscard);
+			throw exception;
+		}
+
+		for (IncidentPhotoResponse photo : saved) {
+			log.atInfo().setMessage("Incident photo stored")
+					.addKeyValue("incidentId", incidentId)
+					.addKeyValue("photoId", photo.id())
+					.addKeyValue("contentType", photo.contentType())
+					.addKeyValue("sizeBytes", photo.sizeBytes())
+					.log();
+		}
+		this.businessMetrics.incidentPhotosUploaded(saved.size());
+		return saved;
+	}
+
+	/** Returns a URL that shows the photo and expires in a few minutes. */
+	@Transactional(readOnly = true)
+	public URI temporaryUrl(UUID incidentId, UUID photoId, TokenSubject caller) {
+		Incident incident = this.incidentRepository.findById(incidentId)
+				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
+		IncidentService.verifyReadPermission(incident, caller);
+		Attachment attachment = this.attachmentRepository.findByIdAndIncidentId(photoId, incidentId)
+				.orElseThrow(() -> new IncidentPhotoNotFoundException(incidentId, photoId));
+		return this.photoStorage.temporaryUrl(attachment.getStorageKey(), attachment.getFileType());
+	}
+
+	static IncidentPhotoResponse toResponse(UUID incidentId, Attachment attachment) {
+		return new IncidentPhotoResponse(
+				attachment.getId(),
+				"/api/incidents/" + incidentId + "/photos/" + attachment.getId(),
+				attachment.getFileType(),
+				attachment.getFileSize(),
+				attachment.getCreatedAt());
+	}
+
+	private void verifyCanAttach(Incident incident, int photoCount, TokenSubject caller) {
+		boolean allowed = switch (caller.role()) {
+			case CITIZEN -> IncidentService.isUser(incident.getReporter(), caller);
+			case TECHNICIAN -> IncidentService.isUser(incident.getAssignee(), caller);
+			default -> false;
+		};
+		if (!allowed) {
+			throw new IncidentAccessDeniedException();
+		}
+		if (photoCount == 0) {
+			throw new InvalidIncidentPhotoException("Debes adjuntar al menos una fotografía.");
+		}
+		if (this.attachmentRepository.countByIncidentId(incident.getId()) + photoCount > MAX_PHOTOS_PER_INCIDENT) {
+			throw new InvalidIncidentPhotoException(
+					"No se pueden adjuntar más de " + MAX_PHOTOS_PER_INCIDENT + " fotografías a una incidencia.");
+		}
+	}
+
+	private static List<NewPhoto> validate(UUID incidentId, List<MultipartFile> files) {
+		List<NewPhoto> photos = new ArrayList<>(files.size());
+		for (MultipartFile file : files) {
+			if (file == null) {
+				throw new InvalidIncidentPhotoException("Debes adjuntar al menos una fotografía.");
+			}
+			byte[] content = readBytes(file);
+			PhotoFormat format = PhotoFormat.validate(file.getContentType(), content);
+			photos.add(new NewPhoto("incidents/" + incidentId + "/" + UUID.randomUUID(), content, format.mediaType()));
+		}
+		return photos;
+	}
+
+	/** Adds to {@code storedKeys} every photo that is, or may be, in the storage, also when it fails. */
+	private void storeAll(List<NewPhoto> photos, List<String> storedKeys) {
+		long deadline = System.nanoTime() + this.uploadTimeLimit.toNanos();
+		for (NewPhoto photo : photos) {
+			long startedAt = System.nanoTime();
+			String result = "error";
+			try {
+				this.photoStorage.store(photo.storageKey(), photo.content(), photo.contentType(),
+						Duration.ofNanos(deadline - startedAt));
+				storedKeys.add(photo.storageKey());
+				result = "stored";
+			}
+			catch (PhotoStorageUnavailableException exception) {
+				if (exception.isPhotoMayBeStored()) {
+					storedKeys.add(photo.storageKey());
+				}
+				result = exception.getReason();
+				throw exception;
+			}
+			finally {
+				this.businessMetrics.photoUpload(result, Duration.ofNanos(System.nanoTime() - startedAt));
+			}
+		}
+	}
+
+	private List<IncidentPhotoResponse> saveAll(UUID incidentId, List<NewPhoto> photos, TokenSubject caller) {
+		// Locked and verified again: the assignee or the number of photos may have changed during the upload.
+		Incident incident = this.incidentRepository.findByIdForUpdate(incidentId)
+				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
+		verifyCanAttach(incident, photos.size(), caller);
+		return photos.stream()
+				.map(photo -> this.attachmentRepository.saveAndFlush(new Attachment(
+						incident, photo.storageKey(), photo.contentType(), photo.content().length)))
+				.map(attachment -> toResponse(incidentId, attachment))
+				.toList();
+	}
+
+	/** Runs apart from the request: the caller already waited for the upload and must not wait for the clean-up. */
+	private void discard(List<String> storageKeys) {
+		if (storageKeys.isEmpty()) {
+			return;
+		}
+		Map<String, String> requestContext = MDC.getCopyOfContextMap();
+		Thread.ofVirtual().name("photo-discard").start(() -> {
+			if (requestContext != null) {
+				MDC.setContextMap(requestContext);
+			}
+			for (String storageKey : storageKeys) {
+				try {
+					this.photoStorage.delete(storageKey);
+				}
+				catch (RuntimeException exception) {
+					log.atWarn().setMessage("Orphan photo left in storage")
+							.addKeyValue("storageKey", storageKey)
+							.addKeyValue("errorType", exception.getClass().getSimpleName())
+							.log();
+				}
+			}
+		});
+	}
+
+	private static byte[] readBytes(MultipartFile file) {
+		try {
+			return file.getBytes();
+		}
+		catch (IOException exception) {
+			throw new UncheckedIOException("Could not read uploaded photo bytes", exception);
+		}
+	}
+
+	private record NewPhoto(String storageKey, byte[] content, String contentType) {
+	}
+
+}

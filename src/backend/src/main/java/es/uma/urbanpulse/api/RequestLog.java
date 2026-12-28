@@ -61,12 +61,12 @@ public final class RequestLog {
 		return new Context().and(key, value);
 	}
 
-	/** One WARN line for a request rejected with a 4xx, with the caller when there is one. */
+	/** One WARN line for a request rejected with a 4xx or a 503, with the caller when there is one. */
 	public static void rejected(HttpServletRequest request, int status, Throwable error) {
 		rejected(request, status, error, new Context());
 	}
 
-	/** One WARN line for a request rejected with a 4xx, with the caller and the given context. */
+	/** One WARN line for a request rejected with a 4xx or a 503, with the caller and the given context. */
 	public static void rejected(HttpServletRequest request, int status, Throwable error, Context context) {
 		LoggingEventBuilder event = withRequest(log.atWarn().setMessage("Request rejected"), request)
 				.addKeyValue("status", status)

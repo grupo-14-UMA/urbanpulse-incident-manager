@@ -3,6 +3,7 @@ urbanpulse:
   security:
     jwt-secret: test-only-jwt-secret-not-for-any-deployment
   storage:
+    provider: local
     photos-dir: target/test-photos
 
 spring:

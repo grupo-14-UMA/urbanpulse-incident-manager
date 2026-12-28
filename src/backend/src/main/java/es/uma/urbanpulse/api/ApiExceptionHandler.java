@@ -33,6 +33,7 @@ import es.uma.urbanpulse.auth.EmailAlreadyRegisteredException;
 import es.uma.urbanpulse.auth.InvalidCredentialsException;
 import es.uma.urbanpulse.auth.InvalidSessionException;
 import es.uma.urbanpulse.incident.InvalidStatusTransitionException;
+import es.uma.urbanpulse.incident.PhotoStorageUnavailableException;
 import es.uma.urbanpulse.incident.api.IncidentAccessDeniedException;
 import es.uma.urbanpulse.incident.api.IncidentNotFoundException;
 import es.uma.urbanpulse.incident.api.IncidentPhotoNotFoundException;
@@ -189,6 +190,14 @@ public class ApiExceptionHandler {
 		return ResponseEntity.status(HttpStatus.CONFLICT)
 				.body(new ApiErrorResponse(
 						"Otra persona ha cambiado esta incidencia. Recárgala e inténtalo de nuevo.", Map.of()));
+	}
+
+	@ExceptionHandler(PhotoStorageUnavailableException.class)
+	public ResponseEntity<ApiErrorResponse> handlePhotoStorageUnavailable(PhotoStorageUnavailableException exception,
+			HttpServletRequest request) {
+		RequestLog.rejected(request, 503, exception, context(REASON, exception.getReason()));
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
 	}
 
 	/** The client is gone, so there is no one to answer: only a DEBUG line. */
