@@ -5,6 +5,8 @@ urbanpulse:
   storage:
     provider: local
     photos-dir: target/test-photos
+    # The tests run the clean-up themselves.
+    cleanup-interval: 1h
 
 spring:
   flyway:

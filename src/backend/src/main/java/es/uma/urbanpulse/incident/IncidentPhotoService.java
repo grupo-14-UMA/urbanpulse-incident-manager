@@ -36,9 +36,10 @@ public class IncidentPhotoService {
 	private final IncidentRepository incidentRepository;
 	private final AttachmentRepository attachmentRepository;
 	private final PhotoStorage photoStorage;
-	private final PhotoDiscarder photoDiscarder;
+	private final UnconfirmedPhotoRepository unconfirmedPhotos;
 	private final BusinessMetrics businessMetrics;
 	private final Duration uploadTimeLimit;
+	private final Duration cleanupGracePeriod;
 	private final TransactionTemplate readTransaction;
 	private final TransactionTemplate writeTransaction;
 
@@ -46,16 +47,18 @@ public class IncidentPhotoService {
 			IncidentRepository incidentRepository,
 			AttachmentRepository attachmentRepository,
 			PhotoStorage photoStorage,
-			PhotoDiscarder photoDiscarder,
+			UnconfirmedPhotoRepository unconfirmedPhotos,
 			BusinessMetrics businessMetrics,
 			PlatformTransactionManager transactionManager,
-			@Value("${urbanpulse.storage.upload-time-limit}") Duration uploadTimeLimit) {
+			@Value("${urbanpulse.storage.upload-time-limit}") Duration uploadTimeLimit,
+			@Value("${urbanpulse.storage.cleanup-grace-period}") Duration cleanupGracePeriod) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
 		this.photoStorage = photoStorage;
-		this.photoDiscarder = photoDiscarder;
+		this.unconfirmedPhotos = unconfirmedPhotos;
 		this.businessMetrics = businessMetrics;
 		this.uploadTimeLimit = uploadTimeLimit;
+		this.cleanupGracePeriod = cleanupGracePeriod;
 		this.readTransaction = new TransactionTemplate(transactionManager);
 		this.readTransaction.setReadOnly(true);
 		this.writeTransaction = new TransactionTemplate(transactionManager);
@@ -63,7 +66,8 @@ public class IncidentPhotoService {
 
 	/**
 	 * Attaches all the photos or none. The upload to the storage runs between two short transactions, so that a slow
-	 * storage never holds a database connection or the incident lock.
+	 * storage never holds a database connection or the incident lock. The photos are noted down before sending them:
+	 * whatever happens next, {@link UnconfirmedPhotoCleaner} deletes the ones without a saved attachment.
 	 */
 	public List<IncidentPhotoResponse> upload(UUID incidentId, List<MultipartFile> files, TokenSubject caller) {
 		int photoCount = files == null ? 0 : files.size();
@@ -73,14 +77,16 @@ public class IncidentPhotoService {
 				photoCount, caller));
 		List<NewPhoto> photos = validate(incidentId, files);
 
-		List<String> keysToDiscard = new ArrayList<>(photos.size());
+		List<String> storageKeys = photos.stream().map(NewPhoto::storageKey).toList();
+		this.unconfirmedPhotos.add(storageKeys, this.cleanupGracePeriod);
+		List<String> storedKeys = new ArrayList<>(photos.size());
 		List<IncidentPhotoResponse> saved;
 		try {
-			storeAll(photos, keysToDiscard);
+			storeAll(photos, storedKeys);
 			saved = this.writeTransaction.execute(status -> saveAll(incidentId, photos, caller));
 		}
 		catch (RuntimeException exception) {
-			this.photoDiscarder.discard(keysToDiscard);
+			forgetNeverStored(storageKeys, storedKeys);
 			throw exception;
 		}
 
@@ -177,11 +183,31 @@ public class IncidentPhotoService {
 		Incident incident = this.incidentRepository.findByIdForUpdate(incidentId)
 				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
 		verifyCanAttach(incident, photos.size(), caller);
+		if (!this.unconfirmedPhotos.confirm(photos.stream().map(NewPhoto::storageKey).toList())) {
+			// The request took longer than the grace period and the photos are being deleted.
+			throw new PhotoStorageUnavailableException(PhotoStorageUnavailableException.TIME_LIMIT, true);
+		}
 		return photos.stream()
 				.map(photo -> this.attachmentRepository.saveAndFlush(new Attachment(
 						incident, photo.storageKey(), photo.contentType(), photo.content().length)))
 				.map(attachment -> toResponse(incidentId, attachment))
 				.toList();
+	}
+
+	/** The photos that never reached the storage need no clean-up. If this fails, the clean-up just finds nothing. */
+	private void forgetNeverStored(List<String> storageKeys, List<String> storedKeys) {
+		List<String> neverStored = storageKeys.stream().filter(key -> !storedKeys.contains(key)).toList();
+		if (neverStored.isEmpty()) {
+			return;
+		}
+		try {
+			this.unconfirmedPhotos.remove(neverStored);
+		}
+		catch (RuntimeException exception) {
+			log.atWarn().setMessage("Unconfirmed photos not forgotten")
+					.addKeyValue("errorType", exception.getClass().getSimpleName())
+					.log();
+		}
 	}
 
 	private static byte[] readBytes(MultipartFile file) {

@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,6 +77,9 @@ class CloudinaryPhotoApiTests {
 	@Autowired
 	private MeterRegistry meters;
 
+	@Autowired
+	private UnconfirmedPhotoCleaner cleaner;
+
 	private AuthResponse citizen;
 	private UUID incidentId;
 
@@ -95,6 +97,7 @@ class CloudinaryPhotoApiTests {
 	void createIncident() {
 		CLOUDINARY.reset();
 		breaker().reset();
+		this.jdbc.update("DELETE FROM \"UnconfirmedPhoto\"");
 		this.citizen = newCitizen(this.client);
 		this.incidentId = this.client.post().uri("/api/incidents")
 				.header("Authorization", bearer(this.citizen))
@@ -107,6 +110,7 @@ class CloudinaryPhotoApiTests {
 	@Test
 	void storesTheOriginalWithRestrictedAccessAndRedirectsToAnExpiringUrl(CapturedOutput output) {
 		upload(1).expectStatus().isCreated();
+		assertThat(unconfirmed()).isEmpty();
 
 		FakeCloudinary.Call call = CLOUDINARY.calls("upload").getFirst();
 		assertThat(call.field("type")).isEqualTo("authenticated");
@@ -166,6 +170,7 @@ class CloudinaryPhotoApiTests {
 
 		assertThat(CLOUDINARY.calls()).hasSize(1);
 		assertThat(photoIds()).isEmpty();
+		assertThat(unconfirmed()).isEmpty();
 	}
 
 	@Test
@@ -184,7 +189,8 @@ class CloudinaryPhotoApiTests {
 		assertThat(photoIds()).isEmpty();
 		// Cloudinary may have stored it although it never answered.
 		String key = CLOUDINARY.calls("upload").getFirst().field("public_id");
-		await(() -> CLOUDINARY.calls("destroy").stream().anyMatch(call -> key.equals(call.field("public_id"))));
+		cleanUpAfterTheGracePeriod();
+		assertThat(deletedKeys()).contains(key);
 	}
 
 	@Test
@@ -233,8 +239,12 @@ class CloudinaryPhotoApiTests {
 
 		assertThat(photoIds()).isEmpty();
 		String storedKey = CLOUDINARY.calls("upload").getFirst().field("public_id");
-		await(() -> !CLOUDINARY.calls("destroy").isEmpty());
-		assertThat(CLOUDINARY.calls("destroy")).extracting(call -> call.field("public_id")).containsExactly(storedKey);
+		assertThat(unconfirmed()).containsExactly(storedKey);
+		this.cleaner.deleteDue();
+		assertThat(CLOUDINARY.calls("destroy")).as("before the grace period").isEmpty();
+		cleanUpAfterTheGracePeriod();
+		assertThat(deletedKeys()).containsExactly(storedKey);
+		assertThat(unconfirmed()).isEmpty();
 	}
 
 	@Test
@@ -250,26 +260,74 @@ class CloudinaryPhotoApiTests {
 
 		upload(assigned, flow.technician, 1).expectStatus().isForbidden();
 
-		await(() -> CLOUDINARY.calls("destroy").size() == 1);
+		cleanUpAfterTheGracePeriod();
+		assertThat(deletedKeys()).hasSize(1);
 		assertThat(this.jdbc.queryForObject("SELECT count(*) FROM \"Attachment\" WHERE incident_id = ?",
 				Integer.class, assigned)).isZero();
 	}
 
 	@Test
-	void keepsTheOriginalErrorWhenThePhotoCannotBeDiscarded(CapturedOutput output) {
+	void repeatsTheDeletionUntilCloudinaryAcceptsIt(CapturedOutput output) {
 		AtomicInteger uploads = new AtomicInteger();
 		CLOUDINARY.answerWith(call ->
 				call.action().equals("destroy") ? 500 : uploads.incrementAndGet() == 2 ? 400 : 200);
-
 		expectUnavailable(upload(2));
+		String storedKey = CLOUDINARY.calls("upload").getFirst().field("public_id");
 
-		await(() -> !LogLines.withMessage(output, "Orphan photo left in storage").isEmpty());
-		assertThat(LogLines.withMessage(output, "Orphan photo left in storage")).singleElement().satisfies(line -> {
+		cleanUpAfterTheGracePeriod();
+		assertThat(unconfirmed()).containsExactly(storedKey);
+		assertThat(LogLines.withMessage(output, "Unconfirmed photo not deleted")).singleElement().satisfies(line -> {
 			assertThat(LogLines.level(line)).isEqualTo("WARN");
-			assertThat(line.path("storageKey").asString())
-					.isEqualTo(CLOUDINARY.calls("upload").getFirst().field("public_id"));
-			assertThat(line.path("requestId").asString()).isNotBlank();
+			assertThat(line.path("storageKey").asString()).isEqualTo(storedKey);
 		});
+		this.cleaner.deleteDue();
+		assertThat(deletedKeys()).as("waits before trying again").hasSize(1);
+
+		CLOUDINARY.answerWith(call -> 200);
+		cleanUpAfterTheGracePeriod();
+		assertThat(deletedKeys()).containsExactly(storedKey, storedKey);
+		assertThat(unconfirmed()).isEmpty();
+	}
+
+	@Test
+	void knowsThePhotoBeforeSendingItInCaseTheBackendStops() {
+		AtomicReference<List<String>> knownWhileUploading = new AtomicReference<>();
+		CLOUDINARY.answerWith(call -> {
+			// Another connection: it only sees what is already committed.
+			knownWhileUploading.set(unconfirmed());
+			return 200;
+		});
+
+		upload(1).expectStatus().isCreated();
+
+		assertThat(knownWhileUploading.get())
+				.containsExactly(CLOUDINARY.calls("upload").getFirst().field("public_id"));
+	}
+
+	@Test
+	void savesNoPhotoWhoseDeletionHasStarted() {
+		CLOUDINARY.answerWith(call -> {
+			if (call.action().equals("upload")) {
+				cleanUpAfterTheGracePeriod();
+			}
+			return 200;
+		});
+
+		expectUnavailable(upload(1));
+
+		assertThat(photoIds()).isEmpty();
+	}
+
+	@Test
+	void deletesInBoundedBatches() {
+		this.jdbc.update("INSERT INTO \"UnconfirmedPhoto\" SELECT 'incidents/batch/' || n, 0, now() "
+				+ "FROM generate_series(1, ?) n", UnconfirmedPhotoCleaner.BATCH_SIZE + 5);
+
+		this.cleaner.deleteDue();
+		assertThat(deletedKeys()).hasSize(UnconfirmedPhotoCleaner.BATCH_SIZE);
+		this.cleaner.deleteDue();
+		assertThat(deletedKeys()).hasSize(UnconfirmedPhotoCleaner.BATCH_SIZE + 5).doesNotHaveDuplicates();
+		assertThat(unconfirmed()).isEmpty();
 	}
 
 	@Test
@@ -315,20 +373,25 @@ class CloudinaryPhotoApiTests {
 				"SELECT id FROM \"Attachment\" WHERE incident_id = ?", UUID.class, this.incidentId);
 	}
 
+	private List<String> unconfirmed() {
+		return this.jdbc.queryForList("SELECT storage_key FROM \"UnconfirmedPhoto\"", String.class);
+	}
+
+	private void cleanUpAfterTheGracePeriod() {
+		this.jdbc.update("UPDATE \"UnconfirmedPhoto\" SET delete_after = now()");
+		this.cleaner.deleteDue();
+	}
+
+	private static List<String> deletedKeys() {
+		return CLOUDINARY.calls("destroy").stream().map(call -> call.field("public_id")).toList();
+	}
+
 	private double uploads(String result) {
 		return this.meters.counter("photos.upload", "result", result).count();
 	}
 
 	private CircuitBreaker breaker() {
 		return this.circuitBreakers.circuitBreaker("photoStorage");
-	}
-
-	private static void await(BooleanSupplier condition) {
-		long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-		while (!condition.getAsBoolean()) {
-			assertThat(System.nanoTime()).as("condition met within 5 s").isLessThan(deadline);
-			sleep(20);
-		}
 	}
 
 	private static void sleep(long millis) {

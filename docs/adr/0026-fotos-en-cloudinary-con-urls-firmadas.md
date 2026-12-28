@@ -19,14 +19,16 @@ RF28 pide guardar las imágenes en un servicio externo; el profesor pone Cloudin
 Para coordinar la subida con la base de datos:
 
 1. Subir dentro de la transacción que bloquea la fila. Es lo más simple, pero retiene una conexión y el bloqueo hasta 10 s si Cloudinary va lento.
-2. Subir entre dos transacciones cortas y borrar las fotos si algo falla.
+2. Subir entre dos transacciones cortas y, si algo falla, intentar borrar las fotos después de responder. Si el backend se cae o el borrado falla, quedan fotos huérfanas en Cloudinary.
+3. Como la 2, pero anotando cada foto en la base de datos antes de subirla; una tarea periódica borra las que no se llegan a guardar.
 
 ## Decisión
 
-Se elige la opción 2 con **Cloudinary**:
+Se elige la descarga con `302` (opción 2) con **Cloudinary**, y la subida con las fotos anotadas (opción 3):
 
 - La subida sigue pasando por el backend, con la validación actual: de 1 a 3 fotos, hasta 5 MB, tipo MIME `image/jpeg`, `image/png` o `image/webp` coherente con sus *magic bytes*. Los ciudadanos adjuntan fotos a su reporte (`POST /api/reports/{id}/photos`, máximo 3 por reporte) y el técnico asignado, a la incidencia (`POST /api/incidents/{id}/photos`, máximo 3 por incidencia). El límite se protege bloqueando la fila del reporte o de la incidencia.
-- La subida a Cloudinary se hace **entre dos transacciones cortas**: la primera comprueba el permiso y el límite sin bloquear; la segunda bloquea la fila, los vuelve a comprobar y guarda los registros. Se guardan todas las fotos de la petición o ninguna: si algo falla, las ya subidas se borran de Cloudinary después de responder, con un límite de borrados simultáneos y de peticiones en cola. No hay una tarea que limpie las fotos huérfanas.
+- La subida a Cloudinary se hace **entre dos transacciones cortas**: la primera comprueba el permiso y el límite sin bloquear; la segunda bloquea la fila, los vuelve a comprobar y guarda los registros. Se guardan todas las fotos de la petición o ninguna.
+- **Ninguna foto queda huérfana.** Antes de subirlas, sus claves se anotan en la tabla `UnconfirmedPhoto`, y la segunda transacción las quita al guardar los registros. Una tarea del backend mira la tabla cada 30 s y borra de Cloudinary, de una en una y en lotes de 20, las que llevan más de 1 minuto anotadas. Si el borrado falla, lo repite con esperas crecientes, de 2 minutos a alrededor de 1 hora, hasta que Cloudinary lo acepta. Una foto cuyo borrado ha empezado ya no se puede guardar: la subida responde 503.
 - Una implementación `CloudinaryPhotoStorage` de `PhotoStorage` sube las fotos como recursos de **entrega autenticada**, nunca públicos. `Attachment` guarda solo los metadatos y el `public_id` como `storage_key`.
 - `GET /api/incidents/{id}/photos/{photoId}` comprueba los permisos y responde `302` a una URL firmada que caduca a los 5 minutos (provisional). La URL es la de descarga de la API de Cloudinary (`privateDownload` con `type` `authenticated` y `expires_at`), porque una URL firmada normal no caduca. Se calcula localmente, sin llamar a Cloudinary. El ciudadano solo accede a las fotos de su reporte y a las del técnico.
 - La subida reintenta los fallos temporales hasta 2 veces con espera exponencial y *jitter*, con un máximo de 10 s en total por petición, y tiene un *circuit breaker*; si Cloudinary sigue fallando responde 503 y el reporte ya guardado no se ve afectado.
@@ -36,7 +38,8 @@ Se elige la opción 2 con **Cloudinary**:
 - \+ No quedan binarios en los servidores propios, y el backend no transporta las lecturas.
 - \+ Se conservan la validación de contenido y el control de acceso.
 - \+ Un Cloudinary lento no retiene conexiones de la base de datos ni bloquea la fila.
-- − Si el backend se cae antes de guardar los registros o de borrar las fotos, si el borrado falla o si la cola está llena, queda una foto huérfana en Cloudinary, que ocupa espacio pero no es visible sin firma. Salvo si el backend se cae, un `WARN` deja su clave.
+- \+ Una foto sin registro acaba borrada aunque el backend se caiga o Cloudinary falle.
+- − Una tabla, una tarea periódica y dos escrituras cortas más por subida. La foto descartada sigue en Cloudinary alrededor de un minuto y medio, o más si el borrado falla; mientras, no es visible sin firma.
 - − Si otra petición completa el límite durante la subida, las fotos se suben para nada y se borran.
 - − Una dependencia externa con los límites de su plan gratuito. Las URLs que caducan no pasan por la CDN, consumen el doble de ancho de banda y no admiten miniaturas desde el SDK.
 - − Quien tenga una URL firmada puede ver la foto mientras no caduque.

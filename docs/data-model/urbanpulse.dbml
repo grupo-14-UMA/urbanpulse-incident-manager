@@ -96,6 +96,16 @@ Table Attachment {
   created_at timestamptz [not null]
 }
 
+Table UnconfirmedPhoto {
+  storage_key varchar(255) [primary key, note: 'Photo sent to PhotoStorage whose Attachment is not saved yet.']
+  attempts integer [not null, default: 0, note: 'Deletions tried. The Attachment can only be saved while it is 0.']
+  delete_after timestamptz [not null, note: 'When the periodic task deletes the photo, or tries again.']
+
+  indexes {
+    delete_after [name: 'idx_unconfirmed_photo_delete_after']
+  }
+}
+
 Table Assignment {
   id integer [primary key]
   incident_id uuid

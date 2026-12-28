@@ -41,6 +41,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -70,6 +71,12 @@ class IncidentPhotoApiTests {
 
 	@Autowired
 	private RestTestClient client;
+
+	@Autowired
+	private UnconfirmedPhotoCleaner cleaner;
+
+	@Autowired
+	private JdbcTemplate jdbc;
 
 	@Value("${urbanpulse.storage.photos-dir}")
 	private Path photosDirectory;
@@ -314,11 +321,9 @@ class IncidentPhotoApiTests {
 
 		assertThat(detail).isNotNull();
 		assertThat(detail.photos()).hasSize(3);
-		// The uploads that lost the race are discarded after answering.
-		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-		while (storedFiles(incident.id()).size() != 3 && System.nanoTime() < deadline) {
-			Thread.sleep(20);
-		}
+		// The clean-up deletes the uploads that lost the race once their grace period ends.
+		this.jdbc.update("UPDATE \"UnconfirmedPhoto\" SET delete_after = now()");
+		this.cleaner.deleteDue();
 		assertThat(storedFiles(incident.id())).hasSize(3);
 	}
 

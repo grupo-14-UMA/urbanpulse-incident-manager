@@ -37,6 +37,11 @@ public class BusinessMetrics {
 		registry.timer("photos.upload.duration").record(duration);
 	}
 
+	/** Result of deleting a photo whose attachment was never saved: "deleted" or "failed". */
+	public void photoCleanup(String result) {
+		registry.counter("photos.cleanup", "result", result).increment();
+	}
+
 	public void loginFailed() {
 		registry.counter("auth.login.failures").increment();
 	}
