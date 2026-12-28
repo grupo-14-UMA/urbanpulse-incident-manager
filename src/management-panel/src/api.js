@@ -1,7 +1,7 @@
 import { getStoredSession } from './authStorage.js';
 
 const configuredApiBaseUrl = import.meta.env.VITE_API_URL;
-const API_BASE_URL = (configuredApiBaseUrl === undefined ? 'http://localhost:8080' : configuredApiBaseUrl).replace(/\/+$/, '');
+const API_BASE_URL = (configuredApiBaseUrl === undefined ? 'http://localhost:8081' : configuredApiBaseUrl).replace(/\/+$/, '');
 
 export class ApiError extends Error {
   constructor(message, { kind = 'unexpected', status = null, errors = {} } = {}) {

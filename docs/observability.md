@@ -143,13 +143,13 @@ Cualquier otro logger se ajusta con `logging.level.<paquete>` en `application.ya
 
 ### Log de acceso de Nginx
 
-El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de los ficheros del panel como de las llamadas que reenvía a `/api/`:
+El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de los ficheros del panel como de las llamadas que reenvía a `/api/` y a las rutas de Swagger:
 
 ```json
 {"@timestamp":"2026-12-26T18:08:06+00:00","method":"GET","path":"/api/incidents/019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc","status":200,"requestId":"5f0c…"}
 ```
 
-`requestId` es el que devuelve el backend en `X-Request-Id`; queda vacío si la petición no llega al backend o este no responde. No se registran la IP del cliente ni la *query string*, que en el mapa contiene coordenadas. El formato está en `src/management-panel/nginx.conf`.
+`requestId` es el que devuelve el servicio upstream en `X-Request-Id`; queda vacío si la petición no llega al servicio o este no responde. No se registran la IP del cliente ni la *query string*, que en el mapa contiene coordenadas. El formato está en `src/management-panel/templates/default.conf.template`.
 
 ### Recogida centralizada
 
@@ -177,14 +177,14 @@ Para el uso habitual está el dashboard [UrbanPulse Logs](#dashboard-de-logs). P
 # 5xx de un endpoint; path lleva los identificadores reales, no la ruta de plantilla
 {service="backend"} | json | status>=500 | method="GET" | path=~"/api/incidents/[0-9]+"
 
-# 502 y 504 que responde Nginx porque el backend está caído o no contesta
-{service="panel"} | json | status=~"502|504"
+# 503 que responde Nginx porque un servicio está caído o no contesta
+{service="panel"} | json | status="503"
 
 # Logs de PostgreSQL con errores
 {service="db"} |= "ERROR"
 ```
 
-La búsqueda por id muestra las líneas que se escribieron para esa petición, no una traza con la duración de cada paso. Con el nivel `INFO`, el backend no escribe ninguna para una lectura que sale bien: solo aparece la de Nginx, si la petición pasó por el panel. La app móvil llama directamente al backend, así que sus lecturas correctas solo aparecen con `LOG_LEVEL=DEBUG`.
+La búsqueda por id muestra las líneas que se escribieron para esa petición, no una traza con la duración de cada paso. Con el nivel `INFO`, el backend no escribe ninguna para una lectura que sale bien: solo aparece la de Nginx, ya que el panel y la app móvil pasan por el mismo punto de entrada. Las lecturas correctas del backend aparecen con `LOG_LEVEL=DEBUG`.
 
 Las métricas no llevan el `requestId`. Para ir de un pico de 5xx en un dashboard a su causa, abre **UrbanPulse Logs** en ese mismo intervalo, filtra por nivel `ERROR` y pulsa **View request** en la línea.
 
