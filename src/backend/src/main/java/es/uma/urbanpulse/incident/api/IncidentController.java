@@ -9,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.CacheControl;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,8 +27,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import es.uma.urbanpulse.api.ApiErrorResponse;
 import es.uma.urbanpulse.auth.AuthTokens;
+import es.uma.urbanpulse.incident.IncidentPhotoService;
 import es.uma.urbanpulse.incident.IncidentService;
-import es.uma.urbanpulse.incident.StoredPhotoContent;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -53,9 +52,11 @@ public class IncidentController {
 	private static final String CONFLICT = "El estado actual no admite la acción, o la incidencia ha cambiado.";
 
 	private final IncidentService incidentService;
+	private final IncidentPhotoService incidentPhotoService;
 
-	public IncidentController(IncidentService incidentService) {
+	public IncidentController(IncidentService incidentService, IncidentPhotoService incidentPhotoService) {
 		this.incidentService = incidentService;
+		this.incidentPhotoService = incidentPhotoService;
 	}
 
 	@PostMapping
@@ -327,39 +328,44 @@ public class IncidentController {
 							schema = @Schema(implementation = ApiErrorResponse.class))),
 			@ApiResponse(responseCode = "404", description = "La incidencia no existe.",
 					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "503", description = "El servicio de fotografías no está disponible: no se ha guardado ninguna.",
+					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
 	public ResponseEntity<List<IncidentPhotoResponse>> uploadPhotos(
 			@PathVariable UUID id,
 			@RequestParam(name = "photos", required = false) List<MultipartFile> photos,
 			@AuthenticationPrincipal Jwt jwt) {
-		List<IncidentPhotoResponse> uploaded = incidentService.uploadPhotos(id, photos, AuthTokens.subjectOf(jwt));
+		List<IncidentPhotoResponse> uploaded = incidentPhotoService.upload(id, photos, AuthTokens.subjectOf(jwt));
 		return ResponseEntity.status(HttpStatus.CREATED).body(uploaded);
 	}
 
 	@GetMapping("/{id}/photos/{photoId}")
 	@Operation(summary = "Descargar una fotografía de una incidencia",
-			description = "Los ciudadanos solo pueden descargar fotografías de sus incidencias.")
+			description = "Redirige a una URL que deja de funcionar a los 5 minutos. Los ciudadanos solo pueden descargar fotografías de sus incidencias.")
 	@ApiResponses({
-			@ApiResponse(responseCode = "200", description = "Contenido binario de la fotografía.",
-					content = {@Content(mediaType = "image/jpeg"), @Content(mediaType = "image/png"),
-							@Content(mediaType = "image/webp")}),
+			@ApiResponse(responseCode = "302", description = "Redirección a la fotografía.", content = @Content),
+			@ApiResponse(responseCode = "403", description = "Sin permiso para ver esta fotografía.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
 			@ApiResponse(responseCode = "404", description = "La incidencia o la fotografía no existe.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "503", description = "El almacenamiento de fotografías no está configurado.",
 					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
-	public ResponseEntity<byte[]> downloadPhoto(
+	public ResponseEntity<Void> downloadPhoto(
 			@PathVariable UUID id,
 			@PathVariable UUID photoId,
 			@AuthenticationPrincipal Jwt jwt) {
-		StoredPhotoContent photo = incidentService.loadPhoto(id, photoId, AuthTokens.subjectOf(jwt));
-		return ResponseEntity.ok()
-				.contentType(MediaType.parseMediaType(photo.contentType()))
-				.contentLength(photo.content().length)
-				.cacheControl(CacheControl.noCache().mustRevalidate())
-				.header(HttpHeaders.CONTENT_DISPOSITION, "inline")
-				.header("X-Content-Type-Options", "nosniff")
-				.body(photo.content());
+		URI location = incidentPhotoService.temporaryUrl(id, photoId, AuthTokens.subjectOf(jwt));
+		return ResponseEntity.status(HttpStatus.FOUND)
+				.location(location)
+				// The URL expires, so every view has to ask for a new one.
+				.cacheControl(CacheControl.noStore())
+				.build();
 	}
 
 }

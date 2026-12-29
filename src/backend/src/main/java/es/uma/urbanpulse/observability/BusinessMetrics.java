@@ -1,5 +1,7 @@
 package es.uma.urbanpulse.observability;
 
+import java.time.Duration;
+
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -27,6 +29,17 @@ public class BusinessMetrics {
 
 	public void incidentPhotosUploaded(int count) {
 		afterCommit(() -> registry.counter("incidents.photos.uploaded").increment(count));
+	}
+
+	/** One photo sent to the storage, retries included. The result is "stored" or a reason from a closed list. */
+	public void photoUpload(String result, Duration duration) {
+		registry.counter("photos.upload", "result", result).increment();
+		registry.timer("photos.upload.duration").record(duration);
+	}
+
+	/** Result of deleting a photo whose attachment was never saved: "deleted" or "failed". */
+	public void photoCleanup(String result) {
+		registry.counter("photos.cleanup", "result", result).increment();
 	}
 
 	public void loginFailed() {

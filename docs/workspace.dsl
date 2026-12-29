@@ -21,6 +21,7 @@ workspace "UrbanPulse" "Modelo C4" {
 
         datosAbiertos = softwareSystem "Datos Abiertos Málaga" "datosabiertos.malaga.eu" "Externo"
         openWeather = softwareSystem "OpenWeatherMap" "API meteorológica" "Externo"
+        cloudinary = softwareSystem "Cloudinary" "Almacena las fotografías con acceso restringido" "Externo"
 
         ciudadano -> mobile "Registra y consulta incidencias"
         tecnico -> mobile "Resuelve trabajos asignados"
@@ -35,6 +36,9 @@ workspace "UrbanPulse" "Modelo C4" {
         web -> gateway "HTTPS / JSON"
         gateway -> api "HTTPS / JSON"
         api -> db "JDBC"
+        api -> cloudinary "Sube y borra fotografías" "HTTPS"
+        mobile -> cloudinary "Descarga fotografías con URL firmada" "HTTPS"
+        web -> cloudinary "Descarga fotografías con URL firmada" "HTTPS"
         prometheus -> api "Scrape de métricas cada 15 s"
         alloy -> api "Lee los logs por el socket de Docker"
         alloy -> gateway "Lee los logs por el socket de Docker"

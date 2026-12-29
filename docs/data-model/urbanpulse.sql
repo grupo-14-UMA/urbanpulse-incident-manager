@@ -105,6 +105,12 @@ CREATE TABLE "Attachment" (
   "created_at" timestamptz NOT NULL
 );
 
+CREATE TABLE "UnconfirmedPhoto" (
+  "storage_key" varchar(255) PRIMARY KEY,
+  "attempts" integer NOT NULL DEFAULT 0,
+  "delete_after" timestamptz NOT NULL
+);
+
 CREATE TABLE "Assignment" (
   "id" integer PRIMARY KEY,
   "incident_id" uuid,
@@ -240,6 +246,9 @@ CREATE INDEX "idx_incident_priority_created_at_id"
 
 CREATE INDEX "idx_attachment_incident_id_id"
   ON "Attachment" ("incident_id", "id");
+
+CREATE INDEX "idx_unconfirmed_photo_delete_after"
+  ON "UnconfirmedPhoto" ("delete_after");
 
 CREATE INDEX "idx_incident_active_assignee_created_at"
   ON "Incident" ("assignee_id", "created_at" DESC, "id" DESC)

@@ -36,6 +36,7 @@ function logFailure(method, path, status, startedAt, kind, attempt, cause) {
     .filter(Boolean)
     .join(': ')
     .replace(/(?:file|ph|content):\/\/\S+/gi, '<local-file>')
+    .replace(/https?:\/\/\S+/gi, '<url>')
     .slice(0, 120);
   console.warn(
     '[api] ' + method + ' ' + path + ' -> ' + statusLabel + ' (' + durationMs + ' ms, ' + kind +
@@ -66,7 +67,9 @@ function errorForResponse(payload, status, preserveUnauthorizedMessage) {
     return new ApiError('No tienes permiso para hacer esto.', { kind: 'forbidden', status, payload });
   }
   if (status >= 500) {
-    return new ApiError(SERVER_ERROR, { kind: 'server', status, payload });
+    // A 503 of the backend says which service is unavailable, such as the photos one.
+    const message = (status === 503 && getResponseErrorMessage(payload, status)) || SERVER_ERROR;
+    return new ApiError(message, { kind: 'server', status, payload });
   }
   if (status === 404) {
     return new ApiError(getResponseErrorMessage(payload, status) || 'Esta incidencia no existe.', { kind: 'notFound', status, payload });
@@ -384,16 +387,27 @@ export async function downloadIncidentPhoto(photoUrl, { signal } = {}) {
 
   const path = photoUrl.trim().replace(/^https?:\/\/[^/]+/i, '').split('?', 1)[0];
   const startedAt = Date.now();
+  const accept = 'image/jpeg, image/png, image/webp';
   let response;
+  let fromStorage = false;
   try {
     response = await expoFetch(source.uri, {
       method: 'GET',
-      headers: {
-        Accept: 'image/jpeg, image/png, image/webp',
-        ...(source.headers ?? {}),
-      },
+      headers: { Accept: accept, ...(source.headers ?? {}) },
+      redirect: 'manual',
       signal,
     });
+    const location = response.status === 302 ? response.headers.get('location') : null;
+    if (location) {
+      // Followed by hand so that the session token never reaches the photo storage.
+      fromStorage = true;
+      response = await expoFetch(location, {
+        method: 'GET',
+        headers: { Accept: accept },
+        credentials: 'omit',
+        signal,
+      });
+    }
   } catch (cause) {
     if (signal?.aborted) {
       throw cause;
@@ -404,9 +418,12 @@ export async function downloadIncidentPhoto(photoUrl, { signal } = {}) {
   }
 
   if (!response.ok) {
-    const error = errorForResponse(null, response.status, false);
+    // A 401 or 403 of the storage is about the signed URL, not about the user's session.
+    const error = fromStorage
+      ? new ApiError(SERVER_ERROR, { kind: 'server', status: response.status })
+      : errorForResponse(null, response.status, false);
     logFailure('GET', path, response.status, startedAt, error.kind, 1);
-    if (response.status === 401 && unauthorizedHandler) {
+    if (!fromStorage && response.status === 401 && unauthorizedHandler) {
       void unauthorizedHandler();
     }
     throw error;

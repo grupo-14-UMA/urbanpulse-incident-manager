@@ -1,11 +1,7 @@
 package es.uma.urbanpulse.incident;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.NoSuchFileException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,7 +13,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
@@ -38,13 +33,11 @@ import es.uma.urbanpulse.incident.api.IncidentMapResponse;
 import es.uma.urbanpulse.incident.api.IncidentMapQueryParameters;
 import es.uma.urbanpulse.incident.api.IncidentNotFoundException;
 import es.uma.urbanpulse.incident.api.IncidentPageResponse;
-import es.uma.urbanpulse.incident.api.IncidentPhotoNotFoundException;
 import es.uma.urbanpulse.incident.api.IncidentPhotoResponse;
 import es.uma.urbanpulse.incident.api.IncidentQueryParameters;
 import es.uma.urbanpulse.incident.api.IncidentQueryFilters;
 import es.uma.urbanpulse.incident.api.IncidentResponse;
 import es.uma.urbanpulse.incident.api.InvalidCategoryException;
-import es.uma.urbanpulse.incident.api.InvalidIncidentPhotoException;
 import es.uma.urbanpulse.incident.api.InvalidIncidentRequestException;
 import es.uma.urbanpulse.incident.api.RejectIncidentRequest;
 import es.uma.urbanpulse.incident.api.ResolveIncidentRequest;
@@ -62,7 +55,6 @@ public class IncidentService {
 	private static final int MAP_RESULT_LIMIT = 500;
 	static final int MAX_ASSIGNED_PAGE_SIZE = 50;
 	static final int MAX_MINE_PAGE_SIZE = 50;
-	static final int MAX_PHOTOS_PER_INCIDENT = 3;
 
 	private static final GeometryFactory WGS84_GEOMETRY_FACTORY =
 			new GeometryFactory(new PrecisionModel(), 4326);
@@ -72,7 +64,6 @@ public class IncidentService {
 	private final CategoryRepository categoryRepository;
 	private final UserRepository userRepository;
 	private final StatusChangeRepository statusChangeRepository;
-	private final PhotoStorage photoStorage;
 	private final BusinessMetrics businessMetrics;
 
 	public IncidentService(
@@ -81,14 +72,12 @@ public class IncidentService {
 			CategoryRepository categoryRepository,
 			UserRepository userRepository,
 			StatusChangeRepository statusChangeRepository,
-			PhotoStorage photoStorage,
 			BusinessMetrics businessMetrics) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
 		this.categoryRepository = categoryRepository;
 		this.userRepository = userRepository;
 		this.statusChangeRepository = statusChangeRepository;
-		this.photoStorage = photoStorage;
 		this.businessMetrics = businessMetrics;
 	}
 
@@ -191,7 +180,7 @@ public class IncidentService {
 		Incident incident = load(id);
 		verifyReadPermission(incident, caller);
 		List<IncidentPhotoResponse> photos = attachmentRepository.findByIncidentIdOrderByIdAsc(id).stream()
-				.map(attachment -> toPhotoResponse(id, attachment))
+				.map(attachment -> IncidentPhotoService.toResponse(id, attachment))
 				.toList();
 		return toResponse(incident, caller, photos);
 	}
@@ -223,85 +212,6 @@ public class IncidentService {
 				caller.userId(), request);
 		List<IncidentResponse> incidents = loaded.map(incident -> toResponse(incident, caller)).getContent();
 		return new CitizenIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
-	}
-
-	@Transactional
-	public List<IncidentPhotoResponse> uploadPhotos(
-			UUID incidentId,
-			List<MultipartFile> files,
-			TokenSubject caller) {
-		Incident incident = incidentRepository.findByIdForUpdate(incidentId)
-				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
-		verifyUploadPermission(incident, caller);
-
-		if (files == null || files.isEmpty()) {
-			throw new InvalidIncidentPhotoException("Debes adjuntar al menos una fotografía.");
-		}
-		long existingPhotos = attachmentRepository.countByIncidentId(incidentId);
-		if (existingPhotos + files.size() > MAX_PHOTOS_PER_INCIDENT) {
-			throw new InvalidIncidentPhotoException(
-					"No se pueden adjuntar más de " + MAX_PHOTOS_PER_INCIDENT + " fotografías a una incidencia.");
-		}
-
-		List<ValidatedUpload> validatedUploads = new ArrayList<>(files.size());
-		for (MultipartFile file : files) {
-			if (file == null) {
-				throw new InvalidIncidentPhotoException("Debes adjuntar al menos una fotografía.");
-			}
-			byte[] bytes = readBytes(file);
-			PhotoFormat format = PhotoFormat.validate(file.getContentType(), bytes);
-			validatedUploads.add(new ValidatedUpload(bytes, format));
-		}
-
-		List<String> storedKeys = new ArrayList<>(validatedUploads.size());
-		List<IncidentPhotoResponse> responses = new ArrayList<>(validatedUploads.size());
-		try {
-			for (ValidatedUpload upload : validatedUploads) {
-				String storageKey = "incidents/" + incidentId + "/" + UUID.randomUUID() + upload.format().extension();
-				photoStorage.store(storageKey, upload.bytes(), upload.format().mediaType());
-				storedKeys.add(storageKey);
-
-				Attachment saved = attachmentRepository.saveAndFlush(new Attachment(
-						incident,
-						storageKey,
-						upload.format().mediaType(),
-						upload.bytes().length));
-				log.atInfo().setMessage("Incident photo stored")
-						.addKeyValue("incidentId", incidentId)
-						.addKeyValue("photoId", saved.getId())
-						.addKeyValue("contentType", saved.getFileType())
-						.addKeyValue("sizeBytes", saved.getFileSize())
-						.log();
-				responses.add(toPhotoResponse(incidentId, saved));
-			}
-		}
-		catch (RuntimeException exception) {
-			for (String key : storedKeys) {
-				photoStorage.delete(key);
-			}
-			throw exception;
-		}
-		businessMetrics.incidentPhotosUploaded(responses.size());
-		return responses;
-	}
-
-	@Transactional(readOnly = true)
-	public StoredPhotoContent loadPhoto(UUID incidentId, UUID photoId, TokenSubject caller) {
-		Incident incident = incidentRepository.findById(incidentId)
-				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
-		verifyReadPermission(incident, caller);
-		Attachment attachment = attachmentRepository.findByIdAndIncidentId(photoId, incidentId)
-				.orElseThrow(() -> new IncidentPhotoNotFoundException(incidentId, photoId));
-		try {
-			byte[] content = photoStorage.read(attachment.getStorageKey());
-			return new StoredPhotoContent(content, attachment.getFileType());
-		}
-		catch (UncheckedIOException exception) {
-			if (exception.getCause() instanceof NoSuchFileException) {
-				throw new IncidentPhotoNotFoundException(incidentId, photoId);
-			}
-			throw exception;
-		}
 	}
 
 	/** REPORTED to VALIDATED, setting the priority in the same step when given. */
@@ -405,7 +315,7 @@ public class IncidentService {
 		}
 	}
 
-	private static boolean isUser(User user, TokenSubject caller) {
+	static boolean isUser(User user, TokenSubject caller) {
 		return user != null && user.getId().equals(caller.userId());
 	}
 
@@ -475,47 +385,11 @@ public class IncidentService {
 				List.of());
 	}
 
-	private static void verifyUploadPermission(Incident incident, TokenSubject caller) {
-		if (caller.role() == Role.CITIZEN) {
-			if (incident.getReporter() == null || !incident.getReporter().getId().equals(caller.userId())) {
-				throw new IncidentAccessDeniedException();
-			}
-			return;
-		}
-		if (caller.role() == Role.TECHNICIAN) {
-			if (!isUser(incident.getAssignee(), caller)) {
-				throw new IncidentAccessDeniedException();
-			}
-			return;
-		}
-		throw new IncidentAccessDeniedException();
-	}
-
-	private static void verifyReadPermission(Incident incident, TokenSubject caller) {
+	static void verifyReadPermission(Incident incident, TokenSubject caller) {
 		if (caller.role() == Role.CITIZEN
 				&& (incident.getReporter() == null || !incident.getReporter().getId().equals(caller.userId()))) {
 			throw new IncidentAccessDeniedException();
 		}
 	}
 
-	private static byte[] readBytes(MultipartFile file) {
-		try {
-			return file.getBytes();
-		}
-		catch (IOException exception) {
-			throw new UncheckedIOException("Could not read uploaded photo bytes", exception);
-		}
-	}
-
-	private static IncidentPhotoResponse toPhotoResponse(UUID incidentId, Attachment attachment) {
-		return new IncidentPhotoResponse(
-				attachment.getId(),
-				"/api/incidents/" + incidentId + "/photos/" + attachment.getId(),
-				attachment.getFileType(),
-				attachment.getFileSize(),
-				attachment.getCreatedAt());
-	}
-
-	private record ValidatedUpload(byte[] bytes, PhotoFormat format) {
-	}
 }

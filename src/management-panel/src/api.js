@@ -209,6 +209,13 @@ export async function apiRequest(path, options = {}) {
     }
   }
 
+  // The browser drops the Authorization header when it follows a photo's redirect to another origin.
+  // An error of the photo storage says nothing about the user's session.
+  if (!response.ok && response.redirected) {
+    logApiFailure({ method, path: normalizedPath, status: response.status, kind: 'server', hint: 'photo-storage', startedAt });
+    throw new ApiError(USER_MESSAGES.server, { kind: 'server', status: response.status });
+  }
+
   if (!response.ok) {
     const isLogin = normalizedPath === '/api/auth/login';
     const isRefresh = normalizedPath === '/api/auth/refresh';

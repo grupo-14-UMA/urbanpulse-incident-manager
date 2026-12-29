@@ -2,15 +2,19 @@ package es.uma.urbanpulse.incident;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
+/** Keeps the photos on the local disk, for the tests and the load tests, which must not call Cloudinary. */
 @Component
+@ConditionalOnProperty(name = "urbanpulse.storage.provider", havingValue = "local")
 public class FileSystemPhotoStorage implements PhotoStorage {
 
 	private final Path rootDirectory;
@@ -20,29 +24,22 @@ public class FileSystemPhotoStorage implements PhotoStorage {
 	}
 
 	@Override
-	public void store(String storageKey, byte[] content, String contentType) {
+	public void store(String storageKey, byte[] content, String contentType, Duration timeLimit) {
 		Path target = resolvePath(storageKey);
 		try {
 			Files.createDirectories(target.getParent());
-			Files.write(target, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+			Files.write(target, content, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+					StandardOpenOption.WRITE);
 		}
 		catch (IOException exception) {
 			throw new UncheckedIOException("Could not store incident photo at " + storageKey, exception);
 		}
 	}
 
+	/** The photos are not served: the URL only identifies them. */
 	@Override
-	public byte[] read(String storageKey) {
-		Path target = resolvePath(storageKey);
-		try {
-			return Files.readAllBytes(target);
-		}
-		catch (NoSuchFileException exception) {
-			throw new UncheckedIOException("Stored incident photo not found at " + storageKey, exception);
-		}
-		catch (IOException exception) {
-			throw new UncheckedIOException("Could not read incident photo at " + storageKey, exception);
-		}
+	public URI temporaryUrl(String storageKey, String contentType) {
+		return URI.create("https://photos.invalid/" + storageKey);
 	}
 
 	@Override

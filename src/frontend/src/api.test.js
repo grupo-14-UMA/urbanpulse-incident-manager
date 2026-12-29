@@ -376,6 +376,26 @@ describe('mobile API client', () => {
     }
   });
 
+  test.each([
+    [
+      '{"message":"El servicio de fotografías no está disponible. Inténtalo de nuevo en unos minutos.","errors":{}}',
+      'El servicio de fotografías no está disponible. Inténtalo de nuevo en unos minutos.',
+    ],
+    ['<html>503 Service Unavailable</html>', 'Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.'],
+  ])('explains why a photo cannot be uploaded when the service is unavailable', async (body, message) => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    global.fetch.mockResolvedValueOnce({ ok: false, status: 503, text: async () => body });
+    const { uploadIncidentPhoto } = require('./api');
+
+    try {
+      await expect(uploadIncidentPhoto(42, { uri: 'file:///tmp/photo.jpg' }))
+        .rejects.toMatchObject({ kind: 'server', status: 503, message });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   test('surfaces the backend validation message when a photo is rejected for type or size', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: false,
@@ -437,8 +457,13 @@ describe('mobile API client', () => {
     expect(getIncidentPhotoSource('https://another-host.example/photo.jpg')).toBeNull();
   });
 
-  test('downloads an incident photo with the session token into a temporary local file', async () => {
+  test('downloads an incident photo from the storage without sending it the session token', async () => {
+    const signedUrl = 'https://storage.example/download?signature=abc';
     global.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 302,
+      headers: { get: (name) => (name === 'location' ? signedUrl : null) },
+    }).mockResolvedValueOnce({
       ok: true,
       status: 200,
       headers: { get: () => 'image/jpeg' },
@@ -449,18 +474,45 @@ describe('mobile API client', () => {
 
     const file = await downloadIncidentPhoto('/api/incidents/42/photos/7');
 
-    expect(global.fetch).toHaveBeenCalledWith(
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      1,
       apiUrl + '/api/incidents/42/photos/7',
       expect.objectContaining({
         method: 'GET',
+        redirect: 'manual',
         headers: {
           Accept: 'image/jpeg, image/png, image/webp',
           Authorization: 'Bearer jwt-token',
         },
       }),
     );
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      2,
+      signedUrl,
+      expect.objectContaining({ headers: { Accept: 'image/jpeg, image/png, image/webp' } }),
+    );
     expect(file.uri).toMatch(/^file:\/\/\/cache\/urbanpulse-incident-photo-.*\.jpg$/);
     expect(file.content).toBeInstanceOf(ArrayBuffer);
+  });
+
+  test('keeps the session when the photo storage rejects the signed URL', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: false,
+      status: 302,
+      headers: { get: () => 'https://storage.example/download?signature=expired' },
+    }).mockResolvedValueOnce({ ok: false, status: 401, headers: { get: () => null } });
+    const { downloadIncidentPhoto, setUnauthorizedHandler } = require('./api');
+    const onUnauthorized = jest.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(downloadIncidentPhoto('/api/incidents/42/photos/7')).rejects.toMatchObject({
+      kind: 'server',
+      status: 401,
+    });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('signature');
+    warn.mockRestore();
   });
 
   test('reports an incident photo authorization failure', async () => {

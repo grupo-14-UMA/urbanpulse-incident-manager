@@ -55,7 +55,7 @@ if [[ "$experiment" == exp2 ]]; then
   echo "Warm-up: $experiment $size $configuration repetition $repetition"
   restore_dump "$size"
   "${COMPOSE[@]}" up -d --wait prometheus
-  "${COMPOSE[@]}" run --rm --no-deps --user 0:0 --entrypoint sh photo-storage-init -c 'rm -rf /photos/incidents' >/dev/null
+  clear_photos
   "${COMPOSE[@]}" run --rm --no-deps \
     -e EXPERIMENT="$experiment" -e SIZE="$size" -e VARIANT="$variant" \
     -e RATE="$rate" -e REPETITION="$repetition" -e GIT_COMMIT="$commit" \
@@ -64,7 +64,7 @@ if [[ "$experiment" == exp2 ]]; then
 
   echo "Measuring: $experiment $size $configuration repetition $repetition"
   restore_dump "$size"
-  "${COMPOSE[@]}" run --rm --no-deps --user 0:0 --entrypoint sh photo-storage-init -c 'rm -rf /photos/incidents' >/dev/null
+  clear_photos
   run_status=0
   export K6_WEB_DASHBOARD_EXPORT="../../results/$experiment/$size/$configuration/run-$repetition/k6-dashboard.html"
   "${COMPOSE[@]}" run --rm --no-deps \
@@ -99,7 +99,7 @@ prepare_state() {
     analyze_db
   fi
   "${COMPOSE[@]}" up -d --wait prometheus
-  "${COMPOSE[@]}" run --rm --no-deps --user 0:0 --entrypoint sh photo-storage-init -c 'rm -rf /photos/incidents' >/dev/null
+  clear_photos
 }
 
 threshold_failed=0

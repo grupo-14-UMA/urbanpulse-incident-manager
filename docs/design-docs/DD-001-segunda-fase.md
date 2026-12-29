@@ -635,7 +635,8 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
   - Se añaden el intento de despliegue en AWS, los 12 factores y la adaptación de las pruebas de carga (7.6 y 9).
   - La topología incluye Redis y conserva los nombres de los contenedores que ya existen (7.6).
 - **Decisiones registradas:** [ADR-0022](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) a [ADR-0027](../adr/0027-contexto-como-instantanea-por-incidencia.md) (sección 8).
-- **Diferencias observadas tras implementar:** pendiente.
+- **Diferencias observadas tras implementar:**
+  - La subida de fotos añade la tabla `UnconfirmedPhoto` y una tarea periódica que borra de Cloudinary las fotos que no llegan a guardarse ([ADR-0026](../adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)).
 
 ## Glosario de este diseño
 

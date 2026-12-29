@@ -9,8 +9,12 @@ import static es.uma.urbanpulse.TestAccounts.newCitizen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,19 +25,23 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -64,8 +72,17 @@ class IncidentPhotoApiTests {
 	@Autowired
 	private RestTestClient client;
 
+	@Autowired
+	private UnconfirmedPhotoCleaner cleaner;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Value("${urbanpulse.storage.photos-dir}")
+	private Path photosDirectory;
+
 	@Test
-	void uploadsPhotosIncludesThemInIncidentDetailAndDownloadsThemBack() {
+	void uploadsPhotosIncludesThemInIncidentDetailAndRedirectsToThem() {
 		AuthResponse citizen = newCitizen(this.client);
 		IncidentResponse incident = createIncident(citizen);
 		assertThat(incident.photos()).isEmpty();
@@ -109,19 +126,17 @@ class IncidentPhotoApiTests {
 		assertThat(detail).isNotNull();
 		assertThat(detail.photos()).isEqualTo(uploaded);
 
-		byte[] downloadedJpeg = this.client.get()
+		this.client.get()
 				.uri(uploaded.get(0).url())
 				.header("Authorization", bearer(login(this.client, OPERATOR_EMAIL)))
 				.exchange()
 				.expectStatus()
-				.isOk()
+				.isFound()
 				.expectHeader()
-				.contentType(MediaType.IMAGE_JPEG)
-				.expectBody(byte[].class)
-				.returnResult()
-				.getResponseBody();
-
-		assertThat(downloadedJpeg).isEqualTo(SAMPLE_JPEG);
+				.cacheControl(CacheControl.noStore())
+				.expectHeader()
+				.value("Location", location -> assertThat(location).contains("incidents/" + incident.id() + "/"));
+		assertThat(storedFiles(incident.id())).hasSize(3);
 	}
 
 	@Test
@@ -306,6 +321,10 @@ class IncidentPhotoApiTests {
 
 		assertThat(detail).isNotNull();
 		assertThat(detail.photos()).hasSize(3);
+		// The clean-up deletes the uploads that lost the race once their grace period ends.
+		this.jdbc.update("UPDATE \"UnconfirmedPhoto\" SET delete_after = now()");
+		this.cleaner.deleteDue();
+		assertThat(storedFiles(incident.id())).hasSize(3);
 	}
 
 	@Test
@@ -376,15 +395,22 @@ class IncidentPhotoApiTests {
 	}
 
 	@Test
-	void fileSystemPhotoStorageSurvivesReinstantiationAndPreventsPathTraversal(@TempDir Path tempDir) {
-		FileSystemPhotoStorage firstInstance = new FileSystemPhotoStorage(tempDir);
-		firstInstance.store("incidents/10/sample.jpg", SAMPLE_JPEG, "image/jpeg");
+	void fileSystemPhotoStoragePreventsPathTraversal(@TempDir Path tempDir) {
+		FileSystemPhotoStorage storage = new FileSystemPhotoStorage(tempDir);
+		storage.store("incidents/10/sample", SAMPLE_JPEG, "image/jpeg", Duration.ofSeconds(1));
 
-		FileSystemPhotoStorage restartedInstance = new FileSystemPhotoStorage(tempDir);
-		assertThat(restartedInstance.read("incidents/10/sample.jpg")).isEqualTo(SAMPLE_JPEG);
-
-		assertThatThrownBy(() -> restartedInstance.store("../outside.jpg", SAMPLE_JPEG, "image/jpeg"))
+		assertThat(tempDir.resolve("incidents/10/sample")).hasBinaryContent(SAMPLE_JPEG);
+		assertThatThrownBy(() -> storage.store("../outside", SAMPLE_JPEG, "image/jpeg", Duration.ofSeconds(1)))
 				.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	private List<Path> storedFiles(UUID incidentId) {
+		try (Stream<Path> files = Files.list(this.photosDirectory.resolve("incidents/" + incidentId))) {
+			return files.toList();
+		}
+		catch (IOException exception) {
+			throw new UncheckedIOException(exception);
+		}
 	}
 
 	private IncidentResponse createIncident(AuthResponse citizen) {
