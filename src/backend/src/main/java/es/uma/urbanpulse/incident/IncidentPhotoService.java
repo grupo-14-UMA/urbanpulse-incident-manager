@@ -174,6 +174,7 @@ public class IncidentPhotoService {
 				"/api/incidents/" + attachment.getIncident().getId() + "/photos/" + attachment.getId(),
 				attachment.getFileType(),
 				attachment.getFileSize(),
+				attachment.getReport() == null,
 				attachment.getCreatedAt());
 	}
 

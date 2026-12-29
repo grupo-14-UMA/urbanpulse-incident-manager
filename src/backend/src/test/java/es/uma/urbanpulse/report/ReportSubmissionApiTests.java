@@ -1,8 +1,10 @@
 package es.uma.urbanpulse.report;
 
+import static es.uma.urbanpulse.TestAccounts.bearer;
 import static es.uma.urbanpulse.TestAccounts.newCitizen;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -181,6 +183,21 @@ class ReportSubmissionApiTests {
 		Map<String, Object> unknownCategory = this.reports.draft("Bache");
 		unknownCategory.put("categoryId", 9999);
 		this.reports.submit(this.ana, unknownCategory).expectStatus().isBadRequest();
+	}
+
+	/** Lists and the map send many descriptions in one response. */
+	@Test
+	void aDescriptionHasAtMostAThousandCharacters() {
+		Map<String, Object> report = this.reports.draft("Bache");
+		report.put("description", "ñ".repeat(1000));
+		this.reports.submit(this.ana, report).expectStatus().isCreated();
+
+		report.put("description", "ñ".repeat(1001));
+		for (String uri : List.of("/api/reports", "/api/incidents")) {
+			this.client.post().uri(uri).header("Authorization", bearer(this.ana)).body(report).exchange()
+				.expectStatus().isBadRequest().expectBody().jsonPath("$.errors.description")
+				.isEqualTo("La descripción no puede superar los 1000 caracteres.");
+		}
 	}
 
 	@Test

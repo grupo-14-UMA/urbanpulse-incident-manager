@@ -1,6 +1,8 @@
 package es.uma.urbanpulse.incident;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.hibernate.resource.jdbc.spi.StatementInspector;
@@ -11,6 +13,7 @@ public final class IncidentSqlCaptureInspector implements StatementInspector {
 	private static final AtomicReference<String> LAST_ORDERED_INCIDENT_SELECT = new AtomicReference<>();
 	private static final AtomicReference<String> LAST_ORDERED_REPORT_SELECT = new AtomicReference<>();
 	private static final AtomicReference<String> LAST_MAP_SELECT = new AtomicReference<>();
+	private static final List<String> PHOTO_SELECTS = new CopyOnWriteArrayList<>();
 
 	@Override
 	public String inspect(String sql) {
@@ -25,6 +28,9 @@ public final class IncidentSqlCaptureInspector implements StatementInspector {
 		if (normalized.contains("st_intersects")) {
 			LAST_MAP_SELECT.set(sql);
 		}
+		if (normalized.contains("from \"attachment\"") && normalized.contains("order by")) {
+			PHOTO_SELECTS.add(sql);
+		}
 		return sql;
 	}
 
@@ -32,6 +38,7 @@ public final class IncidentSqlCaptureInspector implements StatementInspector {
 		LAST_ORDERED_REPORT_SELECT.set(null);
 		LAST_ORDERED_INCIDENT_SELECT.set(null);
 		LAST_MAP_SELECT.set(null);
+		PHOTO_SELECTS.clear();
 	}
 
 	public static String lastOrderedIncidentSelect() {
@@ -40,6 +47,11 @@ public final class IncidentSqlCaptureInspector implements StatementInspector {
 
 	public static String lastOrderedReportSelect() {
 		return LAST_ORDERED_REPORT_SELECT.get();
+	}
+
+	/** The queries that listed photos, in order. */
+	public static List<String> photoSelects() {
+		return List.copyOf(PHOTO_SELECTS);
 	}
 
 	/** The last query with a spatial prefilter: the map or the nearby incidents. */

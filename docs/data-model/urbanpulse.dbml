@@ -53,7 +53,7 @@ Table Category {
 Table Incident {
   id uuid [primary key, note: 'UUIDv7 generated in the application.']
   title varchar(255) [not null]
-  description varchar
+  description varchar(1000)
   category_id integer
   location geometry(Point, 4326) [not null]
   priority varchar(10) [note: 'LOW, MEDIUM, HIGH or URGENT. Null means no priority.']
@@ -86,7 +86,7 @@ Table Report {
   incident_id uuid [not null]
   reporter_id uuid [not null, note: 'Citizen who sent it.']
   title varchar(255) [not null]
-  description varchar [not null]
+  description varchar(1000) [not null]
   location geometry(Point, 4326) [not null]
   category_id integer [note: 'Category proposed by the citizen.']
   merged_from_incident_id uuid [note: 'Incident the report was in before a merge. Null if it never moved.']

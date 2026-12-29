@@ -49,7 +49,7 @@ CREATE TABLE "Category" (
 CREATE TABLE "Incident" (
   "id" uuid PRIMARY KEY,
   "title" varchar(255) NOT NULL,
-  "description" varchar,
+  "description" varchar(1000),
   "category_id" integer,
   "location" geometry(Point, 4326) NOT NULL,
   "priority" varchar(10),
@@ -101,7 +101,7 @@ CREATE TABLE "Report" (
   "incident_id" uuid NOT NULL,
   "reporter_id" uuid NOT NULL,
   "title" varchar(255) NOT NULL,
-  "description" varchar NOT NULL,
+  "description" varchar(1000) NOT NULL,
   "location" geometry(Point, 4326) NOT NULL,
   "category_id" integer,
   "merged_from_incident_id" uuid,
@@ -273,6 +273,9 @@ CREATE INDEX "idx_incident_priority_rank_asc_created_at_id"
 
 CREATE INDEX "idx_incident_priority_created_at_id"
   ON "Incident" ("priority", "created_at" DESC, "id" DESC);
+
+CREATE INDEX "idx_attachment_technician_incident_id_id"
+  ON "Attachment" ("incident_id", "id") WHERE "report_id" IS NULL;
 
 CREATE INDEX "idx_attachment_incident_id_id"
   ON "Attachment" ("incident_id", "id");

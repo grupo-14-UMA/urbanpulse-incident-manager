@@ -12,20 +12,24 @@ import org.springframework.data.repository.query.Param;
 
 public interface AttachmentRepository extends JpaRepository<Attachment, UUID> {
 
-	/** The photos of the technician, at most 3. */
+	/** The photos of the technician, at most 3, served by idx_attachment_technician_incident_id_id. */
 	List<Attachment> findByIncidentIdAndReportIsNullOrderByIdAsc(UUID incidentId);
 
 	/** The first photos of the reports of an incident. */
 	List<Attachment> findByIncidentIdAndReportIsNotNullOrderByIdAsc(UUID incidentId, Limit limit);
 
-	/** The photos of the citizen's own reports and the ones of the technician. */
+	/**
+	 * The photos of the citizen's own reports in an incident. It starts from their reports, so it does not read the
+	 * photos of the other ones.
+	 */
 	@Query("""
 			SELECT attachment FROM Attachment attachment
-			LEFT JOIN attachment.report report
-			WHERE attachment.incident.id = :incidentId AND (report IS NULL OR report.reporter.id = :reporterId)
+			JOIN attachment.report report
+			WHERE report.reporter.id = :reporterId AND report.incident.id = :incidentId
 			ORDER BY attachment.id
 			""")
-	List<Attachment> findVisibleToCitizen(@Param("incidentId") UUID incidentId, @Param("reporterId") UUID reporterId);
+	List<Attachment> findByReporterInIncident(@Param("reporterId") UUID reporterId,
+			@Param("incidentId") UUID incidentId);
 
 	List<Attachment> findByReportIdInOrderByIdAsc(Collection<UUID> reportIds);
 

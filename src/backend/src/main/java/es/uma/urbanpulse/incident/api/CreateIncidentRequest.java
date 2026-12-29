@@ -17,6 +17,7 @@ public record CreateIncidentRequest(
 		String title,
 
 		@NotBlank(message = "La descripción es obligatoria.")
+		@Size(max = 1000, message = "La descripción no puede superar los 1000 caracteres.")
 		@Schema(description = "Descripción del problema.", example = "La farola lleva varias noches sin encenderse.")
 		String description,
 

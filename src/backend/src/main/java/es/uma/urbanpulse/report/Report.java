@@ -49,7 +49,7 @@ public class Report implements Persistable<UUID> {
 	@Column(name = "title", nullable = false, updatable = false, length = 255)
 	private String title;
 
-	@Column(name = "description", nullable = false, updatable = false, columnDefinition = "varchar")
+	@Column(name = "description", nullable = false, updatable = false, length = 1000)
 	private String description;
 
 	@Column(name = "location", nullable = false, updatable = false, columnDefinition = "geometry(Point, 4326)")

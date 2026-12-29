@@ -141,6 +141,37 @@ class ReportQueryPlanTests {
 			.doesNotContain("idx_incident_created_at_id", "Seq Scan on \"Incident\"");
 	}
 
+	/** The incident has 6,000 photos of other citizens, and there are technician photos in every incident. */
+	@Test
+	void theDetailOfAPopularIncidentReadsOnlyThePhotosThatTheCitizenSees() {
+		this.jdbc.update("""
+				INSERT INTO "Report" (id, incident_id, reporter_id, title, description, location, created_at)
+				SELECT gen_random_uuid(), id, ?, title, 'Descripción', location, now() FROM "Incident" WHERE id = ?
+				""", this.citizenId, this.popularIncident);
+		this.jdbc.update("""
+				INSERT INTO "Attachment" (id, incident_id, report_id, storage_key, file_type, file_size, created_at)
+				SELECT gen_random_uuid(), incident_id, id, id || '-' || n, 'image/jpeg', 1, now()
+				FROM "Report", generate_series(1, 3) n WHERE incident_id = ?
+				""", this.popularIncident);
+		this.jdbc.update("""
+				INSERT INTO "Attachment" (id, incident_id, storage_key, file_type, file_size, created_at)
+				SELECT gen_random_uuid(), id, id::text, 'image/jpeg', 1, now() FROM "Incident"
+				""");
+		this.jdbc.execute("ANALYZE \"Report\"");
+		this.jdbc.execute("ANALYZE \"Attachment\"");
+
+		String detail = get(this.citizen, "/api/incidents/" + this.popularIncident);
+
+		assertThat(JsonPath.<Integer>read(detail, "$.photos.length()")).isGreaterThanOrEqualTo(4);
+		assertThat(IncidentSqlCaptureInspector.photoSelects()).isNotEmpty().allSatisfy(sql -> {
+			Object[] parameters = sql.contains("reporter_id")
+					? new Object[] { this.citizenId, this.popularIncident } : new Object[] { this.popularIncident };
+			assertThat(plan(sql, parameters)).containsAnyOf("idx_attachment_report_id_id",
+					"idx_attachment_technician_incident_id_id")
+				.doesNotContain("Rows Removed by Filter", "Seq Scan");
+		});
+	}
+
 	@Test
 	void whetherACitizenReportedAPopularIncidentDoesNotReadAllItsReports() {
 		assertThat(plan("SELECT id FROM \"Report\" WHERE reporter_id = ? AND incident_id = ? LIMIT 1", this.citizenId,

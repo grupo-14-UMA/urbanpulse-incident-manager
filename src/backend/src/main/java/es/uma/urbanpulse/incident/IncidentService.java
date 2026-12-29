@@ -221,13 +221,15 @@ public class IncidentService {
 		return descriptions;
 	}
 
-	/** Bounded for everyone: an incident can have any number of reports, and staff read them by pages. */
+	/**
+	 * The photos of the reports, only their own for a citizen, and then the ones of the technician. Bounded for
+	 * everyone: an incident can have any number of reports, and staff read them by pages.
+	 */
 	private List<Attachment> photosFor(UUID incidentId, TokenSubject caller) {
-		if (caller.role() == Role.CITIZEN) {
-			return attachmentRepository.findVisibleToCitizen(incidentId, caller.userId());
-		}
-		List<Attachment> photos = new ArrayList<>(attachmentRepository
-				.findByIncidentIdAndReportIsNotNullOrderByIdAsc(incidentId, Limit.of(DETAIL_REPORT_PHOTOS)));
+		List<Attachment> photos = new ArrayList<>(caller.role() == Role.CITIZEN
+				? attachmentRepository.findByReporterInIncident(caller.userId(), incidentId)
+				: attachmentRepository.findByIncidentIdAndReportIsNotNullOrderByIdAsc(
+						incidentId, Limit.of(DETAIL_REPORT_PHOTOS)));
 		photos.addAll(attachmentRepository.findByIncidentIdAndReportIsNullOrderByIdAsc(incidentId));
 		return photos;
 	}

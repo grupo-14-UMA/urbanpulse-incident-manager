@@ -198,6 +198,10 @@ class ReportReadingApiTests {
 		assertThat(photosInDetail(this.luis)).containsExactly(luissPhoto, techniciansPhoto);
 		assertThat(photosInDetail(this.ana)).containsExactly(anasPhoto, techniciansPhoto);
 		assertThat(photosInDetail(this.reports.operator)).containsExactly(anasPhoto, luissPhoto, techniciansPhoto);
+		for (AuthResponse reader : List.of(this.luis, this.reports.operator)) {
+			assertThat(JsonPath.<List<String>>read(detail(reader), "$.photos[?(@.fromTechnician == true)].url"))
+				.containsExactly(techniciansPhoto);
+		}
 		this.reports.get(this.luis, luissPhoto).expectStatus().isFound();
 		this.reports.get(this.luis, techniciansPhoto).expectStatus().isFound();
 		this.reports.get(this.luis, anasPhoto).expectStatus().isForbidden();
@@ -262,8 +266,12 @@ class ReportReadingApiTests {
 	}
 
 	private List<String> photosInDetail(AuthResponse as) {
-		return JsonPath.read(this.reports.get(as, "/api/incidents/{id}", this.anas.incidentId())
-			.expectBody(String.class).returnResult().getResponseBody(), "$.photos[*].url");
+		return JsonPath.read(detail(as), "$.photos[*].url");
+	}
+
+	private String detail(AuthResponse as) {
+		return this.reports.get(as, "/api/incidents/{id}", this.anas.incidentId())
+			.expectBody(String.class).returnResult().getResponseBody();
 	}
 
 }

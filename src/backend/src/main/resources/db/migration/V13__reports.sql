@@ -12,7 +12,7 @@ CREATE TABLE "Report" (
     "incident_id" uuid NOT NULL,
     "reporter_id" uuid NOT NULL,
     "title" varchar(255) NOT NULL,
-    "description" varchar NOT NULL,
+    "description" varchar(1000) NOT NULL,
     "location" geometry(Point, 4326) NOT NULL,
     "category_id" integer,
     "merged_from_incident_id" uuid,
@@ -44,6 +44,7 @@ CREATE INDEX "idx_report_reporter_incident"
 -- The authors are in the reports. This also drops idx_incident_reporter_created_at_id.
 ALTER TABLE "Incident"
     DROP COLUMN "reporter_id",
+    ALTER COLUMN "description" TYPE varchar(1000),
     ADD COLUMN "report_count" integer NOT NULL DEFAULT 1,
     ADD CONSTRAINT "ck_incident_report_count_positive" CHECK ("report_count" > 0);
 
@@ -60,3 +61,6 @@ COMMENT ON COLUMN "Attachment"."report_id" IS
 
 CREATE INDEX "idx_attachment_report_id_id"
     ON "Attachment" ("report_id", "id");
+-- The photos of the technician, without reading the ones of every report of the incident.
+CREATE INDEX "idx_attachment_technician_incident_id_id"
+    ON "Attachment" ("incident_id", "id") WHERE "report_id" IS NULL;
