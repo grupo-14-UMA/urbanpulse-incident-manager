@@ -57,7 +57,7 @@ Persona con cuenta en UrbanPulse. Tiene un único rol, que decide qué puede hac
 _Evitar_: cuenta, perfil
 
 **Rol** (`Role`):
-Papel que desempeña un usuario en UrbanPulse: ciudadano, operador, técnico, administrador o analista.
+Papel que desempeña un usuario en UrbanPulse: ciudadano, operador, técnico, administrador, auditor o analista.
 _Evitar_: perfil, tipo de usuario
 
 **Ciudadano** (`Citizen`):
@@ -73,8 +73,12 @@ Personal que ejecuta la actuación sobre una incidencia asignada y documenta su 
 _Evitar_: operario, trabajador
 
 **Administrador** (`Administrator`):
-Personal municipal que gestiona usuarios, roles, categorías, departamentos y fuentes externas.
+Personal municipal responsable de la configuración de UrbanPulse, que también consulta el registro de auditoría.
 _Evitar_: admin, superusuario
+
+**Auditor** (`Auditor`):
+Personal municipal que consulta y analiza el registro de auditoría, sin intervenir en las incidencias.
+_Evitar_: analista, inspector
 
 **Analista** (`Analyst`):
 Personal municipal que estudia indicadores y patrones de las incidencias en la ciudad.
@@ -87,7 +91,7 @@ Cliente que usan el ciudadano y el técnico, pensado para usarse en la calle.
 _Evitar_: frontend, app (sin más)
 
 **Panel de gestión** (`web`):
-Cliente web que usan el operador, el administrador y el analista.
+Cliente web que usan el operador, el administrador, el auditor y el analista.
 _Evitar_: dashboard, backoffice, portal, frontend
 
 **Gateway de API** (`API gateway`):

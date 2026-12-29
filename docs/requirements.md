@@ -10,7 +10,7 @@ Requisitos iniciales de UrbanPulse tomados del [enunciado del proyecto](enunciad
 - Se adopta la solución más sencilla que cumpla esos atributos. Cada mejora (índices, caché, colas, eventos, separación en servicios) se justifica con una medición frente a una línea base, obtenida con datos sintéticos, pruebas de carga y observabilidad.
 - La línea base se obtiene antes de transformar la arquitectura: primero se mide el sistema actual (SLIs) y se fijan los SLOs ([SLIs, SLOs y SLAs](course/slis-slos-slas.md)); después se separan servicios y se añaden las funcionalidades de la segunda fase, comparándolas con esas mediciones. Es una indicación del profesor.
 - Cada funcionalidad de la segunda fase se diseña en un [documento de diseño](design-docs/README.md) que el equipo decide y el profesor valida antes de implementarla.
-- El ciudadano y el técnico usan la aplicación móvil; el operador, el administrador y el analista usan el panel de gestión web ([ADR-0014](adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)). Esta separación es una indicación del profesor y no aparece en el enunciado.
+- El ciudadano y el técnico usan la aplicación móvil; el operador, el administrador, el auditor y el analista usan el panel de gestión web ([ADR-0014](adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)). Esta separación es una indicación del profesor y no aparece en el enunciado.
 - Cada cambio relevante actualiza el modelo C4, un ADR y las pruebas asociadas.
 
 ## Actores

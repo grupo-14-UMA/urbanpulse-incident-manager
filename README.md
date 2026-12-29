@@ -1,6 +1,6 @@
 # UrbanPulse
 
-Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Málaga, enriquecidas con datos de contexto de la ciudad. El ciudadano y el técnico usan una aplicación móvil; el operador, el administrador y el analista, un panel de gestión web.
+Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Málaga, enriquecidas con datos de contexto de la ciudad. El ciudadano y el técnico usan una aplicación móvil; el operador, el administrador, el auditor y el analista, un panel de gestión web.
 
 ## Características principales
 
@@ -10,7 +10,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] "Mis incidencias" en la app móvil: el ciudadano consulta en páginas acotadas todas las incidencias que ha registrado, incluidas las rechazadas y resueltas, y en su detalle ve el historial completo de cambios de estado, con el motivo del rechazo y la nota de resolución.
 - [x] Lista de incidencias en el panel con filtros por estado, categoría, prioridad y fechas, orden por fecha o prioridad y paginación por cursor (máximo 100 por página).
 - [x] Trabajo del técnico en la app móvil: consulta las incidencias que tiene asignadas, las empieza y las resuelve con una nota de resolución.
-- [x] Cuentas de usuario con roles (ciudadano, operador y técnico) y autenticación con token en la API.
+- [x] Cuentas de usuario con roles (ciudadano, operador, técnico, administrador y auditor) y autenticación con token en la API.
 - [x] Documentación interactiva de la API (Swagger UI).
 - [x] Observabilidad del backend: logs estructurados en JSON (ECS) con `X-Request-Id` por petición y métricas de HTTP, JVM, pool de conexiones y negocio en formato Prometheus.
 - [x] Dashboards provisionados en Grafana para API, saturación, PostgreSQL, logs y pruebas de carga k6.
