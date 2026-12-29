@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Repository;
 
 import es.uma.urbanpulse.auth.TokenSubject;
+import es.uma.urbanpulse.incident.api.IncidentAccessDeniedException;
 import es.uma.urbanpulse.incident.api.IncidentCursor;
 import es.uma.urbanpulse.incident.api.IncidentQueryFilters;
 import es.uma.urbanpulse.user.Role;
@@ -35,6 +36,9 @@ public class IncidentRepositoryImpl implements IncidentCursorRepository {
 		}
 		else if (caller.role() == Role.TECHNICIAN) {
 			appendEquals(sql, parameters, "assignee_id", "callerId", caller.userId());
+		}
+		else if (caller.role() != Role.OPERATOR) {
+			throw new IncidentAccessDeniedException();
 		}
 		if (filters.getStatus() != null) {
 			appendEquals(sql, parameters, "status_id", "statusId", filters.getStatus().getId());

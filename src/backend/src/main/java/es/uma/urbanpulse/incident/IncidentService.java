@@ -129,11 +129,14 @@ public class IncidentService {
 						query.isUncategorized(), priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(),
 						MAP_RESULT_LIMIT + 1);
 		}
-		else {
+		else if (caller.role() == Role.OPERATOR) {
 			candidates = incidentRepository.findWithinBounds(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
 						statusId(query), query.getCategoryId(), query.isUncategorized(),
 						priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(), MAP_RESULT_LIMIT + 1);
+		}
+		else {
+			throw new IncidentAccessDeniedException();
 		}
 		boolean truncated = candidates.size() > MAP_RESULT_LIMIT;
 		List<IncidentResponse> incidents = candidates.stream()
@@ -291,6 +294,7 @@ public class IncidentService {
 			case OPERATOR -> true;
 			case TECHNICIAN -> isUser(incident.getAssignee(), caller);
 			case CITIZEN -> isUser(incident.getReporter(), caller);
+			case ADMINISTRATOR, AUDITOR -> false;
 		};
 		if (!allowed) {
 			throw new IncidentAccessDeniedException();
