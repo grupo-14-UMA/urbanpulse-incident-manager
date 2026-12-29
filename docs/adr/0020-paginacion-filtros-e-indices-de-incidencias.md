@@ -22,7 +22,7 @@ Se usan índices compuestos que comienzan por los campos de filtro o alcance y c
 
 El mapa solo muestra incidencias abiertas, así que su único índice espacial es parcial: `idx_incident_location_open_gist`, un GiST sobre `location` limitado a los estados abiertos (`status_id IN (1, 2, 4, 5)`). Las incidencias cerradas, que no dejan de crecer, no ocupan sitio en él ni se leen antes de llegar al límite de 500. Las consultas del mapa escriben esos estados como literales (`IncidentStatus.ACTIVE_IDS_SQL`): con parámetros, un plan genérico de PostgreSQL no puede demostrar que cumplen el predicado y no usa el índice. La comparación con un índice sobre todas las incidencias está en el [experimento 4](../benchmarks/results/exp4/README.md).
 
-El listado móvil del ciudadano usa `GET /api/incidents/mine`, con páginas numeradas de hasta 50 resultados por autor, ordenadas por fecha e identificador descendentes. El índice `(reporter_id, created_at DESC, id DESC)` respalda ese orden. Para indicar si queda otra página, la consulta lee una fila adicional sin hacer un recuento total.
+El listado móvil del ciudadano usa `GET /api/incidents/mine`, con páginas numeradas de hasta 50 resultados por autor, ordenadas por fecha e identificador descendentes. El índice `(reporter_id, created_at DESC, id DESC)` de `Report`, que guarda el autor ([ADR-0025](0025-reporte-e-incidencia-normalizada.md)), respalda ese orden. Para indicar si queda otra página, la consulta lee una fila adicional sin hacer un recuento total.
 
 ## Consecuencias
 

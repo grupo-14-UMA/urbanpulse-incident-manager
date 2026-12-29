@@ -75,7 +75,7 @@ CREATE TABLE "Incident" (
   "status_id" integer NOT NULL,
   "assignee_id" uuid,
   "version" integer NOT NULL DEFAULT 0,
-  "reporter_id" uuid,
+  "report_count" integer NOT NULL DEFAULT 1 CHECK ("report_count" > 0),
   "urban_asset_id" integer,
   "urban_context_id" integer,
   "created_at" timestamptz NOT NULL,
@@ -96,9 +96,22 @@ CREATE TABLE "Status" (
   "name" varchar(20) NOT NULL UNIQUE
 );
 
+CREATE TABLE "Report" (
+  "id" uuid PRIMARY KEY,
+  "incident_id" uuid NOT NULL,
+  "reporter_id" uuid NOT NULL,
+  "title" varchar(255) NOT NULL,
+  "description" varchar NOT NULL,
+  "location" geometry(Point, 4326) NOT NULL,
+  "category_id" integer,
+  "merged_from_incident_id" uuid,
+  "created_at" timestamptz NOT NULL
+);
+
 CREATE TABLE "Attachment" (
   "id" uuid PRIMARY KEY,
   "incident_id" uuid NOT NULL,
+  "report_id" uuid,
   "storage_key" varchar(255) NOT NULL UNIQUE,
   "file_type" varchar(50) NOT NULL,
   "file_size" bigint NOT NULL,
@@ -168,7 +181,13 @@ CREATE TABLE "KnowledgeDocument" (
   "created_at" timestamptz
 );
 
-ALTER TABLE "Incident" ADD FOREIGN KEY ("reporter_id") REFERENCES "User" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+ALTER TABLE "Report" ADD FOREIGN KEY ("incident_id") REFERENCES "Incident" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "Report" ADD FOREIGN KEY ("reporter_id") REFERENCES "User" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "Report" ADD FOREIGN KEY ("category_id") REFERENCES "Category" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "Report" ADD FOREIGN KEY ("merged_from_incident_id") REFERENCES "Incident" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "Incident" ADD FOREIGN KEY ("urban_asset_id") REFERENCES "UrbanAsset" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
@@ -179,6 +198,8 @@ ALTER TABLE "Incident" ADD FOREIGN KEY ("status_id") REFERENCES "Status" ("id") 
 ALTER TABLE "Incident" ADD FOREIGN KEY ("category_id") REFERENCES "Category" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "Attachment" ADD FOREIGN KEY ("incident_id") REFERENCES "Incident" ("id") ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "Attachment" ADD FOREIGN KEY ("report_id") REFERENCES "Report" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "Assignment" ADD FOREIGN KEY ("incident_id") REFERENCES "Incident" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
@@ -229,8 +250,17 @@ CREATE INDEX "idx_incident_status_created_at_id"
 CREATE INDEX "idx_incident_category_created_at_id"
   ON "Incident" ("category_id", "created_at" DESC, "id" DESC);
 
-CREATE INDEX "idx_incident_reporter_created_at_id"
-  ON "Incident" ("reporter_id", "created_at" DESC, "id" DESC);
+CREATE INDEX "idx_report_incident_created_at_id"
+  ON "Report" ("incident_id", "created_at", "id");
+
+CREATE INDEX "idx_report_reporter_created_at_id"
+  ON "Report" ("reporter_id", "created_at" DESC, "id" DESC);
+
+CREATE INDEX "idx_report_reporter_incident"
+  ON "Report" ("reporter_id", "incident_id");
+
+CREATE INDEX "idx_attachment_report_id_id"
+  ON "Attachment" ("report_id", "id");
 
 CREATE INDEX "idx_incident_assignee_created_at_id"
   ON "Incident" ("assignee_id", "created_at" DESC, "id" DESC);
