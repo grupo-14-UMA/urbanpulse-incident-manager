@@ -321,6 +321,8 @@ h1 { margin-bottom: 0; margin-top: 7px; color: #19293c; font-family: 'Manrope', 
 .detail-action-error, .detail-inline-error { color: #a2333d; font-size: 13px; }
 .detail-inline-error { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .detail-retry-button { padding: 6px 10px; color: #1c4b7e; background: #e7f1fb; }
+.detail-photo-group + .detail-photo-group { margin-top: 16px; }
+.detail-photo-group h4 { margin: 0 0 8px; color: #526176; font-size: 13px; }
 .detail-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px; }
 .detail-photo-card { min-width: 0; margin: 0; overflow: hidden; border: 1px solid #dfe6ef; border-radius: 9px; background: #f8fafc; }
 .detail-photo-link { display: block; height: 180px; }
