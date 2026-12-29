@@ -5,6 +5,7 @@ import {
   GALLERY_PERMISSION_DENIED_MESSAGE,
   MAX_INCIDENT_PHOTOS,
   addPickedPhoto,
+  photosOfRole,
   pickPhotoFromCamera,
   pickPhotoFromGallery,
   removePhotoAt,
@@ -203,5 +204,19 @@ describe('incidentPhotos helper', () => {
     expect(secondAttempt.ok).toBe(true);
     expect(createIncidentFn).toHaveBeenCalledTimes(1);
     expect(uploadPhotoFn).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('photosOfRole', () => {
+  const reportPhotos = [{ id: 'r1', fromTechnician: false }, { id: 'r2', fromTechnician: false }, { id: 'r3', fromTechnician: false }];
+  const technicianPhotos = [{ id: 't1', fromTechnician: true }];
+  const photos = [...reportPhotos, ...technicianPhotos];
+
+  test('the photos of the reports do not use up the limit of the technician', () => {
+    expect(photosOfRole(photos, 'TECHNICIAN')).toEqual(technicianPhotos);
+  });
+
+  test('the photos of the technician do not use up the limit of the citizen', () => {
+    expect(photosOfRole(photos, 'CITIZEN')).toEqual(reportPhotos);
   });
 });
