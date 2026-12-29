@@ -3,6 +3,10 @@ services:
     cpus: 2
     mem_limit: 2g
   backend:
+    environment:
+      # The load tests keep the photos in the container: they must not spend the Cloudinary plan.
+      PHOTO_STORAGE: local
+      PHOTOS_DIR: /tmp/urbanpulse-photos
     cpus: 2
     mem_limit: 2g
   k6:

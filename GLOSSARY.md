@@ -47,7 +47,7 @@ Tipo de problema al que pertenece una incidencia. Es opcional cuando el ciudadan
 _Evitar_: tipo, clase
 
 **Fotografía adjunta** (`Attachment`):
-Imagen asociada a una incidencia. La API valida el fichero, guarda su contenido en el almacenamiento de fotos y conserva sus metadatos y referencia para mostrarla después.
+Imagen asociada a una incidencia. La API valida el fichero, guarda su contenido en un servicio externo y conserva sus metadatos y referencia para mostrarla después.
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
 **Contexto** (`IncidentContext`):
@@ -101,3 +101,7 @@ _Evitar_: frontend, app (sin más)
 **Panel de gestión** (`web`):
 Cliente web que usan el operador, el administrador y el analista.
 _Evitar_: dashboard, backoffice, portal, frontend
+
+**Gateway de API** (`API gateway`):
+Punto de entrada que recibe las llamadas de la app móvil y del panel y las enruta al servicio correspondiente. En UrbanPulse lo implementa Nginx, que también sirve el panel web.
+_Evitar_: proxy (sin contexto), balanceador

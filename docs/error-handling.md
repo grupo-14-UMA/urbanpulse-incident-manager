@@ -13,7 +13,7 @@ Política común de UrbanPulse ante una petición o un recurso que falla: qué v
 | Tipo | Ejemplo | Qué ve el usuario | Reintento automático | Botón «Reintentar» |
 | --- | --- | --- | --- | --- |
 | Sin conexión o timeout | Red caída, backend parado o sin respuesta dentro del plazo de la petición (10 s; 60 s para subir una fotografía) | «No se pudo conectar con UrbanPulse. Comprueba tu conexión e inténtalo de nuevo.» | Sí, solo en lecturas | Sí |
-| Error del servidor | HTTP 500, 502, 503, 504 | «Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.» | Solo 502, 503 y 504, y solo en lecturas | Sí |
+| Error del servidor | HTTP 500, 502, 503, 504 | «Algo ha fallado en UrbanPulse. Inténtalo de nuevo en unos minutos.» En la app móvil, un 503 con `message` muestra ese mensaje, como el del servicio de fotografías | Solo 502, 503 y 504, y solo en lecturas | Sí |
 | Datos no válidos | HTTP 400 | El `message` del backend y los mensajes de `errors`. Si no hay, «Revisa los datos e inténtalo de nuevo.» | No | No: el usuario corrige y vuelve a enviar |
 | Foto demasiado grande | HTTP 413 | «La foto supera el límite de 5 MB. Selecciona otra imagen o reduce su tamaño.» | No | No: la app reduce la foto antes de subirla; si persiste, el usuario elige otra |
 | No encontrado | HTTP 404 | Un texto propio de la pantalla, por ejemplo «Esta incidencia no existe». | No | No |
@@ -21,7 +21,7 @@ Política común de UrbanPulse ante una petición o un recurso que falla: qué v
 | Sin permiso | HTTP 403 | «No tienes permiso para hacer esto.» | No | No |
 | Otro error del cliente | Otro código 4xx | Igual que los datos no válidos. | No | No |
 | Respuesta inesperada | Cuerpo que no es JSON, campo obligatorio ausente o con un formato no válido | El mismo texto que un error del servidor. | No | Sí |
-| Fallo al cargar fotografía | La descarga o decodificación de la foto falla | «No se pudo cargar esta foto.» | No | Sí |
+| Fallo al cargar fotografía | La descarga (también un 401 o 403 de Cloudinary, que no cierra la sesión) o la decodificación de la foto falla | «No se pudo cargar esta foto.» | No | Sí |
 | Recurso del dispositivo | Permiso de ubicación, cámara o galería denegado, GPS sin señal | Un aviso que no bloquea la pantalla y ofrece la alternativa, como marcar la localización en el mapa o enviar sin fotos. | No | No |
 
 El cliente clasifica el error en un único sitio, su capa de acceso a la API, y las pantallas solo reciben el tipo y el texto para el usuario. Una pantalla puede sustituir el texto de un tipo por otro más concreto (como en el 404), pero no mostrar el diagnóstico técnico.
@@ -32,7 +32,7 @@ La pantalla de inicio de sesión es la excepción del 401: allí significa que e
 
 - Toda respuesta de error usa `ApiErrorResponse`: `message`, un texto general, y `errors`, un mapa de campo a mensaje que puede estar vacío.
 - Los mensajes de las respuestas 4xx están escritos para el usuario final, en español y sin nombres de campos, rutas ni detalles de implementación. El cliente muestra los valores de `errors`, nunca sus claves.
-- Las respuestas 5xx llevan un `message` genérico, sin el mensaje de la excepción, trazas ni nombres de clases. El detalle queda en el log del backend.
+- Las respuestas 5xx llevan un `message` genérico (el 503 de las fotografías dice que su servicio no está disponible), sin el mensaje de la excepción, trazas ni nombres de clases. El detalle queda en el log del backend.
 - Toda respuesta, también las de error, lleva la cabecera `X-Request-Id`, que identifica la petición en el log del backend ([logs del backend](observability.md#logs)).
 
 ## Reintentos

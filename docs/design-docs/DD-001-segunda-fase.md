@@ -638,7 +638,8 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
   - Los eventos que fallan esperan en una cola de reintento de RabbitMQ (7.2, 7.4, ADR-0023).
   - Los conjuntos iniciales son ropa usada, aceite usado y cortes de tráfico; de los cortes se muestran todos, sin filtrar por vigencia (6.12, ADR-0027).
 - **Decisiones registradas:** [ADR-0022](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) a [ADR-0027](../adr/0027-contexto-como-instantanea-por-incidencia.md) (sección 8).
-- **Diferencias observadas tras implementar:** pendiente.
+- **Diferencias observadas tras implementar:**
+  - La subida de fotos añade la tabla `UnconfirmedPhoto` y una tarea periódica que borra de Cloudinary las fotos que no llegan a guardarse ([ADR-0026](../adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)).
 
 ## Glosario de este diseño
 

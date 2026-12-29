@@ -10,6 +10,7 @@ workspace "UrbanPulse" "Modelo C4" {
         sistema = softwareSystem "Sistema" "UrbanPulse: gestión inteligente de incidencias urbanas" {
             mobile = container "Aplicación móvil" "Registro y seguimiento de incidencias y trabajos asignados, para ciudadanos y técnicos" "React Native / Expo"
             web = container "Panel de gestión" "Validación, asignación, configuración y análisis, para operadores, administradores y analistas" "React / Vite / Leaflet"
+            gateway = container "Nginx" "Sirve el panel y enruta la API a cada servicio" "Nginx"
             api = container "Backend API" "Lógica de negocio y acceso a datos" "Spring Boot"
             db = container "PostgreSQL" "Almacena incidencias, usuarios y auditoría" "PostgreSQL" "Database"
             contexto = container "Servicio de contexto" "Guarda los elementos urbanos cercanos a cada incidencia" "Spring Boot"
@@ -22,6 +23,7 @@ workspace "UrbanPulse" "Modelo C4" {
 
         datosAbiertos = softwareSystem "Datos Abiertos Málaga" "datosabiertos.malaga.eu" "Externo"
         openWeather = softwareSystem "OpenWeatherMap" "API meteorológica" "Externo"
+        cloudinary = softwareSystem "Cloudinary" "Almacena las fotografías con acceso restringido" "Externo"
 
         ciudadano -> mobile "Registra y consulta incidencias"
         tecnico -> mobile "Resuelve trabajos asignados"
@@ -32,13 +34,18 @@ workspace "UrbanPulse" "Modelo C4" {
         contexto -> datosAbiertos "Recarga conjuntos de datos" "HTTPS / GeoJSON"
         sistema -> openWeather "Consulta datos meteorológicos"
 
-        mobile -> api "HTTPS / JSON"
-        web -> api "HTTPS / JSON"
+        mobile -> gateway "HTTPS / JSON"
+        web -> gateway "HTTPS / JSON"
+        gateway -> api "HTTPS / JSON"
         api -> db "JDBC"
+        gateway -> contexto "HTTPS / JSON"
         contexto -> dbContexto "JDBC"
+        api -> cloudinary "Sube y borra fotografías" "HTTPS"
+        mobile -> cloudinary "Descarga fotografías con URL firmada" "HTTPS"
+        web -> cloudinary "Descarga fotografías con URL firmada" "HTTPS"
         prometheus -> api "Scrape de métricas cada 15 s"
         alloy -> api "Lee los logs por el socket de Docker"
-        alloy -> web "Lee los logs por el socket de Docker"
+        alloy -> gateway "Lee los logs por el socket de Docker"
         alloy -> db "Lee los logs por el socket de Docker"
         alloy -> loki "Envía los logs"
         grafana -> prometheus "PromQL"

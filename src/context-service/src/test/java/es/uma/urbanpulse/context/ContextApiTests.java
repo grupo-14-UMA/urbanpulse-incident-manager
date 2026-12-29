@@ -116,6 +116,13 @@ class ContextApiTests {
 	}
 
 	@Test
+	void swaggerUiWorksBehindThePrefixOfTheGateway() {
+		this.client.get().uri("/swagger-ui.html").header("X-Forwarded-Prefix", "/swagger/context").exchange()
+			.expectStatus().is3xxRedirection()
+			.expectHeader().value("Location", location -> assertThat(location).contains("/swagger/context/swagger-ui/"));
+	}
+
+	@Test
 	void documentsTheApi() {
 		this.client.get().uri("/v3/api-docs").exchange().expectStatus().isOk()
 			.expectBody()

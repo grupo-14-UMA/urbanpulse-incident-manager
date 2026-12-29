@@ -82,6 +82,11 @@ restore_dump() {
   resume_exporters
 }
 
+# The local photo storage of docker-compose.benchmark.yml. Needs the backend running.
+clear_photos() {
+  "${COMPOSE[@]}" exec -T backend rm -rf /tmp/urbanpulse-photos/incidents
+}
+
 psql_db() {
   "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"' sh "$@"
 }
