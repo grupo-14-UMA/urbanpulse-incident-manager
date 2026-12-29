@@ -31,7 +31,11 @@ public class IncidentRepositoryImpl implements IncidentCursorRepository {
 		Map<String, Object> parameters = new HashMap<>();
 
 		if (caller.role() == Role.CITIZEN) {
-			appendEquals(sql, parameters, "reporter_id", "callerId", caller.userId());
+			// An array and not EXISTS or IN: PostgreSQL then always starts from the reports of the citizen. Otherwise
+			// it may walk every incident by date to fill the page of a citizen who has few.
+			sql.append(" AND incident.\"id\" = ANY(ARRAY(SELECT own.\"incident_id\" FROM \"Report\" own")
+					.append(" WHERE own.\"reporter_id\" = :callerId))");
+			parameters.put("callerId", caller.userId());
 		}
 		else if (caller.role() == Role.TECHNICIAN) {
 			appendEquals(sql, parameters, "assignee_id", "callerId", caller.userId());

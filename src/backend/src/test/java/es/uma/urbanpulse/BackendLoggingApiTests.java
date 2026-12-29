@@ -46,7 +46,7 @@ class BackendLoggingApiTests {
 			.getResponseBody();
 
 		assertThat(created).isNotNull();
-		assertThat(LogLines.withMessage(output, "Incident created"))
+		assertThat(LogLines.withMessage(output, "Report submitted"))
 			.singleElement()
 			.satisfies(line -> {
 				assertThat(LogLines.level(line)).isEqualTo("INFO");

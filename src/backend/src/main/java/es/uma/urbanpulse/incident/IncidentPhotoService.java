@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,17 +25,22 @@ import es.uma.urbanpulse.incident.api.IncidentPhotoNotFoundException;
 import es.uma.urbanpulse.incident.api.IncidentPhotoResponse;
 import es.uma.urbanpulse.incident.api.InvalidIncidentPhotoException;
 import es.uma.urbanpulse.observability.BusinessMetrics;
+import es.uma.urbanpulse.report.Report;
+import es.uma.urbanpulse.report.ReportRepository;
+import es.uma.urbanpulse.report.api.ReportNotFoundException;
+import es.uma.urbanpulse.user.Role;
 
-/** Attaches photos to incidents and gives access to them. */
+/** Attaches the photos of citizens to their reports and the ones of technicians to incidents, and gives access to them. */
 @Service
 public class IncidentPhotoService {
 
-	static final int MAX_PHOTOS_PER_INCIDENT = 3;
+	private static final int MAX_PHOTOS = 3;
 
 	private static final Logger log = LoggerFactory.getLogger(IncidentPhotoService.class);
 
 	private final IncidentRepository incidentRepository;
 	private final AttachmentRepository attachmentRepository;
+	private final ReportRepository reportRepository;
 	private final PhotoStorage photoStorage;
 	private final UnconfirmedPhotoRepository unconfirmedPhotos;
 	private final BusinessMetrics businessMetrics;
@@ -46,6 +52,7 @@ public class IncidentPhotoService {
 	public IncidentPhotoService(
 			IncidentRepository incidentRepository,
 			AttachmentRepository attachmentRepository,
+			ReportRepository reportRepository,
 			PhotoStorage photoStorage,
 			UnconfirmedPhotoRepository unconfirmedPhotos,
 			BusinessMetrics businessMetrics,
@@ -54,6 +61,7 @@ public class IncidentPhotoService {
 			@Value("${urbanpulse.storage.cleanup-grace-period}") Duration cleanupGracePeriod) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
+		this.reportRepository = reportRepository;
 		this.photoStorage = photoStorage;
 		this.unconfirmedPhotos = unconfirmedPhotos;
 		this.businessMetrics = businessMetrics;
@@ -65,16 +73,54 @@ public class IncidentPhotoService {
 	}
 
 	/**
-	 * Attaches all the photos or none. The upload to the storage runs between two short transactions, so that a slow
-	 * storage never holds a database connection or the incident lock. The photos are noted down before sending them:
-	 * whatever happens next, {@link UnconfirmedPhotoCleaner} deletes the ones without a saved attachment.
+	 * Attaches photos of the assigned technician to an incident. It also accepts the ones of a citizen with a report
+	 * in it and attaches them to that report, until the mobile app sends them to {@link #uploadToReport} (#209).
 	 */
 	public List<IncidentPhotoResponse> upload(UUID incidentId, List<MultipartFile> files, TokenSubject caller) {
+		if (caller.role() == Role.CITIZEN) {
+			return uploadToReport(ownReportIn(incidentId, caller), files, caller);
+		}
+		return upload(files, caller,
+				() -> new Target(this.incidentRepository.findById(incidentId)
+						.orElseThrow(() -> new IncidentNotFoundException(incidentId)), null),
+				() -> new Target(this.incidentRepository.findByIdForUpdate(incidentId)
+						.orElseThrow(() -> new IncidentNotFoundException(incidentId)), null));
+	}
+
+	/** Attaches photos of a citizen to their own report. */
+	public List<IncidentPhotoResponse> uploadToReport(UUID reportId, List<MultipartFile> files, TokenSubject caller) {
+		return upload(files, caller,
+				() -> Target.of(this.reportRepository.findById(reportId)
+						.orElseThrow(() -> new ReportNotFoundException(reportId))),
+				() -> Target.of(this.reportRepository.findByIdForUpdate(reportId)
+						.orElseThrow(() -> new ReportNotFoundException(reportId))));
+	}
+
+	private UUID ownReportIn(UUID incidentId, TokenSubject caller) {
+		if (!this.incidentRepository.existsById(incidentId)) {
+			throw new IncidentNotFoundException(incidentId);
+		}
+		return this.reportRepository
+				.findByReporter_IdAndIncident_IdInOrderByCreatedAtAscIdAsc(caller.userId(), List.of(incidentId))
+				.stream()
+				.findFirst()
+				.map(Report::getId)
+				.orElseThrow(IncidentAccessDeniedException::new);
+	}
+
+	/**
+	 * Attaches all the photos or none. The upload to the storage runs between two short transactions, so that a slow
+	 * storage never holds a database connection or a lock. The photos are noted down before sending them:
+	 * whatever happens next, {@link UnconfirmedPhotoCleaner} deletes the ones without a saved attachment.
+	 */
+	private List<IncidentPhotoResponse> upload(List<MultipartFile> files, TokenSubject caller,
+			Supplier<Target> find, Supplier<Target> findAndLock) {
 		int photoCount = files == null ? 0 : files.size();
-		this.readTransaction.executeWithoutResult(status -> verifyCanAttach(
-				this.incidentRepository.findById(incidentId)
-						.orElseThrow(() -> new IncidentNotFoundException(incidentId)),
-				photoCount, caller));
+		UUID incidentId = this.readTransaction.execute(status -> {
+			Target target = find.get();
+			verifyCanAttach(target, photoCount, caller);
+			return target.incident().getId();
+		});
 		List<NewPhoto> photos = validate(incidentId, files);
 
 		List<String> storageKeys = photos.stream().map(NewPhoto::storageKey).toList();
@@ -83,7 +129,7 @@ public class IncidentPhotoService {
 		List<IncidentPhotoResponse> saved;
 		try {
 			storeAll(photos, storedKeys);
-			saved = this.writeTransaction.execute(status -> saveAll(incidentId, photos, caller));
+			saved = this.writeTransaction.execute(status -> saveAll(findAndLock.get(), photos, caller));
 		}
 		catch (RuntimeException exception) {
 			forgetNeverStored(storageKeys, storedKeys);
@@ -105,38 +151,49 @@ public class IncidentPhotoService {
 	/** Returns a URL that shows the photo and expires in a few minutes. */
 	@Transactional(readOnly = true)
 	public URI temporaryUrl(UUID incidentId, UUID photoId, TokenSubject caller) {
-		Incident incident = this.incidentRepository.findById(incidentId)
-				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
-		IncidentService.verifyReadPermission(incident, caller);
+		if (!this.incidentRepository.existsById(incidentId)) {
+			throw new IncidentNotFoundException(incidentId);
+		}
+		boolean citizen = caller.role() == Role.CITIZEN;
+		if (citizen && !this.reportRepository.existsByReporter_IdAndIncident_Id(caller.userId(), incidentId)) {
+			throw new IncidentAccessDeniedException();
+		}
 		Attachment attachment = this.attachmentRepository.findByIdAndIncidentId(photoId, incidentId)
 				.orElseThrow(() -> new IncidentPhotoNotFoundException(incidentId, photoId));
+		// A citizen sees the photos of their reports and the ones of the technician, which have no report.
+		if (citizen && attachment.getReport() != null
+				&& !IncidentService.isUser(attachment.getReport().getReporter(), caller)) {
+			throw new IncidentAccessDeniedException();
+		}
 		return this.photoStorage.temporaryUrl(attachment.getStorageKey(), attachment.getFileType());
 	}
 
-	static IncidentPhotoResponse toResponse(UUID incidentId, Attachment attachment) {
+	public static IncidentPhotoResponse toResponse(Attachment attachment) {
 		return new IncidentPhotoResponse(
 				attachment.getId(),
-				"/api/incidents/" + incidentId + "/photos/" + attachment.getId(),
+				"/api/incidents/" + attachment.getIncident().getId() + "/photos/" + attachment.getId(),
 				attachment.getFileType(),
 				attachment.getFileSize(),
 				attachment.getCreatedAt());
 	}
 
-	private void verifyCanAttach(Incident incident, int photoCount, TokenSubject caller) {
-		boolean allowed = switch (caller.role()) {
-			case CITIZEN -> IncidentService.isUser(incident.getReporter(), caller);
-			case TECHNICIAN -> IncidentService.isUser(incident.getAssignee(), caller);
-			default -> false;
-		};
+	private void verifyCanAttach(Target target, int photoCount, TokenSubject caller) {
+		Report report = target.report();
+		boolean allowed = report == null
+				? caller.role() == Role.TECHNICIAN && IncidentService.isUser(target.incident().getAssignee(), caller)
+				: IncidentService.isUser(report.getReporter(), caller);
 		if (!allowed) {
 			throw new IncidentAccessDeniedException();
 		}
 		if (photoCount == 0) {
 			throw new InvalidIncidentPhotoException("Debes adjuntar al menos una fotografía.");
 		}
-		if (this.attachmentRepository.countByIncidentId(incident.getId()) + photoCount > MAX_PHOTOS_PER_INCIDENT) {
-			throw new InvalidIncidentPhotoException(
-					"No se pueden adjuntar más de " + MAX_PHOTOS_PER_INCIDENT + " fotografías a una incidencia.");
+		long stored = report == null
+				? this.attachmentRepository.countByIncidentIdAndReportIsNull(target.incident().getId())
+				: this.attachmentRepository.countByReportId(report.getId());
+		if (stored + photoCount > MAX_PHOTOS) {
+			throw new InvalidIncidentPhotoException("No se pueden adjuntar más de " + MAX_PHOTOS + " fotografías a "
+					+ (report == null ? "una incidencia." : "un reporte."));
 		}
 	}
 
@@ -178,19 +235,17 @@ public class IncidentPhotoService {
 		}
 	}
 
-	private List<IncidentPhotoResponse> saveAll(UUID incidentId, List<NewPhoto> photos, TokenSubject caller) {
+	private List<IncidentPhotoResponse> saveAll(Target target, List<NewPhoto> photos, TokenSubject caller) {
 		// Locked and verified again: the assignee or the number of photos may have changed during the upload.
-		Incident incident = this.incidentRepository.findByIdForUpdate(incidentId)
-				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
-		verifyCanAttach(incident, photos.size(), caller);
+		verifyCanAttach(target, photos.size(), caller);
 		if (!this.unconfirmedPhotos.confirm(photos.stream().map(NewPhoto::storageKey).toList())) {
 			// The request took longer than the grace period and the photos are being deleted.
 			throw new PhotoStorageUnavailableException(PhotoStorageUnavailableException.TIME_LIMIT, true);
 		}
 		return photos.stream()
 				.map(photo -> this.attachmentRepository.saveAndFlush(new Attachment(
-						incident, photo.storageKey(), photo.contentType(), photo.content().length)))
-				.map(attachment -> toResponse(incidentId, attachment))
+						target.incident(), target.report(), photo.storageKey(), photo.contentType(), photo.content().length)))
+				.map(IncidentPhotoService::toResponse)
 				.toList();
 	}
 
@@ -217,6 +272,15 @@ public class IncidentPhotoService {
 		catch (IOException exception) {
 			throw new UncheckedIOException("Could not read uploaded photo bytes", exception);
 		}
+	}
+
+	/** Where the photos go: a report of a citizen, or the incident itself, without a report, for the technician. */
+	private record Target(Incident incident, Report report) {
+
+		static Target of(Report report) {
+			return new Target(report.getIncident(), report);
+		}
+
 	}
 
 	private record NewPhoto(String storageKey, byte[] content, String contentType) {

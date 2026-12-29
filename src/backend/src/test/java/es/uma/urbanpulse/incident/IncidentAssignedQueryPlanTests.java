@@ -31,8 +31,7 @@ class IncidentAssignedQueryPlanTests {
 
 	@BeforeEach
 	void prepareSyntheticDataset() {
-		jdbcTemplate.update("DELETE FROM \"StatusChange\"");
-		jdbcTemplate.update("DELETE FROM \"Incident\"");
+		jdbcTemplate.execute("TRUNCATE \"Attachment\", \"StatusChange\", \"Report\", \"Incident\"");
 		UUID technicianId = jdbcTemplate.queryForObject(
 				"SELECT id FROM \"User\" WHERE email = 'tecnico1@urbanpulse.test'", UUID.class);
 		jdbcTemplate.update("""

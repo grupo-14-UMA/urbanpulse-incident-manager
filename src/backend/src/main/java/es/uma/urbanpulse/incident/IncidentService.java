@@ -2,30 +2,32 @@ package es.uma.urbanpulse.incident;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
-import org.locationtech.jts.geom.PrecisionModel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 
 import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.category.Category;
-import es.uma.urbanpulse.category.CategoryRepository;
 import es.uma.urbanpulse.observability.BusinessMetrics;
+import es.uma.urbanpulse.report.Report;
+import es.uma.urbanpulse.report.ReportRepository;
 import es.uma.urbanpulse.incident.api.AssignIncidentRequest;
 import es.uma.urbanpulse.incident.api.AssignedIncidentPageResponse;
 import es.uma.urbanpulse.incident.api.CitizenIncidentPageResponse;
 import es.uma.urbanpulse.incident.api.ChangePriorityRequest;
-import es.uma.urbanpulse.incident.api.CreateIncidentRequest;
 import es.uma.urbanpulse.incident.api.IncidentAccessDeniedException;
 import es.uma.urbanpulse.incident.api.IncidentBounds;
 import es.uma.urbanpulse.incident.api.IncidentCursor;
@@ -37,8 +39,8 @@ import es.uma.urbanpulse.incident.api.IncidentPhotoResponse;
 import es.uma.urbanpulse.incident.api.IncidentQueryParameters;
 import es.uma.urbanpulse.incident.api.IncidentQueryFilters;
 import es.uma.urbanpulse.incident.api.IncidentResponse;
-import es.uma.urbanpulse.incident.api.InvalidCategoryException;
 import es.uma.urbanpulse.incident.api.InvalidIncidentRequestException;
+import es.uma.urbanpulse.incident.api.NearbyIncidentResponse;
 import es.uma.urbanpulse.incident.api.RejectIncidentRequest;
 import es.uma.urbanpulse.incident.api.ResolveIncidentRequest;
 import es.uma.urbanpulse.incident.api.StatusChangeResponse;
@@ -55,13 +57,17 @@ public class IncidentService {
 	private static final int MAP_RESULT_LIMIT = 500;
 	static final int MAX_ASSIGNED_PAGE_SIZE = 50;
 	static final int MAX_MINE_PAGE_SIZE = 50;
+	private static final int DETAIL_REPORT_PHOTOS = 3;
 
-	private static final GeometryFactory WGS84_GEOMETRY_FACTORY =
-			new GeometryFactory(new PrecisionModel(), 4326);
+	/** Around the point of a report: to look for incidents to join, and to accept joining one. */
+	public static final int NEARBY_RADIUS_METRES = 200;
+	private static final int NEARBY_RESULT_LIMIT = 10;
+	/** The shortest degree of latitude, at the equator. */
+	private static final double METRES_PER_DEGREE = 110_574;
 
 	private final IncidentRepository incidentRepository;
 	private final AttachmentRepository attachmentRepository;
-	private final CategoryRepository categoryRepository;
+	private final ReportRepository reportRepository;
 	private final UserRepository userRepository;
 	private final StatusChangeRepository statusChangeRepository;
 	private final BusinessMetrics businessMetrics;
@@ -69,46 +75,54 @@ public class IncidentService {
 	public IncidentService(
 			IncidentRepository incidentRepository,
 			AttachmentRepository attachmentRepository,
-			CategoryRepository categoryRepository,
+			ReportRepository reportRepository,
 			UserRepository userRepository,
 			StatusChangeRepository statusChangeRepository,
 			BusinessMetrics businessMetrics) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
-		this.categoryRepository = categoryRepository;
+		this.reportRepository = reportRepository;
 		this.userRepository = userRepository;
 		this.statusChangeRepository = statusChangeRepository;
 		this.businessMetrics = businessMetrics;
 	}
 
-	/** Registers an incident reported by the given citizen, taken from the token. */
-	@Transactional
-	public IncidentResponse create(CreateIncidentRequest request, TokenSubject caller) {
-		Category category = request.categoryId() == null
-				? null
-				: categoryRepository.findById(request.categoryId())
-						.orElseThrow(() -> new InvalidCategoryException(request.categoryId()));
-
-		Point location = WGS84_GEOMETRY_FACTORY.createPoint(
-				new Coordinate(request.longitude(), request.latitude()));
-		Incident incident = new Incident(
-				request.title().trim(),
-				request.description().trim(),
-				category,
-				location,
-				userRepository.getReferenceById(caller.userId()));
-
-		Incident saved = incidentRepository.save(incident);
-		// Flushed here, so that a rejected insert is never counted or logged as created.
-		statusChangeRepository.saveAndFlush(new StatusChange(
-				saved, null, IncidentStatus.REPORTED, saved.getReporter(), saved.getCreatedAt(), null));
+	/** Creates the incident of a report that does not join another one, with its first history entry. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Incident register(String title, String description, Category category, Point location, User reporter) {
+		Incident incident = incidentRepository.save(new Incident(title, description, category, location));
+		statusChangeRepository.save(new StatusChange(
+				incident, null, IncidentStatus.REPORTED, reporter, incident.getCreatedAt(), null));
 		businessMetrics.incidentCreated(category == null ? "uncategorized" : category.getName());
-		log.atInfo().setMessage("Incident created")
-				.addKeyValue("incidentId", saved.getId())
-				.addKeyValue("categoryId", category == null ? null : category.getId())
-				.addKeyValue("userId", caller.userId())
-				.log();
-		return toResponse(saved, caller);
+		return incident;
+	}
+
+	/** The open incidents around the point where the citizen places a problem, so that they can join one. */
+	@Transactional(readOnly = true)
+	public List<NearbyIncidentResponse> findNearby(double latitude, double longitude, TokenSubject caller) {
+		// 1 % wider than the radius: the length of a degree changes with the latitude.
+		double latitudeDelta = NEARBY_RADIUS_METRES * 1.01 / METRES_PER_DEGREE;
+		double longitudeDelta = Math.min(360, latitudeDelta / Math.cos(Math.toRadians(latitude)));
+		return incidentRepository.findNearby(longitude, latitude, NEARBY_RADIUS_METRES,
+				longitude - longitudeDelta, latitude - latitudeDelta,
+				longitude + longitudeDelta, latitude + latitudeDelta,
+				caller.userId(), NEARBY_RESULT_LIMIT).stream()
+				.map(incident -> new NearbyIncidentResponse(
+						incident.getId(),
+						incident.getTitle(),
+						incident.getCategoryId(),
+						incident.getCategoryName(),
+						IncidentStatus.fromId(incident.getStatusId()),
+						incident.getReportCount(),
+						roundCoordinate(incident.getLatitude()),
+						roundCoordinate(incident.getLongitude()),
+						incident.getReportedByMe()))
+				.toList();
+	}
+
+	/** To 4 decimals, about 11 m. */
+	private static double roundCoordinate(double degrees) {
+		return Math.round(degrees * 10_000) / 10_000.0;
 	}
 
 	@Transactional(readOnly = true)
@@ -151,8 +165,9 @@ public class IncidentService {
 				query.getSortBy(), query.getSortDirection(), query.getSize() + 1);
 		boolean hasMore = fetched.size() > query.getSize();
 		List<Incident> page = fetched.stream().limit(query.getSize()).toList();
+		Map<UUID, String> descriptions = descriptionsFor(page, caller);
 		List<IncidentResponse> incidents = page.stream()
-				.map(incident -> toResponse(incident, caller))
+				.map(incident -> toResponse(incident, caller, descriptions.get(incident.getId()), List.of()))
 				.toList();
 		String nextCursor = hasMore
 				? cursorFor(page.get(page.size() - 1), query.getSortBy(), query.getSortDirection())
@@ -178,11 +193,43 @@ public class IncidentService {
 	@Transactional(readOnly = true)
 	public IncidentResponse findById(UUID id, TokenSubject caller) {
 		Incident incident = load(id);
-		verifyReadPermission(incident, caller);
-		List<IncidentPhotoResponse> photos = attachmentRepository.findByIncidentIdOrderByIdAsc(id).stream()
-				.map(attachment -> IncidentPhotoService.toResponse(id, attachment))
+		// A citizen reads the incidents they have a report in.
+		String description = descriptionsFor(List.of(incident), caller).get(id);
+		if (description == null && caller.role() == Role.CITIZEN) {
+			throw new IncidentAccessDeniedException();
+		}
+		List<IncidentPhotoResponse> photos = photosFor(id, caller).stream()
+				.map(IncidentPhotoService::toResponse)
 				.toList();
-		return toResponse(incident, caller, photos);
+		return toResponse(incident, caller, description, photos);
+	}
+
+	/**
+	 * The description each caller reads, by incident: staff, the one of the incident; a citizen, the one of their
+	 * own report, and none for the incidents they have no report in.
+	 */
+	private Map<UUID, String> descriptionsFor(List<Incident> incidents, TokenSubject caller) {
+		Map<UUID, String> descriptions = new HashMap<>();
+		if (caller.role() == Role.CITIZEN) {
+			reportRepository.findByReporter_IdAndIncident_IdInOrderByCreatedAtAscIdAsc(
+					caller.userId(), incidents.stream().map(Incident::getId).toList())
+				.forEach(report -> descriptions.putIfAbsent(report.getIncident().getId(), report.getDescription()));
+		}
+		else {
+			incidents.forEach(incident -> descriptions.put(incident.getId(), incident.getDescription()));
+		}
+		return descriptions;
+	}
+
+	/** Bounded for everyone: an incident can have any number of reports, and staff read them by pages. */
+	private List<Attachment> photosFor(UUID incidentId, TokenSubject caller) {
+		if (caller.role() == Role.CITIZEN) {
+			return attachmentRepository.findVisibleToCitizen(incidentId, caller.userId());
+		}
+		List<Attachment> photos = new ArrayList<>(attachmentRepository
+				.findByIncidentIdAndReportIsNotNullOrderByIdAsc(incidentId, Limit.of(DETAIL_REPORT_PHOTOS)));
+		photos.addAll(attachmentRepository.findByIncidentIdAndReportIsNullOrderByIdAsc(incidentId));
+		return photos;
 	}
 
 	@Transactional(readOnly = true)
@@ -197,7 +244,7 @@ public class IncidentService {
 		return new AssignedIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
 	}
 
-	/** One bounded page of the incidents reported by the citizen, newest first, every status included. */
+	/** One bounded page of the incidents of the reports of the citizen, newest first, every status included. */
 	@Transactional(readOnly = true)
 	public CitizenIncidentPageResponse findMine(TokenSubject caller, int page, int size) {
 		if (caller.role() != Role.CITIZEN) {
@@ -208,9 +255,10 @@ public class IncidentService {
 		if (request.getOffset() > Integer.MAX_VALUE) {
 			throw new InvalidIncidentRequestException("page", "La página solicitada está fuera del intervalo permitido.");
 		}
-		Slice<Incident> loaded = incidentRepository.findByReporter_IdOrderByCreatedAtDescIdDesc(
-				caller.userId(), request);
-		List<IncidentResponse> incidents = loaded.map(incident -> toResponse(incident, caller)).getContent();
+		Slice<Report> loaded = reportRepository.findByReporter_IdOrderByCreatedAtDescIdDesc(caller.userId(), request);
+		List<IncidentResponse> incidents = loaded
+				.map(report -> toResponse(report.getIncident(), caller, report.getDescription(), List.of()))
+				.getContent();
 		return new CitizenIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
 	}
 
@@ -290,7 +338,7 @@ public class IncidentService {
 		boolean allowed = switch (caller.role()) {
 			case OPERATOR -> true;
 			case TECHNICIAN -> isUser(incident.getAssignee(), caller);
-			case CITIZEN -> isUser(incident.getReporter(), caller);
+			case CITIZEN -> reportRepository.existsByReporter_IdAndIncident_Id(caller.userId(), id);
 		};
 		if (!allowed) {
 			throw new IncidentAccessDeniedException();
@@ -315,7 +363,7 @@ public class IncidentService {
 		}
 	}
 
-	static boolean isUser(User user, TokenSubject caller) {
+	public static boolean isUser(User user, TokenSubject caller) {
 		return user != null && user.getId().equals(caller.userId());
 	}
 
@@ -342,20 +390,21 @@ public class IncidentService {
 		return toResponse(incident, caller);
 	}
 
-	/** The assignee is staff-only, like the reporter, which is never exposed. */
+	/** For staff, the only ones who act on an incident. */
 	private static IncidentResponse toResponse(Incident incident, TokenSubject caller) {
-		return toResponse(incident, caller, List.of());
+		return toResponse(incident, caller, incident.getDescription(), List.of());
 	}
 
+	/** The assignee is staff-only, and who sent each report is never exposed. */
 	private static IncidentResponse toResponse(
-			Incident incident, TokenSubject caller, List<IncidentPhotoResponse> photos) {
+			Incident incident, TokenSubject caller, String description, List<IncidentPhotoResponse> photos) {
 		Point location = incident.getLocation();
 		Category category = incident.getCategory();
 		User assignee = caller.role() == Role.CITIZEN ? null : incident.getAssignee();
 		return new IncidentResponse(
 				incident.getId(),
 				incident.getTitle(),
-				incident.getDescription(),
+				description,
 				location.getY(),
 				location.getX(),
 				category == null ? null : category.getId(),
@@ -365,6 +414,7 @@ public class IncidentService {
 				incident.getPriority(),
 				incident.getPriorityJustification(),
 				assignee == null ? null : TechnicianResponse.from(assignee),
+				incident.getReportCount(),
 				photos);
 	}
 
@@ -382,14 +432,8 @@ public class IncidentService {
 				incident.getPriority() == null ? null : IncidentPriority.valueOf(incident.getPriority()),
 				null,
 				null,
+				incident.getReportCount(),
 				List.of());
-	}
-
-	static void verifyReadPermission(Incident incident, TokenSubject caller) {
-		if (caller.role() == Role.CITIZEN
-				&& (incident.getReporter() == null || !incident.getReporter().getId().equals(caller.userId()))) {
-			throw new IncidentAccessDeniedException();
-		}
 	}
 
 }

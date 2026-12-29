@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import org.hibernate.annotations.UuidGenerator;
 
+import es.uma.urbanpulse.report.Report;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -37,6 +38,11 @@ public class Attachment {
 			foreignKey = @ForeignKey(name = "fk_attachment_incident"))
 	private Incident incident;
 
+	/** Report the citizen attached it to. Null for the photos of the technician. */
+	@ManyToOne(fetch = FetchType.LAZY, optional = true)
+	@JoinColumn(name = "report_id", updatable = false, foreignKey = @ForeignKey(name = "fk_attachment_report"))
+	private Report report;
+
 	@Column(name = "storage_key", nullable = false, unique = true, updatable = false, length = 255)
 	private String storageKey;
 
@@ -52,8 +58,10 @@ public class Attachment {
 	protected Attachment() {
 	}
 
-	public Attachment(Incident incident, String storageKey, String fileType, long fileSize) {
+	/** Without a report, the photo is the technician's. */
+	public Attachment(Incident incident, Report report, String storageKey, String fileType, long fileSize) {
 		this.incident = Objects.requireNonNull(incident, "incident must not be null");
+		this.report = report;
 		this.storageKey = Objects.requireNonNull(storageKey, "storageKey must not be null");
 		this.fileType = Objects.requireNonNull(fileType, "fileType must not be null");
 		if (fileSize <= 0) {
@@ -73,6 +81,10 @@ public class Attachment {
 
 	public Incident getIncident() {
 		return incident;
+	}
+
+	public Report getReport() {
+		return report;
 	}
 
 	public String getStorageKey() {
