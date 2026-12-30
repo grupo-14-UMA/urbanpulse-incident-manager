@@ -53,6 +53,10 @@ public class SecurityConfiguration {
 				.requestMatchers(HttpMethod.PUT, "/api/incidents/*/priority").hasRole(Role.OPERATOR.name())
 				.requestMatchers(HttpMethod.POST, "/api/incidents/*/start", "/api/incidents/*/resolve")
 					.hasRole(Role.TECHNICIAN.name())
+				// After the rules of each action: any other role, present or future, gets no access to incidents
+				// or reports.
+				.requestMatchers("/api/incidents/**", "/api/reports/**")
+				.hasAnyRole(Role.CITIZEN.name(), Role.OPERATOR.name(), Role.TECHNICIAN.name())
 				.requestMatchers("/api/technicians/**").hasRole(Role.OPERATOR.name())
 				.anyRequest().authenticated())
 			.oauth2ResourceServer((resourceServer) -> resourceServer

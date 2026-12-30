@@ -8,7 +8,9 @@ public enum Role {
 
 	CITIZEN(1),
 	OPERATOR(2),
-	TECHNICIAN(3);
+	TECHNICIAN(3),
+	ADMINISTRATOR(4),
+	AUDITOR(5);
 
 	private final int id;
 
