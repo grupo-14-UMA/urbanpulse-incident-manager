@@ -27,8 +27,8 @@ Quién decide que dos avisos son el mismo problema:
 
 Se eligen dos entidades y que decida siempre una persona:
 
-- Un **Reporte** guarda autor, texto, localización, categoría propuesta, fotos y fecha, y pertenece a una sola incidencia. La incidencia toma el título, la localización y la categoría de su primer reporte y lleva `report_count`.
-- **Sumarse:** antes de enviar, la app muestra hasta 10 incidencias abiertas a menos de 100 m (radio provisional) con datos mínimos. Si el ciudadano elige una, su reporte se enlaza a ella; si deja de estar abierta mientras tanto, 409.
+- Un **Reporte** guarda autor, texto, localización, categoría propuesta, fotos y fecha, y pertenece a una sola incidencia. La incidencia toma el título, la descripción, la localización y la categoría de su primer reporte y lleva `report_count`. La descripción de la incidencia solo la ve el personal. El autor está solo en el reporte: un ciudadano accede a una incidencia porque tiene un reporte en ella.
+- **Sumarse:** antes de enviar, la app muestra hasta 10 incidencias abiertas a 200 m como máximo del punto marcado en el mapa, con datos mínimos, y señala aquellas en las que ya tiene un reporte. Si el ciudadano elige una, su reporte se enlaza a ella; si deja de estar abierta mientras tanto o ya tiene un reporte en ella, 409; si está a más de 200 m, 400.
 - **Fusionar:** el operador fusiona una incidencia abierta en otra. En una transacción se bloquean las dos en orden de identificador, se mueven reportes y fotos al destino y el origen pasa al estado final **`MERGED`** con `merged_into_id`.
 - **Separar:** el operador saca un reporte de su incidencia y crea con él una incidencia nueva en `REPORTED`. No se puede separar el único reporte.
 - Un ciudadano sigue sus reportes y ve el estado de su incidencia, pero nunca el texto ni las fotos de otros ciudadanos. Listados, mapa e indicadores excluyen las incidencias `MERGED`.

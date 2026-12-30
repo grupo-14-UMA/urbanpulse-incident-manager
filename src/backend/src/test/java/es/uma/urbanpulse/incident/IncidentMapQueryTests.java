@@ -56,8 +56,7 @@ class IncidentMapQueryTests {
 
 	@BeforeEach
 	void clearIncidents() {
-		jdbcTemplate.update("DELETE FROM \"StatusChange\"");
-		jdbcTemplate.update("DELETE FROM \"Incident\"");
+		jdbcTemplate.execute("TRUNCATE \"Attachment\", \"StatusChange\", \"Report\", \"Incident\"");
 		AuthResponse operator = login(this.client, OPERATOR_EMAIL);
 		this.authorization = bearer(operator);
 	}
@@ -187,6 +186,7 @@ class IncidentMapQueryTests {
 		AuthResponse technician = login(client, TECHNICIAN_EMAIL);
 		insertSpatialGrid(20_000, citizen.user().id(), technician.user().id());
 		jdbcTemplate.execute("ANALYZE \"Incident\"");
+		jdbcTemplate.execute("ANALYZE \"Report\"");
 
 		assertThat(genericMapPlan(this.authorization, null)).contains(OPEN_LOCATION_INDEX);
 		assertThat(genericMapPlan(bearer(citizen), citizen.user().id())).contains(OPEN_LOCATION_INDEX);
@@ -204,15 +204,19 @@ class IncidentMapQueryTests {
 				.replaceAll(match -> "\\$" + position.incrementAndGet());
 		String callerType = callerId == null ? "" : "uuid, ";
 		String callerValue = callerId == null ? "" : "'" + callerId + "', ";
+		// The citizen's query also starts with the caller, to select the description of their report.
+		boolean startsWithCaller = sql.contains("own.\"description\"");
+		String firstType = startsWithCaller ? callerType : "";
+		String firstValue = startsWithCaller ? callerValue : "";
 
 		return transaction.execute(status -> {
 			jdbcTemplate.execute("SET LOCAL plan_cache_mode = force_generic_plan");
-			jdbcTemplate.execute("PREPARE map_plan (float8, float8, float8, float8, " + callerType
+			jdbcTemplate.execute("PREPARE map_plan (" + firstType + "float8, float8, float8, float8, " + callerType
 					+ "int, int, int, int, boolean, varchar, varchar, "
 					+ "timestamptz, timestamptz, timestamptz, timestamptz, int) AS " + numbered);
 			try {
 				return String.join("\n", jdbcTemplate.query(
-						"EXPLAIN (ANALYZE, BUFFERS) EXECUTE map_plan (-4.422, 36.720, -4.420, 36.722, " + callerValue
+						"EXPLAIN (ANALYZE, BUFFERS) EXECUTE map_plan (" + firstValue + "-4.422, 36.720, -4.420, 36.722, " + callerValue
 								+ "NULL, NULL, NULL, NULL, false, NULL, NULL, NULL, NULL, NULL, NULL, 501)",
 						(rs, rowNumber) -> rs.getString(1)));
 			}
@@ -258,15 +262,20 @@ class IncidentMapQueryTests {
 				count);
 	}
 
-	/** Every status in the same proportion, half of the incidents owned by the citizen and half assigned. */
+	/** Every status in the same proportion, half of the incidents with a report of the citizen and half assigned. */
 	private void insertSpatialGrid(int count, UUID reporterId, UUID assigneeId) {
 		jdbcTemplate.update(
-				"INSERT INTO \"Incident\" (id, title, location, status_id, reporter_id, assignee_id) "
+				"INSERT INTO \"Incident\" (id, title, location, status_id, assignee_id) "
 						+ "SELECT gen_random_uuid(), 'grid-' || sample.id, "
 						+ "ST_SetSRID(ST_MakePoint(-4.55 + (sample.id % 200) * 0.0015, "
 						+ "36.60 + (sample.id / 200) * 0.003), 4326), (sample.id % 6) + 1, "
-						+ "CASE WHEN sample.id % 2 = 0 THEN ?::uuid END, CASE WHEN sample.id % 2 = 1 THEN ?::uuid END "
+						+ "CASE WHEN sample.id % 2 = 1 THEN ?::uuid END "
 						+ "FROM generate_series(1, ?) AS sample(id)",
-				reporterId, assigneeId, count);
+				assigneeId, count);
+		jdbcTemplate.update(
+				"INSERT INTO \"Report\" (id, incident_id, reporter_id, title, description, location, created_at) "
+						+ "SELECT gen_random_uuid(), id, ?, title, 'Descripción', location, created_at "
+						+ "FROM \"Incident\" WHERE title LIKE 'grid-%' AND assignee_id IS NULL",
+				reporterId);
 	}
 }

@@ -100,7 +100,7 @@ class IncidentCitizenQueryApiTests {
 		UUID first = this.flow.report();
 		UUID second = this.flow.report();
 		this.jdbcTemplate.update(
-				"UPDATE \"Incident\" SET \"created_at\" = ? WHERE \"id\" IN (?, ?)",
+				"UPDATE \"Report\" SET \"created_at\" = ? WHERE \"incident_id\" IN (?, ?)",
 				Timestamp.from(Instant.parse("2026-11-15T10:00:00.123Z")), first, second);
 
 		List<IncidentResponse> incidents = mine(this.flow.citizen, "/api/incidents/mine?page=0&size=20")

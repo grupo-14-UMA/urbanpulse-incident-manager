@@ -64,9 +64,9 @@ class IncidentAccessApiTests {
 			.getResponseBody();
 
 		assertThat(created).isNotNull();
-		// The API does not expose the reporter until "my incidents" (#67), so read it from the table.
+		// The API never exposes who sent a report, so read it from the table.
 		UUID reporterId = this.jdbcTemplate.queryForObject(
-				"SELECT reporter_id FROM \"Incident\" WHERE id = ?", UUID.class, created.id());
+				"SELECT reporter_id FROM \"Report\" WHERE incident_id = ?", UUID.class, created.id());
 		assertThat(reporterId).isEqualTo(citizen.user().id());
 	}
 

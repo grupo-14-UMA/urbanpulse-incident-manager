@@ -27,8 +27,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import es.uma.urbanpulse.api.ApiErrorResponse;
 import es.uma.urbanpulse.auth.AuthTokens;
+import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.incident.IncidentPhotoService;
 import es.uma.urbanpulse.incident.IncidentService;
+import es.uma.urbanpulse.report.ReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -36,6 +38,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 
@@ -53,15 +57,19 @@ public class IncidentController {
 
 	private final IncidentService incidentService;
 	private final IncidentPhotoService incidentPhotoService;
+	private final ReportService reportService;
 
-	public IncidentController(IncidentService incidentService, IncidentPhotoService incidentPhotoService) {
+	public IncidentController(IncidentService incidentService, IncidentPhotoService incidentPhotoService,
+			ReportService reportService) {
 		this.incidentService = incidentService;
 		this.incidentPhotoService = incidentPhotoService;
+		this.reportService = reportService;
 	}
 
 	@PostMapping
 	@Operation(summary = "Registrar una incidencia (solo ciudadanos)",
-			description = "El ciudadano que la registra se toma del token, nunca del cuerpo.")
+			description = "Equivale a enviar un reporte sin incidentId a /api/reports. "
+					+ "El ciudadano que la registra se toma del token, nunca del cuerpo.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "201", description = "Incidencia creada."),
 			@ApiResponse(
@@ -79,13 +87,15 @@ public class IncidentController {
 	})
 	public ResponseEntity<IncidentResponse> create(@Valid @RequestBody CreateIncidentRequest request,
 			@AuthenticationPrincipal Jwt jwt) {
-		IncidentResponse created = incidentService.create(request, AuthTokens.subjectOf(jwt));
+		TokenSubject caller = AuthTokens.subjectOf(jwt);
+		UUID incidentId = reportService.submit(request.toReport(), caller).report().incidentId();
+		IncidentResponse created = incidentService.findById(incidentId, caller);
 		return ResponseEntity.created(URI.create("/api/incidents/" + created.id())).body(created);
 	}
 
 	@GetMapping
 	@Operation(summary = "Listar incidencias con filtros y cursor",
-			description = "Devuelve hasta 100 incidencias. Operadores ven todas; ciudadanos solo las propias; técnicos solo las asignadas. "
+			description = "Devuelve hasta 100 incidencias. Operadores ven todas; ciudadanos solo aquellas en las que tienen un reporte; técnicos solo las asignadas. "
 					+ "Usa nextCursor para avanzar sin degradación en páginas profundas. Los límites west, south, east y north se envían a /api/incidents/map.")
 	@ApiResponses({
 			@ApiResponse(
@@ -96,6 +106,9 @@ public class IncidentController {
 					description = "Los filtros o el cursor no son válidos, o se enviaron límites del mapa a la ruta de lista.",
 					content = @Content(
 							mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED,
+					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
 	public IncidentPageResponse list(
@@ -117,12 +130,37 @@ public class IncidentController {
 			@ApiResponse(responseCode = "200", description = "Incidencias encontradas en el área del mapa."),
 			@ApiResponse(responseCode = "400", description = "Los límites del área no son válidos.",
 					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED,
+					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
 	public IncidentMapResponse map(
 			@Valid @ParameterObject @ModelAttribute IncidentMapQueryParameters query,
 			@AuthenticationPrincipal Jwt jwt) {
 		return incidentService.findWithinBounds(query, AuthTokens.subjectOf(jwt));
+	}
+
+	@GetMapping("/nearby")
+	@Operation(summary = "Buscar incidencias abiertas cerca de un punto (solo ciudadanos)",
+			description = "Devuelve hasta 10 incidencias abiertas a 200 m como máximo del punto que el ciudadano marca en el "
+					+ "mapa, de la más cercana a la más lejana, para que se sume a una en lugar de duplicarla.")
+	@ApiResponses({
+			@ApiResponse(responseCode = "200", description = "Incidencias abiertas cercanas."),
+			@ApiResponse(responseCode = "400", description = "Las coordenadas no son válidas.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED,
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class)))
+	})
+	public List<NearbyIncidentResponse> nearby(
+			@RequestParam @DecimalMin(value = "-90", message = "La latitud debe estar entre -90 y 90.")
+			@DecimalMax(value = "90", message = "La latitud debe estar entre -90 y 90.") Double latitude,
+			@RequestParam @DecimalMin(value = "-180", message = "La longitud debe estar entre -180 y 180.")
+			@DecimalMax(value = "180", message = "La longitud debe estar entre -180 y 180.") Double longitude,
+			@AuthenticationPrincipal Jwt jwt) {
+		return incidentService.findNearby(latitude, longitude, AuthTokens.subjectOf(jwt));
 	}
 
 	@GetMapping("/{id}")
@@ -134,6 +172,9 @@ public class IncidentController {
 					description = "El identificador no es válido.",
 					content = @Content(
 							mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED,
+					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class))),
 			@ApiResponse(
 					responseCode = "404",
@@ -301,7 +342,7 @@ public class IncidentController {
 	@Operation(summary = "Leer el historial de estados de una incidencia",
 			description = "Devuelve el historial completo de cambios de estado, del más antiguo al más reciente, sin paginar: "
 					+ "el ciclo de vida de la incidencia lo acota. "
-					+ "Lo leen los operadores, el técnico asignado y el ciudadano que la registró. "
+					+ "Lo leen los operadores, el técnico asignado y los ciudadanos con un reporte en ella. "
 					+ "Indica el rol de quien hizo cada cambio, nunca su nombre ni su identificador.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Historial de la incidencia."),
@@ -316,8 +357,9 @@ public class IncidentController {
 
 	@PostMapping(path = "/{id}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	@Operation(
-			summary = "Adjuntar fotografías a una incidencia (ciudadano autor o técnico)",
-			description = "Permite al ciudadano que registró la incidencia o a un técnico adjuntar hasta 3 fotografías en total (JPEG, PNG o WebP, máximo 5 MB cada una).")
+			summary = "Adjuntar fotografías a una incidencia (técnico asignado)",
+			description = "Permite al técnico asignado adjuntar hasta 3 fotografías por incidencia (JPEG, PNG o WebP, máximo 5 MB cada una). "
+					+ "También acepta las de un ciudadano con un reporte en ella y las guarda en su reporte, hasta que la app móvil use /api/reports/{id}/photos.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "201", description = "Fotografías almacenadas."),
 			@ApiResponse(responseCode = "400", description = "El tipo, tamaño o número de fotografías no es válido.",
@@ -343,7 +385,7 @@ public class IncidentController {
 
 	@GetMapping("/{id}/photos/{photoId}")
 	@Operation(summary = "Descargar una fotografía de una incidencia",
-			description = "Redirige a una URL que deja de funcionar a los 5 minutos. Los ciudadanos solo pueden descargar fotografías de sus incidencias.")
+			description = "Redirige a una URL que deja de funcionar a los 5 minutos. Los ciudadanos solo pueden descargar las de sus reportes y las del técnico.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "302", description = "Redirección a la fotografía.", content = @Content),
 			@ApiResponse(responseCode = "403", description = "Sin permiso para ver esta fotografía.",

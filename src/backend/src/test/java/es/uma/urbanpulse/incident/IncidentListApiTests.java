@@ -54,8 +54,7 @@ class IncidentListApiTests {
 
 	@BeforeEach
 	void resetData() {
-		jdbcTemplate.update("DELETE FROM \"StatusChange\"");
-		jdbcTemplate.update("DELETE FROM \"Incident\"");
+		jdbcTemplate.execute("TRUNCATE \"Attachment\", \"StatusChange\", \"Report\", \"Incident\"");
 		operatorAuthorization = bearer(login(client, OPERATOR_EMAIL));
 		List<Integer> categories = jdbcTemplate.query(
 				"SELECT id FROM \"Category\" ORDER BY id LIMIT 2",
@@ -232,12 +231,18 @@ class IncidentListApiTests {
 
 	private UUID insertIncident(String title, int statusId, Integer categoryId, String priority,
 			UUID reporterId, UUID assigneeId, Instant createdAt) {
-		return jdbcTemplate.queryForObject(
-				"INSERT INTO \"Incident\" (id, title, location, status_id, category_id, priority, reporter_id, "
+		UUID id = jdbcTemplate.queryForObject(
+				"INSERT INTO \"Incident\" (id, title, location, status_id, category_id, priority, "
 						+ "assignee_id, created_at, updated_at) VALUES (gen_random_uuid(), ?, ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326), "
-						+ "?, ?, ?, ?, ?, ?, ?) RETURNING id",
-				UUID.class, title, statusId, categoryId, priority, reporterId, assigneeId,
+						+ "?, ?, ?, ?, ?, ?) RETURNING id",
+				UUID.class, title, statusId, categoryId, priority, assigneeId,
 				Timestamp.from(createdAt), Timestamp.from(createdAt));
+		if (reporterId != null) {
+			jdbcTemplate.update("INSERT INTO \"Report\" (id, incident_id, reporter_id, title, description, location, created_at) "
+					+ "SELECT gen_random_uuid(), id, ?, title, 'Descripción', location, created_at FROM \"Incident\" WHERE id = ?",
+					reporterId, id);
+		}
+		return id;
 	}
 
 	private UUID userId(String email) {

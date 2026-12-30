@@ -9,11 +9,23 @@ En el código se usa el término en inglés que aparece entre paréntesis.
 ### Incidencias
 
 **Incidencia** (`Incident`):
-Aviso de un problema en la vía o el espacio público, con descripción, localización y estado. Es la entidad central del dominio.
-_Evitar_: reporte, aviso, ticket
+Problema único en la vía o el espacio público, con localización y estado. Es la entidad central del dominio: agrupa uno o más reportes y es lo que el operador valida, prioriza y asigna. Su título, su descripción, su localización y su categoría son los del reporte con el que se creó.
+_Evitar_: aviso, ticket
+
+**Reporte** (`Report`):
+Lo que un ciudadano envía sobre un problema: su texto, su localización, la categoría que propone, sus fotografías y la fecha. Pertenece a una sola incidencia. Un ciudadano nunca ve la descripción ni las fotografías del reporte de otro.
+_Evitar_: aviso, voto, incidencia (cuando se habla de lo que envió un ciudadano)
+
+**Sumarse**:
+Enviar un reporte a una incidencia abierta que ya existe, en lugar de crear una nueva. Lo decide el ciudadano, que elige entre las incidencias cercanas. Solo puede tener un reporte en cada incidencia al sumarse.
+_Evitar_: votar, unirse, fusionar
+
+**Incidencia cercana**:
+Incidencia abierta a 200 m como máximo de la localización de un reporte. La distancia se mide desde el problema, no desde donde está el ciudadano.
+_Evitar_: duplicado, incidencia similar
 
 **Localización** (`Location`):
-Punto del mapa donde está el problema de una incidencia, expresado en coordenadas. Es distinta de la posición del ciudadano, que como mucho sirve para proponerla.
+Punto del mapa donde está el problema de un reporte o de una incidencia, expresado en coordenadas. Es distinta de la posición del ciudadano, que como mucho sirve para proponerla.
 _Evitar_: posición, ubicación, punto
 
 **Estado** (`Status`):
@@ -29,7 +41,7 @@ Técnico responsable de una incidencia, elegido por un operador. Una incidencia 
 _Evitar_: encargo, derivación
 
 **Historial de estados** (`StatusChange`):
-Registro de cada cambio de estado de una incidencia: de qué estado a cuál, quién (por su rol, nunca por su nombre ante el ciudadano), cuándo y con qué motivo o nota. La primera entrada es el registro de la incidencia por el ciudadano.
+Registro de cada cambio de estado de una incidencia: de qué estado a cuál, quién (por su rol, nunca por su nombre ante el ciudadano), cuándo y con qué motivo o nota. La primera entrada es el registro de la incidencia por el ciudadano que envió su primer reporte.
 _Evitar_: log, auditoría
 
 **Motivo de rechazo**:
@@ -39,15 +51,15 @@ Explicación obligatoria que escribe el operador al rechazar una incidencia, par
 Explicación obligatoria que escribe el técnico al resolver una incidencia y que documenta el trabajo hecho.
 
 **Fecha de registro** (`createdAt`):
-Instante en que el ciudadano registra una incidencia, el mismo en el que pasa a **Registrada**. Se refiere al mismo momento para cualquier cliente, esté donde esté.
+Instante en que se registra una incidencia con su primer reporte, el mismo en el que pasa a **Registrada**. Se refiere al mismo momento para cualquier cliente, esté donde esté.
 _Evitar_: fecha de creación, fecha de alta
 
 **Categoría** (`Category`):
-Tipo de problema al que pertenece una incidencia. Es opcional cuando el ciudadano la registra.
+Tipo de problema al que pertenece una incidencia. El ciudadano la propone en su reporte, y es opcional.
 _Evitar_: tipo, clase
 
 **Fotografía adjunta** (`Attachment`):
-Imagen asociada a una incidencia. La API valida el fichero, guarda su contenido en un servicio externo y conserva sus metadatos y referencia para mostrarla después.
+Imagen que un ciudadano adjunta a su reporte, o el técnico a la incidencia que tiene asignada. La API valida el fichero, guarda su contenido en un servicio externo y conserva sus metadatos y referencia para mostrarla después.
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
 ### Actores
@@ -61,7 +73,7 @@ Papel que desempeña un usuario en UrbanPulse: ciudadano, operador, técnico, ad
 _Evitar_: perfil, tipo de usuario
 
 **Ciudadano** (`Citizen`):
-Persona que registra incidencias y sigue su estado.
+Persona que envía reportes y sigue el estado de sus incidencias.
 _Evitar_: vecino, cliente, usuario (sin más)
 
 **Operador** (`Operator`):

@@ -83,7 +83,8 @@ class PrometheusMetricsApiTests {
 			.contains("method=\"findWithinBounds\"")
 			.contains("method=\"findNextPage\"")
 			.contains("uri=\"/api/incidents/{id}\"")
-			.contains("incidents_created_events_total{application=\"urbanpulse-backend\",category=\"uncategorized\"}");
+			.contains("incidents_created_events_total{application=\"urbanpulse-backend\",category=\"uncategorized\"}")
+			.contains("reports_submitted_total{application=\"urbanpulse-backend\",newIncident=\"true\"}");
 		assertThat(scrape.body()).doesNotContain("uri=\"/api/incidents/" + incidentId + "\"");
 		assertThat(scrape.body())
 			.contains("jvm_memory_used_bytes")
