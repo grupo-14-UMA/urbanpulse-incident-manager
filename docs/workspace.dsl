@@ -4,7 +4,7 @@ workspace "UrbanPulse" "Modelo C4" {
         ciudadano = person "Ciudadano" "Registra incidencias y consulta su estado"
         operador = person "Operador municipal" "Valida, prioriza y asigna incidencias"
         tecnico = person "Técnico" "Resuelve las incidencias asignadas"
-        administrador = person "Administrador" "Gestiona usuarios, roles y configuración"
+        administrador = person "Administrador" "Gestiona usuarios, roles y configuración, y consulta el registro de auditoría"
         auditor = person "Auditor" "Consulta y analiza el registro de auditoría"
         analista = person "Analista" "Consulta indicadores e informes"
 
@@ -27,7 +27,7 @@ workspace "UrbanPulse" "Modelo C4" {
         ciudadano -> mobile "Registra y consulta incidencias"
         tecnico -> mobile "Resuelve trabajos asignados"
         operador -> web "Valida, prioriza y asigna incidencias"
-        administrador -> web "Administra"
+        administrador -> web "Administra y consulta el registro de auditoría"
         auditor -> web "Consulta el registro de auditoría"
         analista -> web "Consulta indicadores e informes"
 

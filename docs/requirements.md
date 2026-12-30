@@ -20,7 +20,7 @@ Requisitos iniciales de UrbanPulse tomados del [enunciado del proyecto](enunciad
 | Ciudadano | Registra incidencias, aporta ubicación y evidencias, consulta el estado. | Interfaz sencilla, confirmación, privacidad y seguimiento. | Aplicación móvil |
 | Operador municipal | Valida, rechaza, clasifica, prioriza y asigna. | Contexto fiable, historial, búsqueda y trazabilidad. | Panel de gestión |
 | Técnico | Acepta trabajos, actualiza el progreso y documenta la resolución. | Cola de trabajo y seguimiento del progreso. | Aplicación móvil |
-| Administrador | Gestiona usuarios, roles, categorías, departamentos y fuentes. | Configuración segura, auditoría y control de acceso. | Panel de gestión |
+| Administrador | Gestiona usuarios, roles, categorías, departamentos y fuentes, y consulta el registro de auditoría. | Configuración segura, auditoría y control de acceso. | Panel de gestión |
 | Analista (opcional) | Explora indicadores, patrones espaciales y resultados de modelos. | Datos consistentes, exportación, métricas y explicabilidad. | Panel de gestión |
 | Auditor | Analiza el registro de auditoría: estados de cada incidencia, cambios y quién los hizo ([RF31](#funcionalidades-de-la-segunda-fase)). | Registro completo e inalterable, filtros y análisis. | Panel de gestión |
 | Sistema externo | Proporciona datos urbanos, meteorológicos, territoriales o documentales. | | |

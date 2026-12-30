@@ -38,7 +38,7 @@ flowchart LR
 | Ciudadano | Registra incidencias, proporciona su ubicación y consulta su estado. | Aplicación móvil |
 | Técnico | Actualiza el progreso y documenta la resolución de los trabajos asignados. | Aplicación móvil |
 | Operador municipal | Valida, rechaza, prioriza y asigna incidencias. | Panel de gestión |
-| Administrador | Gestiona usuarios, permisos, categorías, departamentos y fuentes externas. | Panel de gestión |
+| Administrador | Gestiona usuarios, permisos, categorías, departamentos y fuentes externas, y consulta el registro de auditoría. | Panel de gestión |
 | Auditor | Consulta y analiza el registro de auditoría. | Panel de gestión |
 | Analista | Consulta indicadores, patrones territoriales y resultados de análisis. | Panel de gestión |
 
