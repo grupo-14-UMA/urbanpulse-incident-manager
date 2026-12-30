@@ -163,6 +163,7 @@ public class IncidentService {
 	/** Returns one bounded page, scoped to the caller's role before optional filters are applied. */
 	@Transactional(readOnly = true)
 	public IncidentPageResponse findPage(IncidentQueryParameters query, TokenSubject caller) {
+		requireIncidentReader(caller);
 		List<Incident> fetched = incidentRepository.findNextPage(
 				query, caller, query.cursorPosition(),
 				query.getSortBy(), query.getSortDirection(), query.getSize() + 1);
