@@ -536,7 +536,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 ### 7.6. Operación y despliegue
 
 - **Topología (Docker Compose):** `panel` (Nginx, que es el punto de entrada y sirve el panel), `backend` (servicio de incidencias), `context`, `audit`, `db` (base de datos de incidencias), `db-context`, `db-audit`, `rabbitmq` y `redis`. Una instancia por servicio. Los contenedores que ya existen conservan su nombre, porque de él dependen las pruebas de carga y los dashboards.
-- **AWS:** se intenta un despliegue dentro de la capa gratuita, con una instancia que ejecuta este mismo Compose. La plataforma se decide en su ADR (#211). Si el sistema no cabe, se documenta hasta dónde se llegó.
+- **AWS:** se intenta un despliegue dentro de los créditos disponibles, con una instancia que ejecuta este mismo Compose. La topología EC2 y el acceso TLS se detallan como propuesta en [ADR-0029](../adr/0029-despliegue-de-demostracion-en-aws.md), para la issue #211. Si el sistema no cabe, se documenta hasta dónde se llegó.
 - **12 factor:** la configuración va en variables de entorno, los servicios no guardan estado en el contenedor, los logs salen por la salida estándar y cada servicio de apoyo es un recurso conectable. La revisión completa es #213.
 - **Observabilidad** (amplía la de la Entrega 3: #87, #143, #145, #147): cada servicio expone `/actuator/health` y `/actuator/prometheus`, y escribe logs estructurados JSON con `requestId`, `incidentId` y `eventId` como campos de correlación. Los consumidores escriben en sus logs el `requestId` del evento, así que buscarlo en Grafana muestra la petición completa: Nginx, el servicio de incidencias, auditoría y contexto. Métricas nuevas:
 
