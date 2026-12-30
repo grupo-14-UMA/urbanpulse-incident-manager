@@ -131,6 +131,12 @@ export function addPickedPhoto(photos, photo) {
   return [...photos, photo];
 }
 
+// The photos that count towards the limit of the user: the technician and each
+// report have their own.
+export function photosOfRole(photos, role) {
+  return photos.filter((photo) => Boolean(photo.fromTechnician) === (role === 'TECHNICIAN'));
+}
+
 export function removePhotoAt(photos, index) {
   if (!Array.isArray(photos)) {
     return [];

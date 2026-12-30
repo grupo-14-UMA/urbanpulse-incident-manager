@@ -48,15 +48,13 @@ class IncidentListQueryPlanTests {
 
 	@Test
 	void listAccessPathsUseTheirIndexesAtOneMillionRows() {
-		jdbcTemplate.update("DELETE FROM \"StatusChange\"");
-		jdbcTemplate.update("DELETE FROM \"Incident\"");
+		jdbcTemplate.execute("TRUNCATE \"Attachment\", \"StatusChange\", \"Report\", \"Incident\"");
 		dropIndexesForBulkLoad();
-		UUID reporterId = userId("operador@urbanpulse.test");
 		UUID assigneeId = userId("tecnico1@urbanpulse.test");
 		int firstCategoryId = categoryId(1);
 		int secondCategoryId = categoryId(2);
 		jdbcTemplate.update("""
-				INSERT INTO "Incident" (id, title, location, status_id, category_id, priority, reporter_id,
+				INSERT INTO "Incident" (id, title, location, status_id, category_id, priority,
 					assignee_id, created_at, updated_at)
 				SELECT gen_random_uuid(), 'synthetic-' || sample.id,
 					ST_SetSRID(ST_MakePoint(-4.42, 36.72), 4326),
@@ -69,12 +67,11 @@ class IncidentListQueryPlanTests {
 						WHEN sample.id % 100 BETWEEN 26 AND 75 THEN 'LOW'
 						ELSE NULL
 					END,
-					CASE WHEN sample.id % 4 = 0 THEN ?::uuid ELSE NULL END,
 					CASE WHEN sample.id % 10 = 0 THEN ?::uuid ELSE NULL END,
 					now() - sample.id * interval '1 second',
 					now() - sample.id * interval '1 second'
 				FROM generate_series(1, ?) AS sample(id)
-				""", firstCategoryId, secondCategoryId, reporterId, assigneeId, SYNTHETIC_ROWS);
+				""", firstCategoryId, secondCategoryId, assigneeId, SYNTHETIC_ROWS);
 		jdbcTemplate.execute("ANALYZE \"Incident\"");
 		AuthResponse operator = login(client, OPERATOR_EMAIL);
 
@@ -111,10 +108,6 @@ class IncidentListQueryPlanTests {
 				SELECT id FROM "Incident" WHERE category_id = %d
 				ORDER BY created_at DESC, id DESC LIMIT 20
 				""".formatted(firstCategoryId));
-		assertPlanUses("idx_incident_reporter_created_at_id", """
-				SELECT id FROM "Incident" WHERE reporter_id = '%s'
-				ORDER BY created_at DESC, id DESC LIMIT 20
-				""".formatted(reporterId));
 		assertPlanUses("idx_incident_assignee_created_at_id", """
 				SELECT id FROM "Incident" WHERE assignee_id = '%s'
 				ORDER BY created_at DESC, id DESC LIMIT 20
@@ -198,7 +191,6 @@ class IncidentListQueryPlanTests {
 				"idx_incident_created_at_id",
 				"idx_incident_status_created_at_id",
 				"idx_incident_category_created_at_id",
-				"idx_incident_reporter_created_at_id",
 				"idx_incident_assignee_created_at_id",
 				"idx_incident_priority_rank_created_at_id",
 				"idx_incident_priority_rank_asc_created_at_id",
@@ -212,7 +204,6 @@ class IncidentListQueryPlanTests {
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_created_at_id\" ON \"Incident\" (\"created_at\" DESC, \"id\" DESC)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_status_created_at_id\" ON \"Incident\" (\"status_id\", \"created_at\" DESC, \"id\" DESC)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_category_created_at_id\" ON \"Incident\" (\"category_id\", \"created_at\" DESC, \"id\" DESC)");
-		jdbcTemplate.execute("CREATE INDEX \"idx_incident_reporter_created_at_id\" ON \"Incident\" (\"reporter_id\", \"created_at\" DESC, \"id\" DESC)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_assignee_created_at_id\" ON \"Incident\" (\"assignee_id\", \"created_at\" DESC, \"id\" DESC)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_priority_rank_created_at_id\" ON \"Incident\" (\"priority_rank_desc\" DESC, \"created_at\" DESC, \"id\" DESC)");
 		jdbcTemplate.execute("CREATE INDEX \"idx_incident_priority_rank_asc_created_at_id\" ON \"Incident\" (\"priority_rank\" ASC, \"created_at\" ASC, \"id\" ASC)");

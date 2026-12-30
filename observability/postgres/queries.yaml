@@ -15,7 +15,7 @@ database_connections:
     - state: {usage: "LABEL", description: "Connection state"}
     - connections: {usage: "GAUGE", description: "Connections by state"}
 urbanpulse_tables:
-  query: "SELECT relname AS table_name, seq_scan, idx_scan, n_live_tup, n_dead_tup, pg_total_relation_size(relid) AS size_bytes FROM pg_stat_user_tables WHERE relname IN ('Incident','StatusChange','Attachment','User')"
+  query: "SELECT relname AS table_name, seq_scan, idx_scan, n_live_tup, n_dead_tup, pg_total_relation_size(relid) AS size_bytes FROM pg_stat_user_tables WHERE relname IN ('Incident','StatusChange','Report','Attachment','User')"
   metrics:
     - table_name: {usage: "LABEL", description: "Table"}
     - seq_scan: {usage: "COUNTER", description: "Sequential scans"}
@@ -24,7 +24,7 @@ urbanpulse_tables:
     - n_dead_tup: {usage: "GAUGE", description: "Dead tuples"}
     - size_bytes: {usage: "GAUGE", description: "Table and index size"}
 urbanpulse_indexes:
-  query: "SELECT indexrelname AS index_name, relname AS table_name, idx_scan, pg_relation_size(indexrelid) AS size_bytes FROM pg_stat_user_indexes WHERE relname IN ('Incident','StatusChange','Attachment','User')"
+  query: "SELECT indexrelname AS index_name, relname AS table_name, idx_scan, pg_relation_size(indexrelid) AS size_bytes FROM pg_stat_user_indexes WHERE relname IN ('Incident','StatusChange','Report','Attachment','User')"
   metrics:
     - index_name: {usage: "LABEL", description: "Index"}
     - table_name: {usage: "LABEL", description: "Table"}

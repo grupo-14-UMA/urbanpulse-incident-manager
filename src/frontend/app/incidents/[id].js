@@ -25,6 +25,7 @@ import {
 } from '../../src/api';
 import {
   MAX_INCIDENT_PHOTOS,
+  photosOfRole,
   pickPhotoFromCamera,
   pickPhotoFromGallery,
 } from '../../src/incidentPhotos';
@@ -159,6 +160,7 @@ function IncidentDetailContent({ id, session }) {
 
   const coordinate = { latitude: incident.latitude, longitude: incident.longitude };
   const photos = Array.isArray(incident.photos) ? incident.photos : [];
+  const ownPhotoCount = photosOfRole(photos, session.user.role).length;
   const canWork = session.user.role === 'TECHNICIAN' && incident.assignee?.id === session.user.id;
 
   return (
@@ -235,7 +237,7 @@ function IncidentDetailContent({ id, session }) {
       <Text style={styles.label}>Fecha de registro</Text>
       <Text style={styles.value}>{new Date(incident.createdAt).toLocaleString('es-ES')}</Text>
 
-      <Text style={styles.label}>Fotos ({photos.length}/{MAX_INCIDENT_PHOTOS})</Text>
+      <Text style={styles.label}>Fotos ({photos.length})</Text>
       {photos.length > 0 ? (
         <View style={styles.photoGrid}>
           {photos.map((photo, index) => (
@@ -250,9 +252,9 @@ function IncidentDetailContent({ id, session }) {
         <Text style={styles.value}>Esta incidencia todavía no tiene fotos.</Text>
       )}
 
-      {photos.length < MAX_INCIDENT_PHOTOS && (
+      {ownPhotoCount < MAX_INCIDENT_PHOTOS && (
         <View style={styles.addPhotoSection}>
-          <Text style={styles.value}>Añade una foto para completar la incidencia.</Text>
+          <Text style={styles.value}>Añade una foto para completar la incidencia ({ownPhotoCount}/{MAX_INCIDENT_PHOTOS}).</Text>
           <View style={styles.photoActions}>
             <Pressable
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.buttonPressed]}

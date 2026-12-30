@@ -16,6 +16,8 @@ public record IncidentPhotoResponse(
 		String contentType,
 		@Schema(description = "Tamaño del archivo en bytes.", example = "184320")
 		long sizeBytes,
+		@Schema(description = "Si la adjuntó el técnico. Si no, es de un reporte.", example = "false")
+		boolean fromTechnician,
 		@Schema(
 				description = "Fecha de subida en UTC, en ISO-8601 con milisegundos y sufijo Z.",
 				type = "string",

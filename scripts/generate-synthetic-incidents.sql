@@ -189,7 +189,7 @@ JOIN clusters AS cluster USING (cluster_number);
 
 INSERT INTO "Incident" (
     id, title, description, category_id, location, status_id, created_at, updated_at,
-    reporter_id, priority, priority_justification, assignee_id, version
+    priority, priority_justification, assignee_id, version
 )
 SELECT incident_id,
        CASE
@@ -213,12 +213,20 @@ SELECT incident_id,
        status_id,
        created_at,
        updated_at,
-       reporter_id,
        priority,
        priority_justification,
        assignee_id,
        version
 FROM synthetic_incident_rows;
+
+INSERT INTO "Report" (
+    id, incident_id, reporter_id, title, description, location, category_id, created_at
+)
+SELECT pg_temp.synthetic_uuidv7(incident.created_at, 'report-' || sequence_number),
+       incident.id, reporter_id, incident.title, incident.description, incident.location,
+       incident.category_id, incident.created_at
+FROM synthetic_incident_rows
+JOIN "Incident" AS incident ON incident.id = incident_id;
 
 INSERT INTO "StatusChange" (
     id, incident_id, previous_status_id, new_status_id, changed_by_id, changed_at, note
@@ -269,6 +277,7 @@ WHERE status_id = 6
 ) AS changes(incident_id, previous_status_id, new_status_id, changed_by_id, changed_at, note);
 
 ANALYZE "Incident";
+ANALYZE "Report";
 ANALYZE "StatusChange";
 
 COMMIT;

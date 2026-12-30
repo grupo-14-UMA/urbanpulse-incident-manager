@@ -33,7 +33,7 @@ import {
 } from '../../src/map';
 import { COLORS } from '../../src/theme';
 import { useAuth } from '../../src/AuthContext';
-import { isValid, validateIncident } from '../../src/validateIncident';
+import { isValid, MAX_DESCRIPTION_LENGTH, validateIncident } from '../../src/validateIncident';
 import { useLoad } from '../../src/useLoad';
 
 // Some phones never return a fix indoors; stop waiting and let the citizen tap.
@@ -289,6 +289,7 @@ function NewIncidentForm() {
         value={description}
         onChangeText={setDescription}
         placeholder="Describe el problema"
+        maxLength={MAX_DESCRIPTION_LENGTH}
         editable={!incidentLocked}
         multiline
         textAlignVertical="top"

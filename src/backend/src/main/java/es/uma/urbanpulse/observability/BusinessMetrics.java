@@ -23,6 +23,12 @@ public class BusinessMetrics {
 		afterCommit(() -> registry.counter("incidents.created.events", "category", category).increment());
 	}
 
+	/** One report stored, in a new incident or in one that already existed. */
+	public void reportSubmitted(boolean newIncident) {
+		afterCommit(() -> registry.counter("reports.submitted", "newIncident", Boolean.toString(newIncident))
+			.increment());
+	}
+
 	public void incidentStatusChanged(String from, String to) {
 		afterCommit(() -> registry.counter("incidents.status.changes", "from", from, "to", to).increment());
 	}

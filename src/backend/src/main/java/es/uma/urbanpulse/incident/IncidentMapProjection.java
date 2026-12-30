@@ -25,4 +25,6 @@ public interface IncidentMapProjection {
 	Instant getCreatedAt();
 
 	String getPriority();
+
+	Integer getReportCount();
 }

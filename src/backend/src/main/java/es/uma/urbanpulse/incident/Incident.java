@@ -40,17 +40,19 @@ public class Incident {
 	@Column(name = "title", nullable = false, length = 255)
 	private String title;
 
-	@Column(name = "description", columnDefinition = "varchar")
+	@Column(name = "description", length = 1000)
 	private String description;
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = true)
 	@JoinColumn(name = "category_id", foreignKey = @ForeignKey(name = "fk_incident_category"))
 	private Category category;
 
-	/** Null only for incidents stored before authentication existed. */
-	@ManyToOne(fetch = FetchType.LAZY, optional = true)
-	@JoinColumn(name = "reporter_id", updatable = false, foreignKey = @ForeignKey(name = "fk_incident_reporter"))
-	private User reporter;
+	/**
+	 * Number of reports in the incident. Not updatable: only {@link IncidentRepository#countNewReport} changes it,
+	 * so that saving another change never overwrites the reports that joined in the meantime.
+	 */
+	@Column(name = "report_count", nullable = false, updatable = false)
+	private int reportCount = 1;
 
 	@Column(name = "location", nullable = false, columnDefinition = "geometry(Point, 4326)")
 	private Point location;
@@ -93,9 +95,8 @@ public class Incident {
 	protected Incident() {
 	}
 
-	public Incident(String title, String description, Category category, Point location, User reporter) {
+	public Incident(String title, String description, Category category, Point location) {
 		this.title = title;
-		this.reporter = Objects.requireNonNull(reporter, "reporter must not be null");
 		this.description = description;
 		this.category = category;
 		this.location = toWgs84(location);
@@ -141,8 +142,8 @@ public class Incident {
 		this.category = category;
 	}
 
-	public User getReporter() {
-		return reporter;
+	public int getReportCount() {
+		return reportCount;
 	}
 
 	public Point getLocation() {
@@ -189,6 +190,11 @@ public class Incident {
 	public void reject() {
 		requireStatus(IncidentStatus.REPORTED);
 		this.status = IncidentStatus.REJECTED;
+	}
+
+	/** Fails with a conflict unless the incident still accepts reports. */
+	public void requireOpen() {
+		requireStatus(IncidentStatus.ACTIVE.toArray(IncidentStatus[]::new));
 	}
 
 	/** Fails with a conflict unless the incident can be assigned, so callers can check before looking up the technician. */

@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.incident.api;
 
+import es.uma.urbanpulse.report.api.SubmitReportRequest;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -16,6 +17,7 @@ public record CreateIncidentRequest(
 		String title,
 
 		@NotBlank(message = "La descripción es obligatoria.")
+		@Size(max = 1000, message = "La descripción no puede superar los 1000 caracteres.")
 		@Schema(description = "Descripción del problema.", example = "La farola lleva varias noches sin encenderse.")
 		String description,
 
@@ -34,4 +36,10 @@ public record CreateIncidentRequest(
 		@Positive(message = "El identificador de categoría debe ser positivo.")
 		@Schema(description = "Identificador de categoría. Es opcional.", example = "1", nullable = true)
 		Integer categoryId) {
+
+	/** The same data as a report that creates its own incident. */
+	SubmitReportRequest toReport() {
+		return new SubmitReportRequest(null, title, description, latitude, longitude, categoryId, null);
+	}
+
 }
