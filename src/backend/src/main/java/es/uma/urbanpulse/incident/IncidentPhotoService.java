@@ -151,6 +151,7 @@ public class IncidentPhotoService {
 	/** Returns a URL that shows the photo and expires in a few minutes. */
 	@Transactional(readOnly = true)
 	public URI temporaryUrl(UUID incidentId, UUID photoId, TokenSubject caller) {
+		IncidentService.requireIncidentReader(caller);
 		if (!this.incidentRepository.existsById(incidentId)) {
 			throw new IncidentNotFoundException(incidentId);
 		}

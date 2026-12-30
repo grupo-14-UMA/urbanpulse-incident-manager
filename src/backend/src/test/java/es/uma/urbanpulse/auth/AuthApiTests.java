@@ -6,6 +6,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,6 +20,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import es.uma.urbanpulse.TestAccounts;
 import es.uma.urbanpulse.PostgisContainerConfiguration;
+import es.uma.urbanpulse.user.Role;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -25,6 +29,9 @@ class AuthApiTests {
 
 	@Autowired
 	private RestTestClient client;
+
+	@Autowired
+	private AuthTokens authTokens;
 
 	@Value("${urbanpulse.security.jwt-secret}")
 	private String jwtSecret;
@@ -201,6 +208,37 @@ class AuthApiTests {
 			.isOk()
 			.expectBody()
 			.jsonPath("$.user.role").isEqualTo("TECHNICIAN");
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "administrador@urbanpulse.test, ADMINISTRATOR", "auditor@urbanpulse.test, AUDITOR" })
+	void administratorAndAuditorGetATokenWithTheirRole(String email, Role role) {
+		String token = tokenOf(login(email, "urbanpulse-dev").expectStatus().isOk());
+
+		assertThat(this.authTokens.verify(token).role()).isEqualTo(role);
+		this.client.get()
+			.uri("/api/users/me")
+			.header("Authorization", "Bearer " + token)
+			.exchange()
+			.expectStatus()
+			.isOk()
+			.expectBody()
+			.jsonPath("$.email").isEqualTo(email)
+			.jsonPath("$.role").isEqualTo(role.name());
+	}
+
+	@ParameterizedTest
+	@EnumSource(Role.class)
+	void signUpCreatesACitizenWhateverRoleIsAskedFor(Role role) {
+		this.client.post()
+			.uri("/api/auth/register")
+			.body(Map.of("name", "Ana García", "email", uniqueEmail(), "password", "contraseña-segura",
+					"role", role.name()))
+			.exchange()
+			.expectStatus()
+			.isCreated()
+			.expectBody()
+			.jsonPath("$.user.role").isEqualTo("CITIZEN");
 	}
 
 	@Test

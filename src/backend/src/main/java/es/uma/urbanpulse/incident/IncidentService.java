@@ -143,11 +143,14 @@ public class IncidentService {
 						query.isUncategorized(), priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(),
 						MAP_RESULT_LIMIT + 1);
 		}
-		else {
+		else if (caller.role() == Role.OPERATOR) {
 			candidates = incidentRepository.findWithinBounds(
 						bounds.west(), bounds.south(), bounds.east(), bounds.north(),
 						statusId(query), query.getCategoryId(), query.isUncategorized(),
 						priorityName(query), query.getCreatedAfter(), query.getCreatedBefore(), MAP_RESULT_LIMIT + 1);
+		}
+		else {
+			throw new IncidentAccessDeniedException();
 		}
 		boolean truncated = candidates.size() > MAP_RESULT_LIMIT;
 		List<IncidentResponse> incidents = candidates.stream()
@@ -160,6 +163,7 @@ public class IncidentService {
 	/** Returns one bounded page, scoped to the caller's role before optional filters are applied. */
 	@Transactional(readOnly = true)
 	public IncidentPageResponse findPage(IncidentQueryParameters query, TokenSubject caller) {
+		requireIncidentReader(caller);
 		List<Incident> fetched = incidentRepository.findNextPage(
 				query, caller, query.cursorPosition(),
 				query.getSortBy(), query.getSortDirection(), query.getSize() + 1);
@@ -192,6 +196,7 @@ public class IncidentService {
 
 	@Transactional(readOnly = true)
 	public IncidentResponse findById(UUID id, TokenSubject caller) {
+		requireIncidentReader(caller);
 		Incident incident = load(id);
 		// A citizen reads the incidents they have a report in.
 		String description = descriptionsFor(List.of(incident), caller).get(id);
@@ -341,6 +346,7 @@ public class IncidentService {
 			case OPERATOR -> true;
 			case TECHNICIAN -> isUser(incident.getAssignee(), caller);
 			case CITIZEN -> reportRepository.existsByReporter_IdAndIncident_Id(caller.userId(), id);
+			case ADMINISTRATOR, AUDITOR -> false;
 		};
 		if (!allowed) {
 			throw new IncidentAccessDeniedException();
@@ -357,6 +363,17 @@ public class IncidentService {
 
 	private Incident load(UUID id) {
 		return incidentRepository.findById(id).orElseThrow(() -> new IncidentNotFoundException(id));
+	}
+
+	/** The roles that read incidents; which ones each of them reads is decided by the query or the caller. */
+	static void requireIncidentReader(TokenSubject caller) {
+		boolean allowed = switch (caller.role()) {
+			case CITIZEN, OPERATOR, TECHNICIAN -> true;
+			case ADMINISTRATOR, AUDITOR -> false;
+		};
+		if (!allowed) {
+			throw new IncidentAccessDeniedException();
+		}
 	}
 
 	private static void requireAssignee(Incident incident, TokenSubject caller) {
