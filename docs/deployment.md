@@ -88,15 +88,19 @@ Datos comunicados desde la consola AWS para la demostración el 30 de diciembre 
 | Alerta de presupuesto | Activa antes de lanzar la instancia. Una alerta informa del gasto; no detiene automáticamente los recursos. |
 | Región | `eu-north-1` (Estocolmo) |
 | Versión de los componentes en el repositorio | `0.3.0`; los tags `latest` no identifican por sí solos un commit fuente |
+| Backend observado en EC2 | `v0.2.0`; Flyway V1–V10; `User.id` es `integer` |
 | Instancia | `urbanpulse-ec2`, `t3.small`, 2 vCPU y 2 GiB de memoria |
 | Sistema | Ubuntu 26.04.1 LTS, x86_64 |
 | Docker en EC2 | Docker `29.1.3`; Compose `2.40.3+ds1-0ubuntu1` |
 | Disco raíz | 20 GiB gp3; la consola mostraba 18,25 GB disponibles en `/` |
-| DNS de EC2 | `ec2-16-16-203-76.eu-north-1.compute.amazonaws.com`; la IP pública actual es `16.16.203.76` y puede cambiar si se detiene y se inicia la instancia |
-| Dominio de la demo | `urbanpulse.alfonsoramos.dev`; hace falta crear o actualizar su registro DNS para que apunte a la IP pública actual |
+| ID de instancia | `i-0520c175c26eb69b3` |
+| Elastic IP | `13.51.49.198`, asociada a `urbanpulse-ec2`; sustituye la IPv4 automática `16.16.203.76` |
+| Dominio de la demo | `urbanpulse.alfonsoramos.dev`; DNS gestionado por Cloudflare con proxy activado |
 | Backend cargado en Docker | `urbanpulse-incident-manager-backend:latest`, ID corto `cf6d8a845ad9`, 598 MB |
 | Panel cargado en Docker | `urbanpulse-incident-manager-panel:latest`, ID corto `7a79fcc34f5b`, 74,3 MB |
-| Estado del stack | Las imágenes y el Compose base están en EC2. La configuración de producción y la primera ejecución se completan con los pasos siguientes. El coste real del stack aún debe comprobarse en Billing después de arrancarlo. |
+| Estado del stack | Desplegado y comprobado: `db` y `backend` healthy, `panel` arriba. Solo el panel publica 80/443. Login del operador y redirección HTTP → HTTPS verificados. El coste real aún debe comprobarse en Billing. |
+
+La versión activa del backend en EC2 es `v0.2.0`, anterior a la versión `0.3.0` del repositorio. La V11 del repositorio cambia los identificadores de usuarios e incidencias de `integer` a UUID y trunca esas tablas. **No actualices esta base al backend con V11 sin aceptar la pérdida de los datos actuales y preparar de nuevo las cuentas e incidencias de prueba.** El operador temporal ya creado corresponde al esquema entero de V1–V10; no ejecutes en esa base el SQL de alta UUIDv7 que aparece más abajo, pues es para el esquema posterior a V11.
 
 Las imágenes se construyen fuera de la EC2 y se copian al host. `compose.aws.yaml` elimina `build`, y `pull_policy: never` evita descargar versiones remotas de backend y panel. Docker Compose sí puede descargar la imagen PostGIS si todavía no está en la instancia.
 
@@ -113,6 +117,54 @@ La medición local comunicada con `docker stats` fue:
 
 La estimación comunicada, incluyendo Ubuntu, Docker y margen, es inferior a 1,3 GiB. La instancia tiene 2 GiB; queda menos de 0,7 GiB de margen estimado. Esta medición es local, no es un pico de carga en AWS y no demuestra capacidad para producción.
 
+### Verificación observada en AWS
+
+| Comprobación | Resultado comunicado |
+| --- | --- |
+| HTTP → HTTPS | `curl.exe -I http://urbanpulse.alfonsoramos.dev` devolvió `301 Moved Permanently` hacia `https://urbanpulse.alfonsoramos.dev/` |
+| TLS | Certificado Let's Encrypt válido hasta `2027-03-30`; `certbot.timer` y hooks de parada/reinicio del panel instalados |
+| Contenedores | `db` healthy, `backend` healthy, `panel` Up |
+| Puertos | Solo `panel` publica 80/443; backend 8080 y PostgreSQL 5432 son internos a Compose |
+| Acceso | Login del operador temporal verificado por HTTPS; la cuenta tiene `role_id = 2` |
+| Escaneos externos | Se observaron bots pidiendo `.env` y rutas comunes; el fallback del panel devuelve `index.html` y `/api/*` sin autenticación responde 401. No se observó contenido del `.env` en esas respuestas. |
+
+El init script `observability/postgres/monitor-role.sh` existe en el repositorio, pero no estaba en EC2 cuando se creó el contenedor. Compose montó un directorio vacío en `/docker-entrypoint-initdb.d/10-monitor-role.sh`. No afecta al stack actual porque el perfil de observabilidad no está activo y la base ya está inicializada. Copia el script al host antes de inicializar una base vacía o activar observabilidad en un despliegue nuevo.
+
+### Actualizar las imágenes desplegadas
+
+La EC2 observada todavía ejecuta el backend `v0.2.0`, aunque este checkout es `0.3.0`. El override de AWS usa `pull_policy: never`, así que editar o actualizar el repositorio no cambia las imágenes que ya están cargadas en Docker. Para desplegar el checkout actual, construye ambas imágenes para la arquitectura x86-64 de EC2, cópialas y cárgalas manualmente.
+
+Antes de migrar, confirma que aceptas perder las cuentas, incidencias, adjuntos e historial actuales: Flyway V11 ejecuta `TRUNCATE` sobre esas tablas al convertir sus IDs a UUID. El volcado siguiente conserva una copia por si hace falta recuperar datos, pero no evita esa migración ni se debe restaurar sobre el esquema nuevo.
+
+Desde la raíz del repositorio, en PowerShell:
+
+```powershell
+docker buildx build --platform linux/amd64 --load -t urbanpulse-incident-manager-backend:0.3.0 -t urbanpulse-incident-manager-backend:latest .\src\backend
+docker buildx build --platform linux/amd64 --load -t urbanpulse-incident-manager-panel:0.3.0 -t urbanpulse-incident-manager-panel:latest .\src\management-panel
+docker save -o .\urbanpulse-0.3.0-images.tar urbanpulse-incident-manager-backend:latest urbanpulse-incident-manager-panel:latest
+scp -i "<ruta-a-la-clave.pem>" .\urbanpulse-0.3.0-images.tar ubuntu@13.51.49.198:~/urbanpulse/
+```
+
+En la EC2, primero guarda el estado actual y carga las imágenes nuevas:
+
+```bash
+cd ~/urbanpulse
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml exec -T db sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/urbanpulse/pre-v11-backup.sql
+chmod 600 ~/urbanpulse/pre-v11-backup.sql
+docker load -i ~/urbanpulse/urbanpulse-0.3.0-images.tar
+docker image inspect urbanpulse-incident-manager-backend:latest urbanpulse-incident-manager-panel:latest --format '{{.RepoTags}} {{.Id}}'
+```
+
+Recrea backend y panel; el backend aplicará V11 y las migraciones posteriores:
+
+```bash
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --force-recreate --wait backend panel
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml logs --tail=100 backend panel
+```
+
+Cuando `backend` esté healthy, vuelve a crear el operador con el SQL UUIDv7 de la sección siguiente y registra de nuevo datos sintéticos. Después verifica login, API, HTTPS y las publicaciones de puertos. Borra el archivo `.tar` después de cargarlo; conserva o elimina el respaldo SQL según la política de la demo.
+
 ### Red y TLS
 
 El Security Group debe permitir:
@@ -125,7 +177,7 @@ El Security Group debe permitir:
 
 No abras puertos para PostgreSQL (`5432`), backend (`8080`), gestión (`8081`), Grafana (`3000`), RabbitMQ o Redis. El Compose de AWS elimina las publicaciones host de PostgreSQL y del backend. Los contenedores se comunican por la red privada de Compose.
 
-Antes de pedir el certificado, el responsable de DNS crea un registro A `urbanpulse` para `alfonsoramos.dev` que apunta a la IP pública actual de EC2. Después de un stop/start que cambie la IP, actualiza el registro A y espera a que se propague antes de renovar o probar el certificado. El servidor HTTP de Nginx redirige al HTTPS. Certbot se ejecuta en Ubuntu con validación standalone; las renovaciones detienen brevemente el contenedor panel para liberar el puerto 80.
+La Elastic IP `13.51.49.198` está asociada a `urbanpulse-ec2` y el registro DNS de Cloudflare tiene el proxy activado. Con el proxy naranja, `Resolve-DnsName` devuelve direcciones de Cloudflare en vez de la IP de origen; confirma la Elastic IP en la consola EC2 y el registro de origen en Cloudflare. El certificado Let's Encrypt ya se emitió correctamente y está en `/etc/letsencrypt/live/urbanpulse.alfonsoramos.dev/`; la caducidad indicada es `2027-03-30`. Verifica que `certbot.timer` y los hooks de parada/reinicio del panel están activos para renovar con HTTP-01. AWS cobra las IPv4 públicas según su tarifa vigente; revisa Billing y libera la dirección al eliminar la demo.
 
 ### Variables privadas de la EC2
 
@@ -162,36 +214,29 @@ Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASS
 
 ### Preparar y arrancar
 
-1. Pide al responsable de DNS el registro A `urbanpulse` → `16.16.203.76` (usa la IP actual de EC2 si ya cambió) y espera a que resuelva. Compruébalo desde tu PC:
+1. La Elastic IP, el registro DNS y el certificado ya están configurados. Desde la raíz local del repositorio, copia el override AWS de esta rama a la ruta canónica que espera el Compose. Sustituye la ruta de la clave por la ubicación de tu archivo `.pem`:
 
    ```powershell
-   Resolve-DnsName urbanpulse.alfonsoramos.dev
+   ssh -i "<ruta-a-la-clave.pem>" ubuntu@13.51.49.198 "mkdir -p ~/urbanpulse/deploy/aws"
+   scp -i "<ruta-a-la-clave.pem>" .\deploy\aws\compose.aws.yaml ubuntu@13.51.49.198:~/urbanpulse/deploy/aws/compose.aws.yaml
    ```
 
-2. Desde la raíz local del repositorio, copia los archivos de despliegue. Sustituye la ruta de la clave por la ubicación local de tu `.pem`:
+   Aunque ya haya un `compose.aws.yaml` en `~/urbanpulse/`, usa la copia actual en `~/urbanpulse/deploy/aws/compose.aws.yaml`: esa es la ruta que montan los comandos siguientes y la plantilla Nginx.
+
+2. Desde PowerShell, abre una sesión SSH:
 
    ```powershell
-   ssh -i "<ruta-a-la-clave.pem>" ubuntu@ec2-16-16-203-76.eu-north-1.compute.amazonaws.com "mkdir -p ~/urbanpulse/deploy/aws"
-   scp -i "<ruta-a-la-clave.pem>" .\deploy\aws\compose.aws.yaml .\deploy\aws\nginx-https.conf.template .\deploy\aws\certbot-pre-renew.sh .\deploy\aws\certbot-post-renew.sh ubuntu@ec2-16-16-203-76.eu-north-1.compute.amazonaws.com:~/urbanpulse/deploy/aws/
+   ssh -i "<ruta-a-la-clave.pem>" ubuntu@13.51.49.198
    ```
 
-3. Desde PowerShell, abre una sesión SSH:
-
-   ```powershell
-   ssh -i "<ruta-a-la-clave.pem>" ubuntu@ec2-16-16-203-76.eu-north-1.compute.amazonaws.com
-   ```
-
-   En la terminal remota, instala Certbot y solicita el primer certificado. El contenedor panel todavía no debe estar usando el puerto 80:
+   En la EC2, comprueba los permisos del `.env`:
 
    ```bash
-   sudo apt update
-   sudo apt install -y certbot
-   sudo certbot certonly --standalone --preferred-challenges http-01 -d urbanpulse.alfonsoramos.dev -m "TU_CORREO_DE_CONTACTO" --agree-tos --non-interactive
+   cd ~/urbanpulse
+   stat -c '%a %n' .env
    ```
 
-   Certbot deja el certificado en `/etc/letsencrypt/live/urbanpulse.alfonsoramos.dev/`. Si la solicitud falla, no arranques el override TLS: comprueba DNS, la regla de entrada 80 y que ningún proceso esté usando ese puerto.
-
-4. Instala los hooks que paran y vuelven a iniciar Nginx durante una renovación. Activa el temporizador del paquete Certbot:
+   Debe mostrar `600 .env`. Instala los hooks del repositorio y activa el temporizador de Certbot para que las renovaciones liberen el puerto 80 antes de iniciar el servidor temporal:
 
    ```bash
    cd ~/urbanpulse
@@ -201,18 +246,7 @@ Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASS
    sudo systemctl list-timers certbot.timer
    ```
 
-5. Crea el `.env` privado:
-
-   ```bash
-   cd ~/urbanpulse
-   touch .env
-   chmod 600 .env
-   nano .env
-   ```
-
-   Rellena todas las variables de la tabla anterior; no dejes las contraseñas de `.env.example`.
-
-6. Valida la configuración, descarga PostgreSQL si hace falta y arranca sin construir imágenes:
+3. Valida la configuración, descarga PostgreSQL si hace falta y arranca sin construir imágenes:
 
    ```bash
    cd ~/urbanpulse
@@ -226,6 +260,8 @@ Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASS
 ### Crear el operador de demostración
 
 El endpoint público `/api/auth/register` solo crea ciudadanos. No habilites `db/dev-seed` para obtener un operador. Para esta demo, inserta una cuenta `OPERATOR` directamente desde una sesión local de `psql`; la base no publica su puerto en la red y PostgreSQL guarda únicamente el hash BCrypt. La contraseña se solicita oculta y no se escribe en el repositorio.
+
+No uses las credenciales `dev` / `urbanpulse`: son fáciles de adivinar y este panel es público. Crea un operador desechable con un correo propio de prueba y una contraseña aleatoria, y guárdala en tu gestor de contraseñas.
 
 Genera un UUIDv7 para la cuenta en la EC2:
 
@@ -272,7 +308,7 @@ cd ~/urbanpulse
 docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml down -v --remove-orphans
 ```
 
-Después, en la consola EC2, termina `urbanpulse-ec2` y comprueba que el volumen raíz gp3 se elimina con la instancia. Revisa y elimina cualquier volumen EBS, snapshot o dirección IPv4 reservada que haya quedado. El despliegue usa la IP pública automática, no una Elastic IP. Elimina las reglas y el Security Group si ya no los usa otra instancia. El presupuesto puede quedarse activo como protección.
+Después, en la consola EC2, termina `urbanpulse-ec2` y comprueba que el volumen raíz gp3 se elimina con la instancia. Ve a **EC2 → Network & Security → Elastic IP addresses**, desasocia y libera la Elastic IP para detener su facturación. Revisa y elimina cualquier volumen EBS o snapshot que haya quedado. Elimina las reglas y el Security Group si ya no los usa otra instancia. El presupuesto puede quedarse activo como protección.
 
 Si se subieron fotos de prueba, bórralas también en Cloudinary: eliminar la base de datos de EC2 no elimina recursos del servicio externo. El borrado de la EC2 tampoco elimina el registro DNS; el responsable del dominio debe quitar o actualizar el registro A.
 

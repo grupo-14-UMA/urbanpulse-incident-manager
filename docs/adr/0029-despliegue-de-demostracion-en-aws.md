@@ -10,7 +10,7 @@ La issue [#211](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issu
 
 El Compose de desarrollo activa `db/dev-seed` y usa valores de desarrollo. No se debe arrancar así en AWS: el despliegue no puede crear las cuentas de personal de desarrollo ni usar secretos compartidos del ejemplo. El registro HTTP de la aplicación solo crea ciudadanos; la primera cuenta `OPERATOR` se provisionará manualmente en PostgreSQL, accesible solo desde la EC2, con un hash BCrypt generado por `pgcrypto`.
 
-El entorno tiene el subdominio `urbanpulse.alfonsoramos.dev`. El registro DNS apunta a la IP pública actual de EC2. La IP no es elástica y puede cambiar si se detiene e inicia la instancia, por lo que habrá que actualizar el registro DNS en ese caso.
+El entorno tiene el subdominio `urbanpulse.alfonsoramos.dev`. La Elastic IP `13.51.49.198` está asociada a la instancia EC2 y el DNS de Cloudflare apunta a ella. La dirección sustituye la IPv4 pública automática, por lo que se mantiene el coste de una IPv4 pública. Hay que vigilar Billing y liberar la Elastic IP al borrar la demo.
 
 ## Opciones consideradas
 
@@ -23,7 +23,7 @@ El entorno tiene el subdominio `urbanpulse.alfonsoramos.dev`. El registro DNS ap
 
 Se propone una sola instancia `t3.small` en `eu-north-1` con Docker Compose. Las imágenes de backend y panel se construyen fuera de EC2 y se copian al equipo; Compose no debe construirlas ni descargarlas. PostgreSQL conserva su volumen local de Docker.
 
-El usuario administra el DNS de `urbanpulse.alfonsoramos.dev`. Nginx en el contenedor `panel` será el único servicio publicado: el puerto 80 redirige a HTTPS y el 443 sirve el panel y la API. El certificado se obtiene con Certbot en el host, con validación HTTP-01; los hooks de renovación detienen y vuelven a iniciar `panel` para liberar brevemente el puerto 80. SSH queda permitido solo desde la IP administrativa conocida. El puerto 443 del Security Group solo se considera útil después de instalar el certificado y arrancar la configuración TLS.
+El usuario administra el DNS de `urbanpulse.alfonsoramos.dev`, que apuntará a una Elastic IP asociada a EC2. Nginx en el contenedor `panel` será el único servicio publicado: el puerto 80 redirige a HTTPS y el 443 sirve el panel y la API. El certificado se obtiene con Certbot en el host, con validación HTTP-01; los hooks de renovación detienen y vuelven a iniciar `panel` para liberar brevemente el puerto 80. SSH queda permitido solo desde la IP administrativa conocida. El puerto 443 del Security Group solo se considera útil después de instalar el certificado y arrancar la configuración TLS.
 
 El archivo de Compose de AWS usa las imágenes locales `urbanpulse-incident-manager-backend:latest` y `urbanpulse-incident-manager-panel:latest`, desactiva `build`, activa `restart: unless-stopped`, elimina las publicaciones de puertos de backend y base de datos, y limita la configuración de Flyway a `classpath:db/migration`. No inicia el perfil de observabilidad.
 
@@ -35,9 +35,9 @@ El HTTP en claro no se expone para las sesiones de aplicación: Nginx redirige e
 
 - \+ Reutiliza las imágenes ya construidas y mantiene una sola entrada pública para panel y API.
 - \+ Evita que la instancia pequeña tenga que construir las imágenes y evita publicar PostgreSQL o el backend.
-- \+ TLS protege el login de la demostración; el subdominio se puede volver a apuntar si la IP pública cambia.
+- \+ TLS protege el login de la demostración; la Elastic IP mantiene el destino DNS al parar e iniciar EC2.
 - − EC2 y PostgreSQL en un único nodo no ofrecen alta disponibilidad ni recuperación ante pérdida de la instancia.
-- − Actualizar el DNS tras un cambio de IP y operar la renovación TLS requieren procedimientos del host.
+- − La IPv4 pública reservada mantiene el coste vigente de AWS; hay que vigilarlo y liberar la Elastic IP al limpiar la demo. La renovación TLS requiere procedimientos del host.
 - − La cuenta de operador se provisiona manualmente. No hay un endpoint de producción para crear operadores; el procedimiento no añade una API pública.
 - − El coste real no se puede inferir de los créditos disponibles ni del tipo de instancia. Debe anotarse desde AWS Billing después de ejecutar la demostración.
 - − La muestra de memoria local no representa una carga de producción y no valida disponibilidad ni rendimiento bajo carga.
