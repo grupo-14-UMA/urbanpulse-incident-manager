@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record IncidentResponse(
 		UUID id,
 		String title,
+		@Schema(description = "Descripción del problema. El ciudadano recibe siempre la de su propio reporte.")
 		String description,
 		double latitude,
 		double longitude,
@@ -36,41 +37,13 @@ public record IncidentResponse(
 		@Schema(description = "Técnico asignado. Solo lo ven operadores y técnicos: es nulo para ciudadanos y en el mapa.",
 				nullable = true)
 		TechnicianResponse assignee,
-		@Schema(description = "Fotografías adjuntas a la incidencia (incluidas al consultar su detalle).")
+		@Schema(description = "Número de reportes que agrupa la incidencia.", example = "1")
+		int reportCount,
+		@Schema(description = "Fotografías incluidas al consultar el detalle. El personal recibe las 3 primeras de los "
+				+ "reportes y las del técnico; el ciudadano, las de su reporte y las del técnico.")
 		List<IncidentPhotoResponse> photos) {
 
 	public IncidentResponse {
 		photos = photos == null ? List.of() : List.copyOf(photos);
-	}
-
-	public IncidentResponse(
-			UUID id,
-			String title,
-			String description,
-			double latitude,
-			double longitude,
-			Integer categoryId,
-			String categoryName,
-			IncidentStatus status,
-			Instant createdAt,
-			IncidentPriority priority,
-			String priorityJustification,
-			TechnicianResponse assignee) {
-		this(id, title, description, latitude, longitude, categoryId, categoryName, status, createdAt,
-				priority, priorityJustification, assignee, List.of());
-	}
-
-	public IncidentResponse(
-			UUID id,
-			String title,
-			String description,
-			double latitude,
-			double longitude,
-			Integer categoryId,
-			String categoryName,
-			IncidentStatus status,
-			Instant createdAt) {
-		this(id, title, description, latitude, longitude, categoryId, categoryName, status, createdAt,
-				null, null, null, List.of());
 	}
 }

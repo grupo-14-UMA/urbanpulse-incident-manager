@@ -113,6 +113,10 @@ export default function IncidentDetailPage() {
   }
 
   const photos = Array.isArray(incident.photos) ? incident.photos : [];
+  const photoGroups = [
+    { title: 'Fotos de los reportes', photos: photos.filter((photo) => !photo.fromTechnician) },
+    { title: 'Fotos del técnico', photos: photos.filter((photo) => photo.fromTechnician) },
+  ].filter((group) => group.photos.length > 0);
 
   return (
     <section className="incident-detail-page" aria-labelledby="incident-detail-title">
@@ -150,11 +154,16 @@ export default function IncidentDetailPage() {
           {photos.length === 0 ? (
             <p className="detail-empty-state">Esta incidencia no tiene fotos adjuntas.</p>
           ) : (
-            <div className="detail-photo-grid">
-              {photos.slice(0, 3).map((photo, index) => (
-                <IncidentPhoto incidentId={incident.id} index={index + 1} key={photo.id} photo={photo} />
-              ))}
-            </div>
+            photoGroups.map((group) => (
+              <div className="detail-photo-group" key={group.title}>
+                <h4>{group.title}</h4>
+                <div className="detail-photo-grid">
+                  {group.photos.map((photo) => (
+                    <IncidentPhoto incidentId={incident.id} index={photos.indexOf(photo) + 1} key={photo.id} photo={photo} />
+                  ))}
+                </div>
+              </div>
+            ))
           )}
         </section>
 

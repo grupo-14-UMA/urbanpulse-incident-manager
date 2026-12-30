@@ -65,7 +65,7 @@ El profesor añadió cinco funcionalidades (RF27-RF31) y varios requisitos adici
 
 - **E1. Registrar un aviso nuevo (RF29).**
   1. Ana abre la app en calle Larios y escribe «Bache enorme».
-  2. Antes de enviar, la app le muestra las incidencias abiertas a menos de 100 m. Ninguna es la suya.
+  2. Antes de enviar, la app le muestra las incidencias abiertas a 200 m como máximo. Ninguna es la suya.
   3. Envía. Se crean su reporte y una incidencia nueva, en estado Registrada.
   4. Adjunta una foto al reporte.
   5. Unos segundos después, el servicio de contexto ha guardado el tiempo que hacía y los elementos urbanos cercanos.
@@ -373,11 +373,11 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 
 | Método | Ruta | Acceso | Descripción | Límite (RA01) |
 |---|---|---|---|---|
-| `POST` | `/api/reports` | Ciudadano | Registra un reporte `{ id?, title, description, latitude, longitude, categoryId?, incidentId? }`. Sin `incidentId` crea una incidencia nueva en `REPORTED`; con él, se suma a una incidencia abierta (409 si ya no está abierta). Un `id` generado por el cliente hace el reintento idempotente: si existe y es del mismo autor, devuelve el reporte existente. Sustituye a `POST /api/incidents`. | — |
-| `GET` | `/api/incidents/nearby?latitude=&longitude=` | Ciudadano | Incidencias **abiertas** en un radio de 100 m (provisional): solo título, categoría, estado, localización redondeada y número de reportes. | Máx. 10, índice GiST |
+| `POST` | `/api/reports` | Ciudadano | Registra un reporte `{ id?, title, description, latitude, longitude, categoryId?, incidentId? }`. Sin `incidentId` crea una incidencia nueva en `REPORTED`; con él, se suma a una incidencia abierta (409 si ya no está abierta o el ciudadano ya tiene un reporte en ella; 400 si está a más de 200 m). Un `id` generado por el cliente hace el reintento idempotente: si existe y es del mismo autor, devuelve el reporte existente. Sustituye a `POST /api/incidents`. | — |
+| `GET` | `/api/incidents/nearby?latitude=&longitude=` | Ciudadano | Incidencias **abiertas** en un radio de 200 m: solo título, categoría, estado, localización redondeada, número de reportes y si el ciudadano ya tiene uno en ella. | Máx. 10, índice GiST |
 | `GET` | `/api/reports/mine?page=&size=` | Ciudadano | Sus reportes con el estado de la incidencia a la que pertenecen y `mergedFromIncidentId`: la incidencia de la que vino el reporte por una fusión, o nulo. Sustituye a `/api/incidents/mine`. | Máx. 50 por página, índice `(reporter_id, created_at DESC, id DESC)` |
-| `GET` | `/api/reports/{id}` | Ciudadano autor · personal | Detalle del reporte. | — |
-| `GET` | `/api/incidents/{id}/reports?cursor=&size=` | Operador · Técnico | Reportes de una incidencia, con texto y fotos. | Máx. 50, cursor, índice `(incident_id, created_at, id)` |
+| `GET` | `/api/reports/{id}` | Ciudadano autor · Operador · Técnico asignado | Detalle del reporte. | — |
+| `GET` | `/api/incidents/{id}/reports?cursor=&size=` | Operador · Técnico asignado | Reportes de una incidencia, con texto y fotos. | Máx. 50, cursor, índice `(incident_id, created_at, id)` |
 | `POST` | `/api/incidents/{id}/merge` | Operador | `{ sourceIncidentId }`. Fusiona el origen en `{id}` (E3). 409 si alguna no está abierta o son la misma. | — |
 | `POST` | `/api/reports/{id}/split` | Operador | Saca el reporte de su incidencia y crea una nueva en `REPORTED`. 409 si es el único reporte de la incidencia o si esta no está abierta. | — |
 | `POST` | `/api/reports/{id}/photos` | Ciudadano autor | De 1 a 3 fotos por reporte; misma validación que el [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md). | 3 por reporte |
@@ -448,8 +448,8 @@ Cada servicio es el **único dueño** de su base de datos. Ningún servicio lee 
 
 | Tabla | Cambios / columnas | Índices | Crecimiento |
 |---|---|---|---|
-| `incident` | `id uuid`; `merged_into_id uuid` (nulo); `report_count`; `resolved_at`; el título, la localización y la categoría se copian del primer reporte. Nuevo estado `MERGED` en `Status`. | Los de ADR-0020, sobre `uuid`. Parcial `(merged_into_id)` cuando no es nulo. | Uno por problema, menos que reportes |
-| `report` | `id uuid`, `incident_id`, `reporter_id`, `title`, `description`, `location`, `category_id`, `created_at`, `merged_from_incident_id` (nulo salvo que llegara por una fusión; separar lo vacía) | `(incident_id, created_at, id)`, `(reporter_id, created_at DESC, id DESC)` | Uno por aviso. Es la tabla que más crece del servicio; acceso siempre por índice. |
+| `incident` | `id uuid`; `merged_into_id uuid` (nulo); `report_count`; `resolved_at`; el título, la descripción, la localización y la categoría se copian del primer reporte; `reporter_id` pasa a `report`. Nuevo estado `MERGED` en `Status`. | Los de ADR-0020, sobre `uuid`. Parcial `(merged_into_id)` cuando no es nulo. | Uno por problema, menos que reportes |
+| `report` | `id uuid`, `incident_id`, `reporter_id`, `title`, `description`, `location`, `category_id`, `created_at`, `merged_from_incident_id` (nulo salvo que llegara por una fusión; separar lo vacía) | `(incident_id, created_at, id)`, `(reporter_id, created_at DESC, id DESC)`, `(reporter_id, incident_id)` | Uno por aviso. Es la tabla que más crece del servicio; acceso siempre por índice. |
 | `attachment` | `id uuid`, `incident_id`, `report_id` (nulo para fotos del técnico), `storage_key` (`public_id` de Cloudinary) | `(incident_id, id)`, `(report_id, id)` | Máx. 3 por reporte y 3 del técnico por incidencia |
 | `user`, `status_change` | Pasan a `uuid`. Roles nuevos `ADMINISTRATOR` y `AUDITOR`, con cuentas en `db/dev-seed`. | Sin cambios | Sin cambios |
 | `outbox` | `id uuid`, `type`, `payload jsonb`, `occurred_at`, `published_at` (nulo hasta publicarse) | Parcial `(occurred_at) WHERE published_at IS NULL`; `(published_at)` para la purga | Acotada: los publicados se borran a los 7 días (provisional) |
@@ -618,7 +618,7 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
 | R-4 | Riesgo | Las condiciones o los límites del plan gratuito de Cloudinary u OpenWeatherMap no bastan para las pruebas de carga. | Pruebas incompletas o con coste. | Simular los proveedores en las pruebas de carga y medir con los reales a baja escala. |
 | R-5 | Riesgo | La BD de incidencias es un punto único de fallo. | Si cae, no se puede registrar. | Aceptado en esta fase (N6). |
 | Q-3 | Pregunta | ¿Hay un plazo de conservación legal para el registro de auditoría? | Archivado de particiones antiguas. | Preguntar al profesor. PO. |
-| Q-4 | Pregunta | Radio de «incidencias cercanas» (100 m provisional). | Calidad de la deduplicación. | Ajustar en la Entrega 4 con pruebas de uso. |
+| Q-4 | Resuelta | Radio de «incidencias cercanas»: 200 m, tanto para buscarlas como para sumarse. | Calidad de la deduplicación. | El equipo amplió los 100 m provisionales, que se quedaban cortos en problemas extensos, como los de una avenida. |
 
 ## 12. Revisión y resultado
 
@@ -640,6 +640,10 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
 - **Decisiones registradas:** [ADR-0022](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) a [ADR-0027](../adr/0027-contexto-como-instantanea-por-incidencia.md) (sección 8).
 - **Diferencias observadas tras implementar:**
   - La subida de fotos añade la tabla `UnconfirmedPhoto` y una tarea periódica que borra de Cloudinary las fotos que no llegan a guardarse ([ADR-0026](../adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)).
+  - Las incidencias cercanas se buscan a 200 m, en lugar de los 100 m provisionales; sumarse a una más lejana devuelve 400 (7.2).
+  - Las incidencias cercanas indican si el ciudadano ya tiene un reporte en ellas, y sumarse otra vez devuelve 409 (7.2).
+  - La incidencia copia también la descripción del primer reporte, que solo ve el personal, y `reporter_id` pasa a `report` (7.3).
+  - Un reporte y los reportes de una incidencia los lee solo el técnico asignado, y no cualquier técnico (7.2).
 
 ## Glosario de este diseño
 

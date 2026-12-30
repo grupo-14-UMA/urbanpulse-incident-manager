@@ -7,6 +7,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] Mapas móvil y web con consultas limitadas al área visible (máximo 500 incidencias); el panel requiere una cuenta con rol Operador.
 - [x] Detalle de una incidencia: título, descripción, categoría, estado, fecha, fotos adjuntas e historial; el operador puede validar, rechazar, priorizar y asignar según el estado.
 - [x] Registro de incidencias con ubicación (GPS o seleccionada en el mapa), categoría opcional y subida de hasta 3 fotografías en el backend.
+- [x] Reportes en la API: varios ciudadanos informan del mismo problema en una única incidencia. El ciudadano busca las incidencias abiertas a 200 m del punto que marca y se suma a una o crea una nueva.
 - [x] "Mis incidencias" en la app móvil: el ciudadano consulta en páginas acotadas todas las incidencias que ha registrado, incluidas las rechazadas y resueltas, y en su detalle ve el historial completo de cambios de estado, con el motivo del rechazo y la nota de resolución.
 - [x] Lista de incidencias en el panel con filtros por estado, categoría, prioridad y fechas, orden por fecha o prioridad y paginación por cursor (máximo 100 por página).
 - [x] Trabajo del técnico en la app móvil: consulta las incidencias que tiene asignadas, las empieza y las resuelve con una nota de resolución.

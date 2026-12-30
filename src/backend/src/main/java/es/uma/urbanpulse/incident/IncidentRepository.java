@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -41,7 +42,8 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 				category."name" AS "categoryName",
 				incident."status_id" AS "statusId",
 				incident."created_at" AS "createdAt",
-				incident."priority" AS "priority"
+				incident."priority" AS "priority",
+				incident."report_count" AS "reportCount"
 			FROM "Incident" incident
 			LEFT JOIN "Category" category ON category."id" = incident."category_id"
 			WHERE ST_Intersects(
@@ -70,18 +72,24 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 			@Param("createdBefore") java.time.Instant createdBefore,
 			@Param("fetchLimit") int fetchLimit);
 
-	/** Citizen map query; reporter_id is indexed together with created_at. */
+	/**
+	 * Citizen map query: the incidents they have a report in, served by idx_report_reporter_incident, with the
+	 * description of their own report instead of the one of the incident, which another citizen may have written.
+	 */
 	@Query(value = """
 			SELECT incident."id" AS "id",
 				incident."title" AS "title",
-				incident."description" AS "description",
+				(SELECT own."description" FROM "Report" own
+					WHERE own."reporter_id" = :reporterId AND own."incident_id" = incident."id"
+					ORDER BY own."created_at", own."id" LIMIT 1) AS "description",
 				ST_Y(incident."location") AS "latitude",
 				ST_X(incident."location") AS "longitude",
 				category."id" AS "categoryId",
 				category."name" AS "categoryName",
 				incident."status_id" AS "statusId",
 				incident."created_at" AS "createdAt",
-				incident."priority" AS "priority"
+				incident."priority" AS "priority",
+				incident."report_count" AS "reportCount"
 			FROM "Incident" incident
 			LEFT JOIN "Category" category ON category."id" = incident."category_id"
 			WHERE ST_Intersects(
@@ -89,7 +97,8 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 				ST_MakeEnvelope(:west, :south, :east, :north, 4326))
 				AND incident."status_id" IN (""" + IncidentStatus.ACTIVE_IDS_SQL + """
 				)
-				AND incident."reporter_id" = :reporterId
+				AND incident."id" = ANY(ARRAY(SELECT own."incident_id" FROM "Report" own
+					WHERE own."reporter_id" = :reporterId))
 				AND (:statusId IS NULL OR incident."status_id" = :statusId)
 				AND (:categoryId IS NULL OR incident."category_id" = :categoryId)
 				AND (NOT :uncategorized OR incident."category_id" IS NULL)
@@ -123,7 +132,8 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 				category."name" AS "categoryName",
 				incident."status_id" AS "statusId",
 				incident."created_at" AS "createdAt",
-				incident."priority" AS "priority"
+				incident."priority" AS "priority",
+				incident."report_count" AS "reportCount"
 			FROM "Incident" incident
 			LEFT JOIN "Category" category ON category."id" = incident."category_id"
 			WHERE ST_Intersects(
@@ -158,10 +168,58 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 	Slice<Incident> findByAssignee_IdAndStatusInOrderByCreatedAtDescIdDesc(
 			UUID assigneeId, List<IncidentStatus> statuses, Pageable pageable);
 
+	/** Adds one report to the count, with the row locked. It does not change the version of the incident. */
+	@Modifying
+	@Query("UPDATE Incident incident SET incident.reportCount = incident.reportCount + 1 WHERE incident.id = :id")
+	void countNewReport(@Param("id") UUID id);
+
+	/** Whether the incident is at most this far from the point, measured like {@link #findNearby}. */
+	@Query(value = """
+			SELECT ST_DWithin(CAST("location" AS geography),
+				CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography), :radiusMetres)
+			FROM "Incident" WHERE "id" = :id
+			""", nativeQuery = true)
+	boolean isWithin(@Param("id") UUID id, @Param("longitude") double longitude, @Param("latitude") double latitude,
+			@Param("radiusMetres") int radiusMetres);
+
 	/**
-	 * Citizen "my incidents" query, every status included. The deterministic order
-	 * (created_at DESC, id DESC) is served by idx_incident_reporter_created_at_id.
+	 * Open incidents around a point, nearest first. The rectangle has to contain the whole circle: it is the
+	 * prefilter served by the partial idx_incident_location_open_gist, and the distance in metres decides.
 	 */
-	@EntityGraph(attributePaths = "category")
-	Slice<Incident> findByReporter_IdOrderByCreatedAtDescIdDesc(UUID reporterId, Pageable pageable);
+	@Query(value = """
+			SELECT nearby.*, category."id" AS "categoryId", category."name" AS "categoryName",
+				EXISTS (SELECT 1 FROM "Report" own
+					WHERE own."reporter_id" = :callerId AND own."incident_id" = nearby."id") AS "reportedByMe"
+			FROM (
+				SELECT incident."id" AS "id",
+					incident."title" AS "title",
+					incident."category_id" AS "category_id",
+					incident."status_id" AS "statusId",
+					incident."report_count" AS "reportCount",
+					ST_Y(incident."location") AS "latitude",
+					ST_X(incident."location") AS "longitude",
+					ST_Distance(CAST(incident."location" AS geography),
+						CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography)) AS "distance"
+				FROM "Incident" incident
+				WHERE ST_Intersects(incident."location", ST_MakeEnvelope(:west, :south, :east, :north, 4326))
+					AND incident."status_id" IN (""" + IncidentStatus.ACTIVE_IDS_SQL + """
+					)
+					AND ST_DWithin(CAST(incident."location" AS geography),
+						CAST(ST_SetSRID(ST_MakePoint(:longitude, :latitude), 4326) AS geography), :radiusMetres)
+				ORDER BY "distance", incident."id"
+				LIMIT :fetchLimit
+			) nearby
+			LEFT JOIN "Category" category ON category."id" = nearby."category_id"
+			ORDER BY nearby."distance", nearby."id"
+			""", nativeQuery = true)
+	List<NearbyIncidentProjection> findNearby(
+			@Param("longitude") double longitude,
+			@Param("latitude") double latitude,
+			@Param("radiusMetres") int radiusMetres,
+			@Param("west") double west,
+			@Param("south") double south,
+			@Param("east") double east,
+			@Param("north") double north,
+			@Param("callerId") UUID callerId,
+			@Param("fetchLimit") int fetchLimit);
 }

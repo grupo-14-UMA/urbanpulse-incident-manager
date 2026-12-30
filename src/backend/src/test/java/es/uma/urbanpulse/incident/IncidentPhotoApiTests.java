@@ -239,7 +239,7 @@ class IncidentPhotoApiTests {
 	}
 
 	@Test
-	void rejectsMoreThanThreePhotosPerIncident() {
+	void rejectsMoreThanThreePhotosPerReport() {
 		AuthResponse citizen = newCitizen(this.client);
 		IncidentResponse incident = createIncident(citizen);
 
@@ -257,7 +257,7 @@ class IncidentPhotoApiTests {
 				.expectStatus()
 				.isBadRequest()
 				.expectBody()
-				.jsonPath("$.message").isEqualTo("No se pueden adjuntar más de 3 fotografías a una incidencia.");
+				.jsonPath("$.message").isEqualTo("No se pueden adjuntar más de 3 fotografías a un reporte.");
 	}
 
 	@Test

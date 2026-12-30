@@ -27,21 +27,23 @@ class BusinessMetricsTests {
 		TransactionSynchronizationManager.initSynchronization();
 
 		this.metrics.incidentCreated("uncategorized");
+		this.metrics.reportSubmitted(true);
 		this.metrics.incidentStatusChanged("REPORTED", "VALIDATED");
 		this.metrics.incidentPhotosUploaded(2);
 
 		assertThat(this.registry.find("incidents.created.events").counter()).isNull();
-		assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(3);
+		assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(4);
 		TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
 
 		assertThat(this.registry.get("incidents.created.events")
 			.tag("category", "uncategorized").counter().count())
 			.isEqualTo(1);
+		assertThat(this.registry.get("reports.submitted").tag("newIncident", "true").counter().count()).isEqualTo(1);
 		assertThat(this.registry.get("incidents.status.changes")
 			.tag("from", "REPORTED").tag("to", "VALIDATED").counter().count()).isEqualTo(1);
 		assertThat(this.registry.get("incidents.photos.uploaded").counter().count()).isEqualTo(2);
 		assertThat(this.registry.getMeters()).allSatisfy(meter ->
-			assertThat(meter.getId().getTags()).noneMatch(tag -> tag.getKey().toLowerCase().contains("id")));
+			assertThat(meter.getId().getTags()).noneMatch(tag -> tag.getKey().matches("id|.*(Id|_id)")));
 	}
 
 	@Test
