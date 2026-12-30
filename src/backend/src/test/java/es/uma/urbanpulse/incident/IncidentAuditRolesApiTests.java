@@ -4,8 +4,11 @@ import static es.uma.urbanpulse.TestAccounts.ADMINISTRATOR_EMAIL;
 import static es.uma.urbanpulse.TestAccounts.AUDITOR_EMAIL;
 import static es.uma.urbanpulse.TestAccounts.bearer;
 import static es.uma.urbanpulse.TestAccounts.login;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,6 +19,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -23,6 +27,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
 import org.springframework.http.HttpMethod;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import es.uma.urbanpulse.PostgisContainerConfiguration;
 import es.uma.urbanpulse.auth.AuthResponse;
@@ -40,6 +45,13 @@ import es.uma.urbanpulse.user.Role;
 @Import(PostgisContainerConfiguration.class)
 class IncidentAuditRolesApiTests {
 
+	private static final String[] ACCESSIBLE = {
+			"POST /api/auth/register",
+			"POST /api/auth/login",
+			"POST /api/auth/refresh",
+			"GET /api/users/me",
+			"GET /api/categories" };
+
 	@Autowired
 	private RestTestClient client;
 
@@ -55,50 +67,34 @@ class IncidentAuditRolesApiTests {
 	@Autowired
 	private ReportRepository reportRepository;
 
+	@Autowired
+	@Qualifier("requestMappingHandlerMapping")
+	private RequestMappingHandlerMapping handlerMapping;
+
+	/** Walks every endpoint of the API, so a new one fails here until its access is decided. */
 	@ParameterizedTest
 	@ValueSource(strings = { ADMINISTRATOR_EMAIL, AUDITOR_EMAIL })
-	void cannotReadIncidentsOrReports(String email) {
+	void haveNoAccessToAnyOtherEndpoint(String email) {
 		AuthResponse user = login(this.client, email);
-		UUID id = new LifecycleDriver(this.client).report();
-		UUID reportId = reportOf(id);
+		List<String> accessible = new ArrayList<>();
 
-		for (String uri : new String[] {
-				"/api/incidents",
-				"/api/incidents/map?west=-4.45&south=36.68&east=-4.38&north=36.77",
-				"/api/incidents/assigned",
-				"/api/incidents/mine",
-				"/api/incidents/nearby?latitude=36.72&longitude=-4.42",
-				"/api/reports/mine",
-				"/api/reports/" + reportId,
-				"/api/incidents/" + id + "/reports",
-				"/api/incidents/" + id,
-				"/api/incidents/" + id + "/history",
-				"/api/incidents/" + id + "/photos/" + UUID.randomUUID() }) {
-			expectForbidden(this.client.get().uri(uri).header("Authorization", bearer(user)).exchange());
+		for (String endpoint : endpoints()) {
+			String[] methodAndPath = endpoint.split(" ");
+			String uri = methodAndPath[1].replaceAll("\\{[^/]+}", UUID.randomUUID().toString());
+			var response = send(user, HttpMethod.valueOf(methodAndPath[0]), uri)
+				.expectBody(String.class)
+				.returnResult();
+			if (response.getStatus().value() != 403) {
+				accessible.add(endpoint);
+			}
+			else {
+				assertThat(response.getResponseBody()).as(endpoint).contains("No tienes permiso para hacer esto.");
+			}
 		}
-	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { ADMINISTRATOR_EMAIL, AUDITOR_EMAIL })
-	void cannotCreateOrChangeIncidentsOrReports(String email) {
-		AuthResponse user = login(this.client, email);
-		LifecycleDriver flow = new LifecycleDriver(this.client);
-		UUID reportedId = flow.report();
-		String reported = "/api/incidents/" + reportedId;
-		String validated = "/api/incidents/" + flow.validated();
-		String assigned = "/api/incidents/" + flow.assigned();
-
-		expectForbidden(send(user, HttpMethod.POST, "/api/incidents", LifecycleDriver.NEW_INCIDENT));
-		expectForbidden(send(user, HttpMethod.POST, "/api/reports", LifecycleDriver.NEW_INCIDENT));
-		expectForbidden(send(user, HttpMethod.POST, "/api/reports/" + reportOf(reportedId) + "/photos", Map.of()));
-		expectForbidden(send(user, HttpMethod.POST, reported + "/validate", Map.of()));
-		expectForbidden(send(user, HttpMethod.POST, reported + "/reject", Map.of("reason", "Duplicada.")));
-		expectForbidden(send(user, HttpMethod.POST, reported + "/photos", Map.of()));
-		expectForbidden(send(user, HttpMethod.POST, validated + "/assign",
-				Map.of("technicianId", flow.technician.user().id())));
-		expectForbidden(send(user, HttpMethod.PUT, validated + "/priority", Map.of("priority", "HIGH")));
-		expectForbidden(send(user, HttpMethod.POST, assigned + "/start", Map.of()));
-		expectForbidden(send(user, HttpMethod.POST, assigned + "/resolve", Map.of("note", "Reparada.")));
+		assertThat(accessible)
+			.as("Endpoints open to %s: restrict the new ones in SecurityConfiguration or add them to ACCESSIBLE", email)
+			.containsExactlyInAnyOrder(ACCESSIBLE);
 	}
 
 	/** Without the rule of the route, the services must not treat them as staff who manage incidents either. */
@@ -145,15 +141,25 @@ class IncidentAuditRolesApiTests {
 		assertThatExceptionOfType(IncidentAccessDeniedException.class).isThrownBy(read);
 	}
 
-	private RestTestClient.ResponseSpec send(AuthResponse user, HttpMethod method, String uri, Object body) {
-		return this.client.method(method).uri(uri).header("Authorization", bearer(user)).body(body).exchange();
+	/** The endpoints of our controllers, such as "GET /api/incidents/{id}". */
+	private List<String> endpoints() {
+		return this.handlerMapping.getHandlerMethods()
+			.entrySet()
+			.stream()
+			.filter(entry -> entry.getValue().getBeanType().getPackageName().startsWith("es.uma.urbanpulse"))
+			.map(Map.Entry::getKey)
+			.flatMap(mapping -> mapping.getMethodsCondition()
+				.getMethods()
+				.stream()
+				.flatMap(method -> mapping.getPatternValues().stream().map(path -> method + " " + path)))
+			.toList();
 	}
 
-	private static void expectForbidden(RestTestClient.ResponseSpec response) {
-		response.expectStatus()
-			.isForbidden()
-			.expectBody()
-			.jsonPath("$.message").isEqualTo("No tienes permiso para hacer esto.");
+	private RestTestClient.ResponseSpec send(AuthResponse user, HttpMethod method, String uri) {
+		RestTestClient.RequestBodySpec request = this.client.method(method)
+			.uri(uri)
+			.header("Authorization", bearer(user));
+		return (method == HttpMethod.GET ? request : request.body(Map.of())).exchange();
 	}
 
 }
