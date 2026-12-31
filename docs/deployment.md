@@ -86,11 +86,23 @@ El backend y el panel se construyen fuera de EC2 para `linux/amd64`, se etiqueta
 
 La configuración consta de `docker-compose.yml`, `deploy/aws/compose.aws.yaml`, la plantilla `deploy/aws/nginx-https.conf.template`, los dos hooks `deploy/aws/certbot-*.sh` y `observability/postgres/monitor-role.sh`. Copia todos esos archivos conservando sus rutas relativas antes de arrancar Compose. Si falta un archivo montado, Docker puede crear un directorio en su lugar y el servicio no arrancará correctamente.
 
-La instancia debe reservar memoria para Ubuntu, Docker, PostgreSQL y el backend. La medición local disponible no representa una carga real en AWS ni demuestra capacidad de producción. Esta demo no sustituye las pruebas de rendimiento del proyecto.
+La medición local de los tres contenedores fue de unos **564 MiB** en total; con Ubuntu, Docker y margen, la estimación es **inferior a 1,3 GiB**. La instancia de referencia tiene 2 GiB. La medición local no representa una carga real en AWS ni demuestra capacidad de producción; esta demo no sustituye las pruebas de rendimiento del proyecto.
 
 ### Actualizar las imágenes desplegadas
 
 Comprueba siempre qué commit y qué migraciones hay desplegados antes de actualizar la base. La release `v0.2.0` contiene migraciones V1–V8; `v0.3.0` contiene V1–V10. La V11 del código posterior convierte los IDs de usuarios e incidencias a UUID y vacía las tablas `User`, `Incident`, `Attachment` y `StatusChange`. **No despliegues una imagen que incluya V11 sobre datos que quieras conservar.** La etiqueta de imagen en EC2 debe ser el SHA del commit, no `latest` ni el número de versión del repositorio.
+
+Para registrar el estado real de una instancia, inspecciona el contenedor y consulta el historial de Flyway antes de cargar una imagen nueva:
+
+```bash
+cd ~/urbanpulse
+BACKEND_CONTAINER=$(docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps -q backend)
+docker inspect "$BACKEND_CONTAINER" --format 'configured_image={{.Config.Image}} image_id={{.Image}}'
+docker image inspect "$(docker inspect "$BACKEND_CONTAINER" --format '{{.Image}}')" --format '{{json .Config.Labels}}'
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version, description, installed_on FROM flyway_schema_history WHERE success ORDER BY installed_rank"'
+```
+
+El SHA solo se puede identificar desde la etiqueta o los metadatos de la imagen si se guardó al construirla. Si la imagen existente no incluye el SHA, no lo deduzcas del número SemVer: anota el ID de imagen y deja el commit como no identificado.
 
 Antes de migrar, confirma que aceptas perder las cuentas, incidencias, adjuntos e historial actuales: Flyway V11 ejecuta `TRUNCATE` sobre esas tablas al convertir sus IDs a UUID. El volcado siguiente conserva una copia por si hace falta recuperar datos, pero no evita esa migración ni se debe restaurar sobre el esquema nuevo.
 
@@ -104,7 +116,9 @@ docker save -o ".\urbanpulse-$ImageTag-images.tar" "urbanpulse-incident-manager-
 scp -i "<ruta-a-la-clave.pem>" ".\urbanpulse-$ImageTag-images.tar" ubuntu@<ELASTIC_IP>:~/urbanpulse/
 ```
 
-En la EC2, primero guarda el estado actual y carga las imágenes nuevas:
+Antes de ejecutar cualquier comando Compose con el override actualizado, edita `~/urbanpulse/.env` y añade o sustituye `AWS_IMAGE_TAG` por el mismo SHA corto usado al construir las imágenes. Copia también los ficheros actualizados de Compose según el paso 3 de «Preparar y arrancar». Hay que definir el tag antes del respaldo: si falta, Compose falla al resolver la configuración incluso cuando solo se ejecuta `pg_dump`.
+
+En la EC2, guarda el estado actual y carga las imágenes nuevas:
 
 ```bash
 cd ~/urbanpulse
@@ -187,7 +201,7 @@ Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASS
 
    Cierra y vuelve a abrir SSH para que se aplique el grupo `docker`. En el proveedor DNS, crea un registro A para `<PUBLIC_HOSTNAME>` que apunte a la Elastic IP. Con Cloudflare, mantén el proxy desactivado hasta emitir el certificado.
 
-3. En PowerShell, crea el directorio remoto y copia **todos** los archivos requeridos y el archivo de imágenes, conservando su estructura. Sustituye `<ELASTIC_IP>`, `<ruta-a-la-clave.pem>` y `<COMMIT>`:
+3. En PowerShell, genera primero el archivo `.tar` con los comandos de construcción y guardado de imágenes de [«Actualizar las imágenes desplegadas»](#actualizar-las-im%C3%A1genes-desplegadas). Después crea el directorio remoto y copia **todos** los archivos requeridos y ese `.tar`, conservando su estructura. Sustituye `<ELASTIC_IP>`, `<ruta-a-la-clave.pem>` y `<COMMIT>`:
 
    ```powershell
    $RemoteHost = "ubuntu@<ELASTIC_IP>"
@@ -219,12 +233,12 @@ Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASS
    stat -c '%a %n' .env
    ```
 
-   Debe mostrar `600 .env`. Instala los hooks del repositorio y activa el temporizador de Certbot para que las renovaciones liberen el puerto 80 antes de iniciar el servidor temporal:
+   Debe mostrar `600 .env`. Instala los hooks del repositorio y activa el temporizador de Certbot para que las renovaciones liberen el puerto 80 antes de iniciar el servidor temporal. `install -D` crea los directorios de hooks en una instancia limpia:
 
    ```bash
    cd ~/urbanpulse
-   sudo install -m 755 deploy/aws/certbot-pre-renew.sh /etc/letsencrypt/renewal-hooks/pre/urbanpulse-stop-panel.sh
-   sudo install -m 755 deploy/aws/certbot-post-renew.sh /etc/letsencrypt/renewal-hooks/post/urbanpulse-start-panel.sh
+   sudo install -D -m 755 deploy/aws/certbot-pre-renew.sh /etc/letsencrypt/renewal-hooks/pre/urbanpulse-stop-panel.sh
+   sudo install -D -m 755 deploy/aws/certbot-post-renew.sh /etc/letsencrypt/renewal-hooks/post/urbanpulse-start-panel.sh
    sudo systemctl enable --now certbot.timer
    sudo systemctl list-timers certbot.timer
    ```
