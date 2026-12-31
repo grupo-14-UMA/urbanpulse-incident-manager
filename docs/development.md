@@ -32,6 +32,12 @@ Variables de `.env`:
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
+| `RABBITMQ_USER` | Usuario local del broker de eventos | `urbanpulse` |
+| `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
+| `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1` | `5672` |
+| `RABBITMQ_MANAGEMENT_PORT` | Puerto de la interfaz web de RabbitMQ en `127.0.0.1` | `15672` |
+| `REDIS_PASSWORD` | Contraseña local de la caché | `urbanpulse` |
+| `REDIS_PORT` | Puerto Redis publicado en `127.0.0.1` | `6379` |
 | `SERVER_PORT` | Puerto HTTP del backend en `127.0.0.1`, solo para desarrollo local | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto interno del backend para health, info y métricas; no se publica al host | `8081` |
 | `LOG_LEVEL` | Nivel de log del código propio del backend (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`); ver [logs del backend](observability.md#logs) | `INFO` |
@@ -57,11 +63,11 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose espera a que PostgreSQL acepte conexiones antes de iniciar el backend. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
+Compose inicia RabbitMQ y Redis junto con PostgreSQL. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que PostgreSQL acepte conexiones antes de iniciar el backend. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
 
-Para iniciar Prometheus, Grafana, Loki, Alloy, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` y Grafana en `http://localhost:3000` (puertos configurables con `PROMETHEUS_PORT` y `GRAFANA_PORT`). Inicia sesión en Grafana con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` (por defecto `admin` / `urbanpulse`, solo para desarrollo). Grafana carga los datasources Prometheus y Loki y los dashboards versionados de API, saturación, PostgreSQL, k6 y logs. Loki no publica ningún puerto: los logs se miran en el dashboard [UrbanPulse Logs](observability.md#dashboard-de-logs). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol de monitorización (miembro de `pg_monitor`) y Flyway crea la extensión `pg_stat_statements` con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas, consultas, dashboards y pruebas de carga reproducibles.
+En ese perfil Prometheus también scrapea las métricas internas de RabbitMQ en el puerto 15692. Para iniciar Prometheus, Grafana, Loki, Alloy, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. Prometheus queda en `http://localhost:9090` y Grafana en `http://localhost:3000` (puertos configurables con `PROMETHEUS_PORT` y `GRAFANA_PORT`). Inicia sesión en Grafana con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` (por defecto `admin` / `urbanpulse`, solo para desarrollo). Grafana carga los datasources Prometheus y Loki y los dashboards versionados de API, saturación, PostgreSQL, k6 y logs. Loki no publica ningún puerto: los logs se miran en el dashboard [UrbanPulse Logs](observability.md#dashboard-de-logs). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol de monitorización (miembro de `pg_monitor`) y Flyway crea la extensión `pg_stat_statements` con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas, consultas, dashboards y pruebas de carga reproducibles.
 
 Para ejecutar el backend fuera de Docker con la base de datos en Docker:
 

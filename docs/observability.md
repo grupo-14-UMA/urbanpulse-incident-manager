@@ -1,6 +1,6 @@
 # Observabilidad
 
-Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan eventos y las métricas miden tiempos y volúmenes. El backend expone métricas Micrometer en formato Prometheus por un puerto de gestión separado. El perfil `observability` de Compose ejecuta localmente Prometheus para las métricas, Loki y Alloy para los logs, y Grafana para consultar ambos.
+Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan eventos y las métricas miden tiempos y volúmenes. El backend expone métricas Micrometer en formato Prometheus por un puerto de gestión separado. El perfil `observability` de Compose ejecuta localmente Prometheus para las métricas, Loki y Alloy para los logs, y Grafana para consultar ambos. Prometheus también scrapea las métricas internas de RabbitMQ en `rabbitmq:15692`; este puerto no se publica al host.
 
 ## Métricas
 
