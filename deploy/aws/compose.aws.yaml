@@ -1,6 +1,11 @@
 services:
   db:
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports: !reset []
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in the production .env file}
@@ -11,8 +16,14 @@ services:
 
   backend:
     build: !reset null
+    image: urbanpulse-incident-manager-backend:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}
     pull_policy: never
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports: !reset []
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in the production .env file}
@@ -26,10 +37,15 @@ services:
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration
 
   panel:
-    image: urbanpulse-incident-manager-panel:latest
+    image: urbanpulse-incident-manager-panel:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}
     build: !reset null
     pull_policy: never
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     environment:
       PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in the production .env file}
       NGINX_ENVSUBST_FILTER: "^(BACKEND_URL|CONTEXT_URL|AUDIT_URL|PUBLIC_HOSTNAME)$"

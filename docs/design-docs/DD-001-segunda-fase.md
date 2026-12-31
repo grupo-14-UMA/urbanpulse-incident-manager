@@ -53,7 +53,7 @@ El profesor añadió cinco funcionalidades (RF27-RF31) y varios requisitos adici
 - N3. **Auditar acciones administrativas** (RF18), porque todavía no existen. Cuando existan, se auditarán con el mismo mecanismo (ver 7.2).
 - N4. **Fusión automática** de reportes por proximidad. Siempre decide una persona: el ciudadano o el operador.
 - N5. **Cambiar la firma de los tokens** o revocarlos. Se mantiene el ADR-0016.
-- N6. **Alta disponibilidad.** El diseño se ejecuta con Docker Compose y una instancia por servicio, también en el intento de despliegue en AWS (7.6).
+- N6. **Alta disponibilidad.** El diseño se ejecuta con Docker Compose y una instancia por servicio, también en la demostración en AWS según [ADR-0029](../adr/0029-despliegue-de-demostracion-en-aws.md) (7.6).
 - N7. **Notificaciones** (RF14). El catálogo de eventos las facilita, pero no se diseñan aquí.
 - N8. **Separar más servicios** (identidad, fotos, dashboard) mientras ninguna medición lo justifique.
 
@@ -536,7 +536,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 ### 7.6. Operación y despliegue
 
 - **Topología (Docker Compose):** `panel` (Nginx, que es el punto de entrada y sirve el panel), `backend` (servicio de incidencias), `context`, `audit`, `db` (base de datos de incidencias), `db-context`, `db-audit`, `rabbitmq` y `redis`. Una instancia por servicio. Los contenedores que ya existen conservan su nombre, porque de él dependen las pruebas de carga y los dashboards.
-- **AWS:** se intenta un despliegue dentro de los créditos disponibles, con una instancia que ejecuta este mismo Compose. La topología EC2 y el acceso TLS se detallan como propuesta en [ADR-0029](../adr/0029-despliegue-de-demostracion-en-aws.md), para la issue #211. Si el sistema no cabe, se documenta hasta dónde se llegó.
+- **AWS:** la demostración acotada usa una instancia EC2 con Docker Compose y TLS, según la decisión de [ADR-0029](../adr/0029-despliegue-de-demostracion-en-aws.md). No representa un despliegue de producción ni ofrece alta disponibilidad.
 - **12 factor:** la configuración va en variables de entorno, los servicios no guardan estado en el contenedor, los logs salen por la salida estándar y cada servicio de apoyo es un recurso conectable. La revisión completa es #213.
 - **Observabilidad** (amplía la de la Entrega 3: #87, #143, #145, #147): cada servicio expone `/actuator/health` y `/actuator/prometheus`, y escribe logs estructurados JSON con `requestId`, `incidentId` y `eventId` como campos de correlación. Los consumidores escriben en sus logs el `requestId` del evento, así que buscarlo en Grafana muestra la petición completa: Nginx, el servicio de incidencias, auditoría y contexto. Métricas nuevas:
 
@@ -582,7 +582,7 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
 4. **Servicio de contexto:** carga y recarga de datos abiertos, meteorología con caché y vista de contexto en el panel. *Demo: E6.*
 5. **Fotos en Cloudinary** (independiente; en paralelo desde el paso 1): `CloudinaryPhotoStorage` y descarga con 302. *Demo: foto subida y descargada sin volumen local.*
 6. **Dashboard operativo** (independiente; en paralelo desde el paso 1): endpoint de indicadores con caché, dashboard del panel y «Mi resumen» del técnico. *Demo: E4, E5.*
-7. **Transversal:** reglas de Nginx, Resilience4j, métricas y logs de 7.6, fallos inyectados de la sección 10, intento de despliegue en AWS, revisión de los 12 factores y actualización de C4, `architecture.md`, `GLOSSARY.md` y ADRs.
+7. **Transversal:** reglas de Nginx, Resilience4j, métricas y logs de 7.6, fallos inyectados de la sección 10, demostración en AWS, revisión de los 12 factores y actualización de C4, `architecture.md`, `GLOSSARY.md` y ADRs.
 
 **Dependencias:** los servicios de auditoría y de contexto se desarrollan en paralelo con los pasos 1 y 2 contra el contrato de eventos de 7.2, publicando eventos de ejemplo en las pruebas; reciben datos reales cuando termina el catálogo de eventos (#208). El paso 7 cierra los anteriores.
 
