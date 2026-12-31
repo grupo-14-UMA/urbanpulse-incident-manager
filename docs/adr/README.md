@@ -42,3 +42,4 @@ Cada ADR recoge una decisión relevante: su contexto, las opciones consideradas,
 | [0026](0026-fotos-en-cloudinary-con-urls-firmadas.md) | Fotos en Cloudinary con descarga por URL firmada | accepted |
 | [0027](0027-contexto-como-instantanea-por-incidencia.md) | Contexto como instantánea por incidencia | accepted |
 | [0028](0028-metricas-del-backend-con-prometheus.md) | Métricas del backend con Micrometer y Prometheus | accepted |
+| [0029](0029-despliegue-de-demostracion-en-aws.md) | Despliegue de demostración en AWS con EC2 y Compose | accepted |
