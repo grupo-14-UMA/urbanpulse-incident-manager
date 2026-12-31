@@ -4,12 +4,13 @@ workspace "UrbanPulse" "Modelo C4" {
         ciudadano = person "Ciudadano" "Registra incidencias y consulta su estado"
         operador = person "Operador municipal" "Valida, prioriza y asigna incidencias"
         tecnico = person "Técnico" "Resuelve las incidencias asignadas"
-        administrador = person "Administrador" "Gestiona usuarios, roles y configuración"
+        administrador = person "Administrador" "Gestiona usuarios, roles y configuración, y consulta el registro de auditoría"
+        auditor = person "Auditor" "Consulta y analiza el registro de auditoría"
         analista = person "Analista" "Consulta indicadores e informes"
 
         sistema = softwareSystem "Sistema" "UrbanPulse: gestión inteligente de incidencias urbanas" {
             mobile = container "Aplicación móvil" "Registro y seguimiento de incidencias y trabajos asignados, para ciudadanos y técnicos" "React Native / Expo"
-            web = container "Panel de gestión" "Validación, asignación, configuración y análisis, para operadores, administradores y analistas" "React / Vite / Leaflet"
+            web = container "Panel de gestión" "Validación, asignación, configuración y análisis, para operadores, administradores, auditores y analistas" "React / Vite / Leaflet"
             gateway = container "Nginx" "Sirve el panel y enruta la API a cada servicio" "Nginx"
             api = container "Backend API" "Lógica de negocio y acceso a datos" "Spring Boot"
             db = container "PostgreSQL" "Almacena incidencias, usuarios y auditoría" "PostgreSQL" "Database"
@@ -26,7 +27,8 @@ workspace "UrbanPulse" "Modelo C4" {
         ciudadano -> mobile "Registra y consulta incidencias"
         tecnico -> mobile "Resuelve trabajos asignados"
         operador -> web "Valida, prioriza y asigna incidencias"
-        administrador -> web "Administra"
+        administrador -> web "Administra y consulta el registro de auditoría"
+        auditor -> web "Consulta el registro de auditoría"
         analista -> web "Consulta indicadores e informes"
 
         sistema -> datosAbiertos "Consulta datos urbanos"

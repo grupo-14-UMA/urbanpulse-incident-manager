@@ -106,6 +106,9 @@ public class IncidentController {
 					description = "Los filtros o el cursor no son válidos, o se enviaron límites del mapa a la ruta de lista.",
 					content = @Content(
 							mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED,
+					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
 	public IncidentPageResponse list(
@@ -126,6 +129,9 @@ public class IncidentController {
 	@ApiResponses({
 			@ApiResponse(responseCode = "200", description = "Incidencias encontradas en el área del mapa."),
 			@ApiResponse(responseCode = "400", description = "Los límites del área no son válidos.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED,
 					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
@@ -166,6 +172,9 @@ public class IncidentController {
 					description = "El identificador no es válido.",
 					content = @Content(
 							mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED,
+					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class))),
 			@ApiResponse(
 					responseCode = "404",
@@ -376,7 +385,7 @@ public class IncidentController {
 
 	@GetMapping("/{id}/photos/{photoId}")
 	@Operation(summary = "Descargar una fotografía de una incidencia",
-			description = "Redirige a una URL que deja de funcionar a los 5 minutos. Los ciudadanos solo pueden descargar las de sus reportes y las del técnico.")
+			description = "Redirige a una URL que deja de funcionar a los 5 minutos. Los ciudadanos solo pueden descargar las de sus reportes y las del técnico; los técnicos, las de las incidencias que tienen asignadas.")
 	@ApiResponses({
 			@ApiResponse(responseCode = "302", description = "Redirección a la fotografía.", content = @Content),
 			@ApiResponse(responseCode = "403", description = "Sin permiso para ver esta fotografía.",

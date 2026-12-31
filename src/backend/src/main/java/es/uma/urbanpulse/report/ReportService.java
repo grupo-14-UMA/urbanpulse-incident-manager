@@ -180,6 +180,7 @@ public class ReportService {
 			case CITIZEN -> IncidentService.isUser(report.getReporter(), caller);
 			case OPERATOR -> true;
 			case TECHNICIAN -> IncidentService.isUser(report.getIncident().getAssignee(), caller);
+			case ADMINISTRATOR, AUDITOR -> false;
 		};
 		if (!allowed) {
 			throw new IncidentAccessDeniedException();
@@ -197,6 +198,7 @@ public class ReportService {
 			case CITIZEN -> false;
 			case OPERATOR -> true;
 			case TECHNICIAN -> IncidentService.isUser(incident.getAssignee(), caller);
+			case ADMINISTRATOR, AUDITOR -> false;
 		};
 		if (!allowed) {
 			throw new IncidentAccessDeniedException();

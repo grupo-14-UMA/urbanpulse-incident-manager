@@ -10,7 +10,7 @@ Requisitos iniciales de UrbanPulse tomados del [enunciado del proyecto](enunciad
 - Se adopta la solución más sencilla que cumpla esos atributos. Cada mejora (índices, caché, colas, eventos, separación en servicios) se justifica con una medición frente a una línea base, obtenida con datos sintéticos, pruebas de carga y observabilidad.
 - La línea base se obtiene antes de transformar la arquitectura: primero se mide el sistema actual (SLIs) y se fijan los SLOs ([SLIs, SLOs y SLAs](course/slis-slos-slas.md)); después se separan servicios y se añaden las funcionalidades de la segunda fase, comparándolas con esas mediciones. Es una indicación del profesor.
 - Cada funcionalidad de la segunda fase se diseña en un [documento de diseño](design-docs/README.md) que el equipo decide y el profesor valida antes de implementarla.
-- El ciudadano y el técnico usan la aplicación móvil; el operador, el administrador y el analista usan el panel de gestión web ([ADR-0014](adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)). Esta separación es una indicación del profesor y no aparece en el enunciado.
+- El ciudadano y el técnico usan la aplicación móvil; el operador, el administrador, el auditor y el analista usan el panel de gestión web ([ADR-0014](adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)). Esta separación es una indicación del profesor y no aparece en el enunciado.
 - Cada cambio relevante actualiza el modelo C4, un ADR y las pruebas asociadas.
 
 ## Actores
@@ -20,7 +20,7 @@ Requisitos iniciales de UrbanPulse tomados del [enunciado del proyecto](enunciad
 | Ciudadano | Registra incidencias, aporta ubicación y evidencias, consulta el estado. | Interfaz sencilla, confirmación, privacidad y seguimiento. | Aplicación móvil |
 | Operador municipal | Valida, rechaza, clasifica, prioriza y asigna. | Contexto fiable, historial, búsqueda y trazabilidad. | Panel de gestión |
 | Técnico | Acepta trabajos, actualiza el progreso y documenta la resolución. | Cola de trabajo y seguimiento del progreso. | Aplicación móvil |
-| Administrador | Gestiona usuarios, roles, categorías, departamentos y fuentes. | Configuración segura, auditoría y control de acceso. | Panel de gestión |
+| Administrador | Gestiona usuarios, roles, categorías, departamentos y fuentes, y consulta el registro de auditoría. | Configuración segura, auditoría y control de acceso. | Panel de gestión |
 | Analista (opcional) | Explora indicadores, patrones espaciales y resultados de modelos. | Datos consistentes, exportación, métricas y explicabilidad. | Panel de gestión |
 | Auditor | Analiza el registro de auditoría: estados de cada incidencia, cambios y quién los hizo ([RF31](#funcionalidades-de-la-segunda-fase)). | Registro completo e inalterable, filtros y análisis. | Panel de gestión |
 | Sistema externo | Proporciona datos urbanos, meteorológicos, territoriales o documentales. | | |
