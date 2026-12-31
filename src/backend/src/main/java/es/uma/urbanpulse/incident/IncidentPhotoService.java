@@ -152,8 +152,10 @@ public class IncidentPhotoService {
 	@Transactional(readOnly = true)
 	public URI temporaryUrl(UUID incidentId, UUID photoId, TokenSubject caller) {
 		IncidentService.requireIncidentReader(caller);
-		if (!this.incidentRepository.existsById(incidentId)) {
-			throw new IncidentNotFoundException(incidentId);
+		Incident incident = this.incidentRepository.findById(incidentId)
+				.orElseThrow(() -> new IncidentNotFoundException(incidentId));
+		if (caller.role() == Role.TECHNICIAN) {
+			IncidentService.requireAssignee(incident, caller);
 		}
 		boolean citizen = caller.role() == Role.CITIZEN;
 		if (citizen && !this.reportRepository.existsByReporter_IdAndIncident_Id(caller.userId(), incidentId)) {
