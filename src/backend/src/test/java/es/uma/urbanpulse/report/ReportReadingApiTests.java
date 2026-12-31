@@ -188,6 +188,39 @@ class ReportReadingApiTests {
 	}
 
 	@Test
+	void onlyTheAssignedTechnicianReadsTheDetailOfAnIncident() {
+		String uri = "/api/incidents/" + this.anas.incidentId();
+		expectForbidden(this.reports.technician, uri);
+
+		this.reports.assign(this.anas.incidentId());
+
+		this.reports.get(this.reports.technician, uri).expectStatus().isOk();
+		expectForbidden(this.reports.otherTechnician, uri);
+
+		this.reports.resolve(this.anas.incidentId());
+
+		this.reports.get(this.reports.technician, uri).expectStatus().isOk();
+		this.reports.get(this.reports.technician, "/api/incidents/{id}", UUID.randomUUID())
+			.expectStatus().isNotFound();
+	}
+
+	@Test
+	void onlyTheAssignedTechnicianDownloadsThePhotosOfAnIncident() {
+		String photo = url(upload("/api/reports/" + this.anas.id() + "/photos", this.ana, 1));
+		expectForbidden(this.reports.technician, photo);
+
+		this.reports.assign(this.anas.incidentId());
+
+		this.reports.get(this.reports.technician, photo).expectStatus().isFound();
+		expectForbidden(this.reports.otherTechnician, photo);
+		this.reports.get(this.reports.operator, photo).expectStatus().isFound();
+
+		this.reports.resolve(this.anas.incidentId());
+
+		this.reports.get(this.reports.technician, photo).expectStatus().isFound();
+	}
+
+	@Test
 	void aCitizenSeesTheirPhotosAndTheTechniciansButNotAnotherCitizens() {
 		String anasPhoto = url(upload("/api/reports/" + this.anas.id() + "/photos", this.ana, 1));
 		String luissPhoto = url(upload("/api/reports/" + this.luiss.id() + "/photos", this.luis, 1));
@@ -241,6 +274,11 @@ class ReportReadingApiTests {
 		upload(uri, this.reports.operator, 1).expectStatus().isForbidden();
 		upload(uri, this.reports.technician, 1).expectStatus().isForbidden();
 		upload("/api/reports/" + UUID.randomUUID() + "/photos", this.ana, 1).expectStatus().isNotFound();
+	}
+
+	private void expectForbidden(AuthResponse as, String uri) {
+		this.reports.get(as, uri).expectStatus().isForbidden().expectBody()
+			.jsonPath("$.message").isEqualTo("No tienes permiso para hacer esto.");
 	}
 
 	private RestTestClient.ResponseSpec upload(String uri, AuthResponse as, int count) {

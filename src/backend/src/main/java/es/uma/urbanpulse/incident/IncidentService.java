@@ -198,6 +198,9 @@ public class IncidentService {
 	public IncidentResponse findById(UUID id, TokenSubject caller) {
 		requireIncidentReader(caller);
 		Incident incident = load(id);
+		if (caller.role() == Role.TECHNICIAN) {
+			requireAssignee(incident, caller);
+		}
 		// A citizen reads the incidents they have a report in.
 		String description = descriptionsFor(List.of(incident), caller).get(id);
 		if (description == null && caller.role() == Role.CITIZEN) {
@@ -376,7 +379,7 @@ public class IncidentService {
 		}
 	}
 
-	private static void requireAssignee(Incident incident, TokenSubject caller) {
+	static void requireAssignee(Incident incident, TokenSubject caller) {
 		if (!isUser(incident.getAssignee(), caller)) {
 			throw new IncidentAccessDeniedException();
 		}
