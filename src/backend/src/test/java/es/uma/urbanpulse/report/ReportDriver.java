@@ -83,6 +83,12 @@ final class ReportDriver {
 		act(incidentId, "assign", this.operator, Map.of("technicianId", this.technician.user().id()));
 	}
 
+	/** Starts and resolves an assigned incident. */
+	void resolve(UUID incidentId) {
+		act(incidentId, "start", this.technician, Map.of());
+		act(incidentId, "resolve", this.technician, Map.of("note", "Arreglada."));
+	}
+
 	int reportCount(UUID incidentId) {
 		String json = get(this.operator, "/api/incidents/{id}", incidentId).expectStatus().isOk()
 			.expectBody(String.class).returnResult().getResponseBody();
