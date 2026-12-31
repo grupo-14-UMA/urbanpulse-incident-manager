@@ -2,7 +2,7 @@
 
 Cómo construir y desplegar UrbanPulse. El entorno de desarrollo está en [development.md](development.md).
 
-Por ahora UrbanPulse solo se despliega en local con Docker Compose. Esta guía se ampliará cuando se implementen el despliegue en la nube y la distribución de la aplicación móvil.
+UrbanPulse se ejecuta en local con Docker Compose y tiene un procedimiento de demostración en una instancia EC2. El despliegue de AWS es un intento de una sola instancia, sin alta disponibilidad ni despliegue automático.
 
 ## Requisitos
 
@@ -74,6 +74,257 @@ docker compose down       # los datos se conservan en el volumen
 docker compose down -v    # borra también los datos
 ```
 
+## Demostración en AWS con EC2
+
+Este procedimiento describe la demostración de la issue [#211](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/211) y la decisión aceptada en [ADR-0029](adr/0029-despliegue-de-demostracion-en-aws.md). No sustituye a un despliegue de producción. La cuenta, el operador y las incidencias de la prueba son desechables y contienen solo datos sintéticos.
+
+### Parámetros de la instancia
+
+La referencia de la demostración es una instancia EC2 `t3.small` Ubuntu Server LTS x86-64 en `eu-north-1`, con 2 vCPU, 2 GiB de memoria y disco raíz gp3 de 20 GiB. Es una sola máquina, sin alta disponibilidad. El gasto depende del plan, el tiempo encendida, la dirección IPv4 pública y el almacenamiento. Antes de crear recursos, revisa los precios vigentes y configura una alerta de presupuesto; la alerta no detiene recursos. Al terminar, comprueba Billing y elimina los recursos que ya no uses.
+
+El backend y el panel se construyen fuera de EC2 para `linux/amd64`, se etiquetan con el commit desplegado y se cargan desde un archivo local. `compose.aws.yaml` desactiva `build` y las descargas de estas dos imágenes. Docker Compose descarga PostGIS si aún no está en EC2. El stack expone solo Nginx en 80/443; la base de datos y el backend quedan en la red privada de Compose.
+
+La configuración consta de `docker-compose.yml`, `deploy/aws/compose.aws.yaml`, la plantilla `deploy/aws/nginx-https.conf.template`, los dos hooks `deploy/aws/certbot-*.sh` y `observability/postgres/monitor-role.sh`. Copia todos esos archivos conservando sus rutas relativas antes de arrancar Compose. Si falta un archivo montado, Docker puede crear un directorio en su lugar y el servicio no arrancará correctamente.
+
+La medición local de los tres contenedores fue de unos **564 MiB** en total; con Ubuntu, Docker y margen, la estimación es **inferior a 1,3 GiB**. La instancia de referencia tiene 2 GiB. La medición local no representa una carga real en AWS ni demuestra capacidad de producción; esta demo no sustituye las pruebas de rendimiento del proyecto.
+
+### Actualizar las imágenes desplegadas
+
+Comprueba siempre qué commit y qué migraciones hay desplegados antes de actualizar la base. La release `v0.2.0` contiene migraciones V1–V8; `v0.3.0` contiene V1–V10. La V11 del código posterior convierte los IDs de usuarios e incidencias a UUID y vacía las tablas `User`, `Incident`, `Attachment` y `StatusChange`. **No despliegues una imagen que incluya V11 sobre datos que quieras conservar.** La etiqueta de imagen en EC2 debe ser el SHA del commit, no `latest` ni el número de versión del repositorio.
+
+Para registrar el estado real de una instancia, inspecciona el contenedor y consulta el historial de Flyway antes de cargar una imagen nueva:
+
+```bash
+cd ~/urbanpulse
+BACKEND_CONTAINER=$(docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps -q backend)
+docker inspect "$BACKEND_CONTAINER" --format 'configured_image={{.Config.Image}} image_id={{.Image}}'
+docker image inspect "$(docker inspect "$BACKEND_CONTAINER" --format '{{.Image}}')" --format '{{json .Config.Labels}}'
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml exec -T db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version, description, installed_on FROM flyway_schema_history WHERE success ORDER BY installed_rank"'
+```
+
+El SHA solo se puede identificar desde la etiqueta o los metadatos de la imagen si se guardó al construirla. Si la imagen existente no incluye el SHA, no lo deduzcas del número SemVer: anota el ID de imagen y deja el commit como no identificado.
+
+Antes de migrar, confirma que aceptas perder las cuentas, incidencias, adjuntos e historial actuales: Flyway V11 ejecuta `TRUNCATE` sobre esas tablas al convertir sus IDs a UUID. El volcado siguiente conserva una copia por si hace falta recuperar datos, pero no evita esa migración ni se debe restaurar sobre el esquema nuevo.
+
+Desde la raíz del repositorio, en PowerShell:
+
+```powershell
+$ImageTag = (git rev-parse --short=12 HEAD).Trim()
+docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-backend:$ImageTag" .\src\backend
+docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-panel:$ImageTag" .\src\management-panel
+docker save -o ".\urbanpulse-$ImageTag-images.tar" "urbanpulse-incident-manager-backend:$ImageTag" "urbanpulse-incident-manager-panel:$ImageTag"
+scp -i "<ruta-a-la-clave.pem>" ".\urbanpulse-$ImageTag-images.tar" ubuntu@<ELASTIC_IP>:~/urbanpulse/
+```
+
+Antes de ejecutar cualquier comando Compose con el override actualizado, edita `~/urbanpulse/.env` y añade o sustituye `AWS_IMAGE_TAG` por el mismo SHA corto usado al construir las imágenes. Copia también los ficheros actualizados de Compose según el paso 3 de «Preparar y arrancar». Hay que definir el tag antes del respaldo: si falta, Compose falla al resolver la configuración incluso cuando solo se ejecuta `pg_dump`.
+
+En la EC2, guarda el estado actual y carga las imágenes nuevas:
+
+```bash
+cd ~/urbanpulse
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml exec -T db sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/urbanpulse/pre-v11-backup.sql
+chmod 600 ~/urbanpulse/pre-v11-backup.sql
+docker load -i ~/urbanpulse/urbanpulse-<COMMIT>-images.tar
+docker image inspect urbanpulse-incident-manager-backend:<COMMIT> urbanpulse-incident-manager-panel:<COMMIT> --format '{{.RepoTags}} {{.Id}}'
+```
+
+Recrea backend y panel; el backend aplicará V11 y las migraciones posteriores:
+
+```bash
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --force-recreate --wait backend panel
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml logs --tail=100 backend panel
+```
+
+Cuando `backend` esté healthy, vuelve a crear el operador con el SQL UUIDv7 de la sección siguiente y registra de nuevo datos sintéticos. Después verifica login, API, HTTPS y las publicaciones de puertos. Borra el archivo `.tar` después de cargarlo; conserva o elimina el respaldo SQL según la política de la demo.
+
+### Red y TLS
+
+El Security Group debe permitir:
+
+| Puerto | Entrada | Uso |
+| --- | --- | --- |
+| TCP 80 | Internet | Redirección a HTTPS y validación HTTP-01 de Certbot durante la renovación |
+| TCP 443 | Internet | Panel y API con TLS |
+| TCP 22 | Solo la IP administrativa actual con máscara `/32` | SSH; actualiza esta regla si cambia la IP. No publiques el rango en el repositorio. |
+
+No abras puertos para PostgreSQL (`5432`), backend (`8080`), gestión (`8081`), Grafana (`3000`), RabbitMQ o Redis. El Compose de AWS elimina las publicaciones host de PostgreSQL y del backend. Los contenedores se comunican por la red privada de Compose.
+
+Configura un registro DNS para el hostname público elegido y apunta a la Elastic IP. Si usas Cloudflare, deja el proxy desactivado durante la primera emisión del certificado; después de configurar TLS, activa el proxy y el modo SSL/TLS **Full (strict)**. Certbot guarda los certificados bajo `/etc/letsencrypt/live/<PUBLIC_HOSTNAME>/`. Verifica que `certbot.timer` y los hooks de parada/reinicio del panel están activos para renovar con HTTP-01. Revisa el coste de IPv4 pública en Billing y libera la dirección al eliminar la demo.
+
+### Variables privadas de la EC2
+
+Crea `~/urbanpulse/.env` directamente en la EC2 y dale permisos `600`. No copies valores reales al repositorio, a un chat, ni a las imágenes. Genera contraseñas nuevas para este entorno; no reutilices las del ejemplo.
+
+Variables que necesita el Compose de AWS:
+
+| Variable | Contenido que debes configurar |
+| --- | --- |
+| `POSTGRES_DB` | Nombre de la base de datos de la demo |
+| `POSTGRES_USER` | Usuario de la aplicación en PostgreSQL |
+| `POSTGRES_PASSWORD` | Contraseña aleatoria exclusiva para esta base |
+| `POSTGRES_MONITOR_USER` | Usuario de monitorización creado por el init script de PostgreSQL |
+| `POSTGRES_MONITOR_PASSWORD` | Contraseña aleatoria exclusiva para el usuario de monitorización |
+| `JWT_SECRET` | Secreto aleatorio de al menos 32 bytes para firmar tokens |
+| `CLOUDINARY_URL` | Credencial secreta `cloudinary://<api_key>:<api_secret>@<cloud_name>` |
+| `PUBLIC_HOSTNAME` | Hostname DNS público, por ejemplo `urbanpulse.example.com` |
+| `AWS_IMAGE_TAG` | SHA corto del commit usado para construir las dos imágenes |
+| `MANAGEMENT_PANEL_ORIGIN` | `https://<PUBLIC_HOSTNAME>` |
+| `BACKEND_URL` | `http://backend:8080` |
+| `CONTEXT_URL` | `http://context:8080` |
+| `AUDIT_URL` | `http://audit:8080` |
+| `MANAGEMENT_SERVER_PORT` | `8081`, solo interno para healthcheck |
+| `LOG_LEVEL` | `INFO` |
+
+No pongas `SPRING_FLYWAY_LOCATIONS` en `.env`: el override de AWS fija `classpath:db/migration`, así las cuentas de `db/dev-seed` no se insertan en una base nueva. Si ya arrancaste Compose con la configuración de desarrollo en EC2, verifica primero si su volumen contiene datos; para una demo nueva, bórralo solo después de confirmar que todo lo que contiene es desechable. El comando de borrado completo está en «Parar y borrar la demostración».
+
+Genera secretos hexadecimales para que se puedan escribir en `.env` sin caracteres especiales de Compose:
+
+```bash
+openssl rand -hex 32
+```
+
+Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASSWORD` y `JWT_SECRET`. No uses el mismo valor para los tres. Pega `CLOUDINARY_URL` desde el panel de Cloudinary solo en el `.env` de la EC2.
+
+### Preparar y arrancar
+
+1. Crea una instancia EC2 con Ubuntu Server LTS x86-64, una clave SSH y un Security Group con TCP 22 limitado a tu IP `/32` y TCP 80/443 abierto. Reserva una Elastic IP y asígnala a la instancia. Comprueba en AWS Pricing/Billing el coste de EC2, EBS e IPv4 y activa una alerta de presupuesto.
+
+2. Instala Docker Engine, el plugin Compose y Certbot en EC2. En Ubuntu puedes usar los paquetes de la distribución; confirma que `docker compose version` funciona y que `certbot --version` responde. Habilita Docker al iniciar el sistema:
+
+   ```bash
+   sudo apt update
+   sudo apt install -y docker.io docker-compose-v2 certbot
+   sudo systemctl enable --now docker
+   sudo usermod -aG docker "$USER"
+   ```
+
+   Cierra y vuelve a abrir SSH para que se aplique el grupo `docker`. En el proveedor DNS, crea un registro A para `<PUBLIC_HOSTNAME>` que apunte a la Elastic IP. Con Cloudflare, mantén el proxy desactivado hasta emitir el certificado.
+
+3. En PowerShell, genera primero el archivo `.tar` con los comandos de construcción y guardado de imágenes de [«Actualizar las imágenes desplegadas»](#actualizar-las-im%C3%A1genes-desplegadas). Después crea el directorio remoto y copia **todos** los archivos requeridos y ese `.tar`, conservando su estructura. Sustituye `<ELASTIC_IP>`, `<ruta-a-la-clave.pem>` y `<COMMIT>`:
+
+   ```powershell
+   $RemoteHost = "ubuntu@<ELASTIC_IP>"
+   ssh -i "<ruta-a-la-clave.pem>" $RemoteHost "mkdir -p ~/urbanpulse/deploy/aws ~/urbanpulse/observability/postgres"
+   scp -i "<ruta-a-la-clave.pem>" .\docker-compose.yml "${RemoteHost}:~/urbanpulse/"
+   scp -i "<ruta-a-la-clave.pem>" .\deploy\aws\compose.aws.yaml .\deploy\aws\nginx-https.conf.template .\deploy\aws\certbot-pre-renew.sh .\deploy\aws\certbot-post-renew.sh "${RemoteHost}:~/urbanpulse/deploy/aws/"
+   scp -i "<ruta-a-la-clave.pem>" .\observability\postgres\monitor-role.sh "${RemoteHost}:~/urbanpulse/observability/postgres/"
+   scp -i "<ruta-a-la-clave.pem>" .\urbanpulse-<COMMIT>-images.tar "${RemoteHost}:~/urbanpulse/"
+   ```
+
+4. Desde PowerShell, abre una sesión SSH y crea `~/urbanpulse/.env` con los valores privados descritos arriba. Escribe `AWS_IMAGE_TAG=<COMMIT>`, configura un hostname que resuelva a la Elastic IP y fija permisos `600`:
+
+   ```powershell
+   ssh -i "<ruta-a-la-clave.pem>" ubuntu@<ELASTIC_IP>
+   ```
+
+   En la EC2, edita el fichero y guarda los valores de la tabla. No pegues secretos en comandos que queden en el historial del shell:
+
+   ```bash
+   cd ~/urbanpulse
+   nano .env
+   chmod 600 .env
+   ```
+
+   Comprueba los permisos del `.env`:
+
+   ```bash
+   cd ~/urbanpulse
+   stat -c '%a %n' .env
+   ```
+
+   Debe mostrar `600 .env`. Instala los hooks del repositorio y activa el temporizador de Certbot para que las renovaciones liberen el puerto 80 antes de iniciar el servidor temporal. `install -D` crea los directorios de hooks en una instancia limpia:
+
+   ```bash
+   cd ~/urbanpulse
+   sudo install -D -m 755 deploy/aws/certbot-pre-renew.sh /etc/letsencrypt/renewal-hooks/pre/urbanpulse-stop-panel.sh
+   sudo install -D -m 755 deploy/aws/certbot-post-renew.sh /etc/letsencrypt/renewal-hooks/post/urbanpulse-start-panel.sh
+   sudo systemctl enable --now certbot.timer
+   sudo systemctl list-timers certbot.timer
+   ```
+
+5. Carga las imágenes y solicita el certificado antes de arrancar el panel TLS. Sustituye `<PUBLIC_HOSTNAME>` por el mismo nombre que guardaste en `.env`:
+
+   ```bash
+   cd ~/urbanpulse
+   docker load -i urbanpulse-<COMMIT>-images.tar
+   sudo certbot certonly --standalone -d "<PUBLIC_HOSTNAME>"
+   ```
+
+   Certbot necesita que el DNS apunte a la Elastic IP y que el puerto 80 llegue al host. Después, configura Cloudflare en **Full (strict)** si usas su proxy.
+
+6. Valida la configuración, descarga PostgreSQL si hace falta y arranca sin construir imágenes:
+
+   ```bash
+   cd ~/urbanpulse
+   sudo systemctl enable --now docker
+   docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml config --quiet
+   docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml pull db
+   docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --wait
+   docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps
+   ```
+
+### Crear el operador de demostración
+
+El endpoint público `/api/auth/register` solo crea ciudadanos. No habilites `db/dev-seed` para obtener un operador. Para esta demo, inserta una cuenta `OPERATOR` directamente desde una sesión local de `psql`; la base no publica su puerto en la red y PostgreSQL guarda únicamente el hash BCrypt. La contraseña se solicita oculta y no se escribe en el repositorio.
+
+No uses las credenciales `dev` / `urbanpulse`: son fáciles de adivinar y este panel es público. Crea un operador desechable con un correo propio de prueba y una contraseña aleatoria, y guárdala en tu gestor de contraseñas.
+
+Genera un UUIDv7 para la cuenta en la EC2:
+
+```bash
+python3 -c 'import secrets,time,uuid; ms=int(time.time()*1000); n=(ms<<80)|(0x7<<76)|(secrets.randbits(12)<<64)|(0b10<<62)|secrets.randbits(62); print(uuid.UUID(int=n))'
+```
+
+Genera también una contraseña temporal distinta para el operador y guárdala solo en tu gestor de contraseñas mientras haces la prueba:
+
+```bash
+openssl rand -base64 32
+```
+
+Lee la contraseña sin mostrarla en el terminal, expórtala solo para la sesión y abre `psql` dentro del contenedor. Al salir, elimina la variable del entorno:
+
+```bash
+cd ~/urbanpulse
+read -r -s -p 'Contraseña temporal del operador: ' OP_PASSWORD
+printf '\n'
+export OP_PASSWORD
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml exec -it -e OP_PASSWORD db sh -lc 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+unset OP_PASSWORD
+```
+
+En el prompt de `psql`, ejecuta el bloque. Sustituye `<UUIDv7-generado>` por el UUID que acabas de generar. `\getenv` lee la contraseña del entorno que Docker pasa al contenedor; no la escribas en el prompt ni en el historial:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+\prompt 'Nombre del operador: ' operator_name
+\prompt 'Email del operador: ' operator_email
+\getenv operator_password OP_PASSWORD
+INSERT INTO "User" ("id", "name", "email", "password_hash", "role_id")
+VALUES ('<UUIDv7-generado>', btrim(:'operator_name'), lower(btrim(:'operator_email')),
+        crypt(:'operator_password', gen_salt('bf', 12)), 2);
+\unset operator_password
+```
+
+El `2` corresponde al rol `OPERATOR` de la migración V2. Sal de `psql` con `\q`; el comando de shell elimina `OP_PASSWORD` al volver. Si el correo ya existe o `pgcrypto` no está disponible, detente y revisa el error; no cambies el rol de una cuenta ciudadana. Esta cuenta es temporal y no debe reutilizarse fuera de la demo.
+
+Para probar el panel, usa `https://<PUBLIC_HOSTNAME>`. Crea primero un ciudadano desechable y unas incidencias sintéticas desde la app o la API; el despliegue no incluye datos sembrados. Inicia sesión como operador y confirma que la lista y el detalle del panel muestran esas incidencias y sus cambios de estado; verificar solo el login no comprueba el flujo de gestión. Comprueba también que HTTP redirige a HTTPS y que solo los puertos 80/443 son públicos, además del SSH restringido.
+
+### Parar y borrar la demostración
+
+Para limpiar los datos locales de la EC2, ejecuta esto solo si la base contiene exclusivamente datos sintéticos de la demo:
+
+```bash
+cd ~/urbanpulse
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml down -v --remove-orphans
+```
+
+Después, en la consola EC2, termina la instancia y comprueba que el volumen raíz gp3 se elimina con ella. Ve a **EC2 → Network & Security → Elastic IP addresses**, desasocia y libera la Elastic IP para detener su facturación. Revisa y elimina cualquier volumen EBS o snapshot que haya quedado. Elimina las reglas y el Security Group si ya no los usa otra instancia. El presupuesto puede quedarse activo como protección.
+
+Si se subieron fotos de prueba, bórralas también en Cloudinary: eliminar la base de datos de EC2 no elimina recursos del servicio externo. El borrado de la EC2 tampoco elimina el registro DNS; el responsable del dominio debe quitar o actualizar el registro A.
+
+Al cerrar la prueba, anota en la PR el coste que muestre AWS Billing, el commit/versión que se desplegó, las comprobaciones realizadas y si todos los recursos se borraron. Los créditos restantes no sustituyen esa medición de coste.
+
 ## Configuración
 
 Compose lee las variables del fichero `.env` de la raíz:
@@ -90,6 +341,8 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `BACKEND_URL` | URL del backend que usa Nginx | `http://backend:8080` |
 | `CONTEXT_URL` | URL del servicio de contexto que usa Nginx | `http://context:8080` |
 | `AUDIT_URL` | URL del servicio de auditoría que usa Nginx | `http://audit:8080` |
+| `PUBLIC_HOSTNAME` | Hostname de AWS para Nginx TLS; en `.env.example` usa `urbanpulse.example.com` | `urbanpulse.example.com` |
+| `AWS_IMAGE_TAG` | SHA corto de las imágenes de backend y panel en el Compose de AWS | Solo AWS |
 | `PROMETHEUS_PORT` | Puerto local (`127.0.0.1`) de Prometheus con el perfil `observability` | `9090` |
 | `GRAFANA_PORT` | Puerto local (`127.0.0.1`) de Grafana con el perfil `observability` | `3000` |
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciales locales del broker; valores solo para desarrollo | `urbanpulse` |

@@ -1,0 +1,57 @@
+services:
+  db:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports: !reset []
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in the production .env file}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in the production .env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the production .env file}
+      POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER:?Set POSTGRES_MONITOR_USER in the production .env file}
+      POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD:?Set POSTGRES_MONITOR_PASSWORD in the production .env file}
+
+  backend:
+    build: !reset null
+    image: urbanpulse-incident-manager-backend:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}
+    pull_policy: never
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports: !reset []
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in the production .env file}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in the production .env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the production .env file}
+      POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER:?Set POSTGRES_MONITOR_USER in the production .env file}
+      POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD:?Set POSTGRES_MONITOR_PASSWORD in the production .env file}
+      MANAGEMENT_PANEL_ORIGIN: ${MANAGEMENT_PANEL_ORIGIN:?Set MANAGEMENT_PANEL_ORIGIN in the production .env file}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the production .env file}
+      CLOUDINARY_URL: ${CLOUDINARY_URL:?Set CLOUDINARY_URL in the production .env file}
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration
+
+  panel:
+    image: urbanpulse-incident-manager-panel:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}
+    build: !reset null
+    pull_policy: never
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      PUBLIC_HOSTNAME: ${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in the production .env file}
+      NGINX_ENVSUBST_FILTER: "^(BACKEND_URL|CONTEXT_URL|AUDIT_URL|PUBLIC_HOSTNAME)$"
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - ./deploy/aws/nginx-https.conf.template:/etc/nginx/templates/default.conf.template:ro
