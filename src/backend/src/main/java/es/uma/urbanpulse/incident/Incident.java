@@ -92,6 +92,10 @@ public class Incident {
 	@Column(name = "updated_at", nullable = false, columnDefinition = "timestamptz")
 	private Instant updatedAt;
 
+	/** When it was resolved. Null in any other status. */
+	@Column(name = "resolved_at", columnDefinition = "timestamptz")
+	private Instant resolvedAt;
+
 	protected Incident() {
 	}
 
@@ -219,6 +223,7 @@ public class Incident {
 	public void resolve() {
 		requireStatus(IncidentStatus.IN_PROGRESS);
 		this.status = IncidentStatus.RESOLVED;
+		this.resolvedAt = now();
 	}
 
 	/** Replaces the priority and its justification on accepted, open work. The status does not change. */
@@ -243,6 +248,10 @@ public class Incident {
 
 	public Instant getUpdatedAt() {
 		return updatedAt;
+	}
+
+	public Instant getResolvedAt() {
+		return resolvedAt;
 	}
 
 	private static Instant now() {

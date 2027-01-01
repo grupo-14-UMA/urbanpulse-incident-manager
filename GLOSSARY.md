@@ -54,6 +54,14 @@ Explicación obligatoria que escribe el técnico al resolver una incidencia y qu
 Instante en que se registra una incidencia con su primer reporte, el mismo en el que pasa a **Registrada**. Se refiere al mismo momento para cualquier cliente, esté donde esté.
 _Evitar_: fecha de creación, fecha de alta
 
+**Fecha de resolución** (`resolvedAt`):
+Instante en que el técnico asignado resuelve una incidencia. Las demás incidencias no la tienen.
+_Evitar_: fecha de cierre, fecha de fin
+
+**Indicadores** (`DashboardIndicators`):
+Cifras que resumen el estado del servicio, como las incidencias abiertas o el tiempo medio de resolución. El operador ve las de todas las incidencias y el técnico, las de las que tiene asignadas.
+_Evitar_: métricas (son las de la aplicación), estadísticas
+
 **Categoría** (`Category`):
 Tipo de problema al que pertenece una incidencia. El ciudadano la propone en su reporte, y es opcional.
 _Evitar_: tipo, clase

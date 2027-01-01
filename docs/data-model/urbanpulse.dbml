@@ -68,11 +68,14 @@ Table Incident {
   urban_context_id integer 
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
+  resolved_at timestamptz [note: 'When it was resolved. Null in any other status.']
   indexes {
-    (created_at, id) [name: 'idx_incident_created_at_id']
+    (created_at, id) [name: 'idx_incident_created_at_id', note: 'Includes status_id, category_id and priority.']
     (status_id, created_at, id) [name: 'idx_incident_status_created_at_id']
     (category_id, created_at, id) [name: 'idx_incident_category_created_at_id']
-    (assignee_id, created_at, id) [name: 'idx_incident_assignee_created_at_id']
+    (assignee_id, created_at, id) [name: 'idx_incident_assignee_created_at_id', note: 'Includes status_id, category_id and priority.']
+    (resolved_at) [name: 'idx_incident_resolved_at', note: 'Partial index for the indicators; resolved_at IS NOT NULL. Includes created_at, category_id and priority.']
+    (assignee_id, resolved_at) [name: 'idx_incident_assignee_resolved_at', note: 'Partial index for the indicators of a technician; resolved_at IS NOT NULL. Includes created_at, category_id and priority.']
     (priority_rank_desc, created_at, id) [name: 'idx_incident_priority_rank_created_at_id']
     (priority_rank, created_at, id) [name: 'idx_incident_priority_rank_asc_created_at_id']
     (priority, created_at, id) [name: 'idx_incident_priority_created_at_id']
