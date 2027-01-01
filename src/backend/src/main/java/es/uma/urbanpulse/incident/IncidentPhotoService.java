@@ -25,6 +25,7 @@ import es.uma.urbanpulse.incident.api.IncidentPhotoNotFoundException;
 import es.uma.urbanpulse.incident.api.IncidentPhotoResponse;
 import es.uma.urbanpulse.incident.api.InvalidIncidentPhotoException;
 import es.uma.urbanpulse.observability.BusinessMetrics;
+import es.uma.urbanpulse.outbox.Outbox;
 import es.uma.urbanpulse.report.Report;
 import es.uma.urbanpulse.report.ReportRepository;
 import es.uma.urbanpulse.report.api.ReportNotFoundException;
@@ -43,6 +44,7 @@ public class IncidentPhotoService {
 	private final ReportRepository reportRepository;
 	private final PhotoStorage photoStorage;
 	private final UnconfirmedPhotoRepository unconfirmedPhotos;
+	private final Outbox outbox;
 	private final BusinessMetrics businessMetrics;
 	private final Duration uploadTimeLimit;
 	private final Duration cleanupGracePeriod;
@@ -55,6 +57,7 @@ public class IncidentPhotoService {
 			ReportRepository reportRepository,
 			PhotoStorage photoStorage,
 			UnconfirmedPhotoRepository unconfirmedPhotos,
+			Outbox outbox,
 			BusinessMetrics businessMetrics,
 			PlatformTransactionManager transactionManager,
 			@Value("${urbanpulse.storage.upload-time-limit}") Duration uploadTimeLimit,
@@ -64,6 +67,7 @@ public class IncidentPhotoService {
 		this.reportRepository = reportRepository;
 		this.photoStorage = photoStorage;
 		this.unconfirmedPhotos = unconfirmedPhotos;
+		this.outbox = outbox;
 		this.businessMetrics = businessMetrics;
 		this.uploadTimeLimit = uploadTimeLimit;
 		this.cleanupGracePeriod = cleanupGracePeriod;
@@ -246,11 +250,16 @@ public class IncidentPhotoService {
 			// The request took longer than the grace period and the photos are being deleted.
 			throw new PhotoStorageUnavailableException(PhotoStorageUnavailableException.TIME_LIMIT, true);
 		}
-		return photos.stream()
-				.map(photo -> this.attachmentRepository.saveAndFlush(new Attachment(
-						target.incident(), target.report(), photo.storageKey(), photo.contentType(), photo.content().length)))
-				.map(IncidentPhotoService::toResponse)
-				.toList();
+		UUID reportId = target.report() == null ? null : target.report().getId();
+		List<IncidentPhotoResponse> saved = new ArrayList<>(photos.size());
+		for (NewPhoto photo : photos) {
+			Attachment attachment = this.attachmentRepository.saveAndFlush(new Attachment(
+					target.incident(), target.report(), photo.storageKey(), photo.contentType(), photo.content().length));
+			this.outbox.recordEvent("PhotoAttached", target.incident().getId(), caller,
+					new PhotoAttached(attachment.getId(), reportId));
+			saved.add(toResponse(attachment));
+		}
+		return saved;
 	}
 
 	/** The photos that never reached the storage need no clean-up. If this fails, the clean-up just finds nothing. */
