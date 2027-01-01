@@ -2,7 +2,7 @@ spring:
   application:
     name: urbanpulse-context
   datasource:
-    url: jdbc:postgresql://${CONTEXT_DB_HOST:localhost}:${CONTEXT_DB_PORT:5433}/${CONTEXT_DB_NAME:urbanpulse_context}
+    url: jdbc:postgresql://${CONTEXT_DB_HOST:localhost}:${CONTEXT_DB_PORT:5434}/${CONTEXT_DB_NAME:urbanpulse_context}
     username: ${CONTEXT_DB_USER:urbanpulse_context}
     password: ${CONTEXT_DB_PASSWORD:urbanpulse_context}
     hikari:
