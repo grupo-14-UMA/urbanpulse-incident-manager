@@ -41,6 +41,8 @@ workspace "UrbanPulse" "Modelo C4" {
         gateway -> api "HTTPS / JSON"
         api -> db "JDBC"
         prometheus -> rabbitmq "Scrape de métricas cada 15 s"
+        alloy -> rabbitmq "Lee los logs por el socket de Docker"
+        alloy -> redis "Lee los logs por el socket de Docker"
         api -> cloudinary "Sube y borra fotografías" "HTTPS"
         mobile -> cloudinary "Descarga fotografías con URL firmada" "HTTPS"
         web -> cloudinary "Descarga fotografías con URL firmada" "HTTPS"

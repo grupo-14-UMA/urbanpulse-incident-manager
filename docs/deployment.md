@@ -86,7 +86,7 @@ El backend y el panel se construyen fuera de EC2 para `linux/amd64`, se etiqueta
 
 La configuración consta de `docker-compose.yml`, `deploy/aws/compose.aws.yaml`, la plantilla `deploy/aws/nginx-https.conf.template`, los dos hooks `deploy/aws/certbot-*.sh` y `observability/postgres/monitor-role.sh`. Copia todos esos archivos conservando sus rutas relativas antes de arrancar Compose. Si falta un archivo montado, Docker puede crear un directorio en su lugar y el servicio no arrancará correctamente.
 
-La medición local de los tres contenedores fue de unos **564 MiB** en total; con Ubuntu, Docker y margen, la estimación es **inferior a 1,3 GiB**. La instancia de referencia tiene 2 GiB. La medición local no representa una carga real en AWS ni demuestra capacidad de producción; esta demo no sustituye las pruebas de rendimiento del proyecto.
+En reposo, los tres servicios que ya estaban desplegados medían unos **564 MiB**; RabbitMQ añade unos **140 MiB** y Redis entre **6 y 32 MiB**. Los cinco servicios suman aproximadamente **710–736 MiB** en esas mediciones locales. La instancia de referencia tiene 2 GiB. Esta medición no representa una carga real en AWS ni demuestra capacidad de producción; esta demo no sustituye las pruebas de rendimiento del proyecto.
 
 ### Actualizar las imágenes desplegadas
 
@@ -165,6 +165,9 @@ Variables que necesita el Compose de AWS:
 | `POSTGRES_PASSWORD` | Contraseña aleatoria exclusiva para esta base |
 | `POSTGRES_MONITOR_USER` | Usuario de monitorización creado por el init script de PostgreSQL |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña aleatoria exclusiva para el usuario de monitorización |
+| `RABBITMQ_USER` | Usuario de RabbitMQ |
+| `RABBITMQ_PASSWORD` | Contraseña aleatoria exclusiva para RabbitMQ |
+| `REDIS_PASSWORD` | Contraseña aleatoria exclusiva para Redis |
 | `JWT_SECRET` | Secreto aleatorio de al menos 32 bytes para firmar tokens |
 | `CLOUDINARY_URL` | Credencial secreta `cloudinary://<api_key>:<api_secret>@<cloud_name>` |
 | `PUBLIC_HOSTNAME` | Hostname DNS público, por ejemplo `urbanpulse.example.com` |
@@ -184,7 +187,7 @@ Genera secretos hexadecimales para que se puedan escribir en `.env` sin caracter
 openssl rand -hex 32
 ```
 
-Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASSWORD` y `JWT_SECRET`. No uses el mismo valor para los tres. Pega `CLOUDINARY_URL` desde el panel de Cloudinary solo en el `.env` de la EC2.
+Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` y `JWT_SECRET`. No reutilices valores entre variables. Pega `CLOUDINARY_URL` desde el panel de Cloudinary solo en el `.env` de la EC2.
 
 ### Preparar y arrancar
 
@@ -345,7 +348,7 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `AWS_IMAGE_TAG` | SHA corto de las imágenes de backend y panel en el Compose de AWS | Solo AWS |
 | `PROMETHEUS_PORT` | Puerto local (`127.0.0.1`) de Prometheus con el perfil `observability` | `9090` |
 | `GRAFANA_PORT` | Puerto local (`127.0.0.1`) de Grafana con el perfil `observability` | `3000` |
-| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciales locales del broker; valores solo para desarrollo | `urbanpulse` |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciales locales del broker; valores solo para desarrollo. Solo se aplican al crear `rabbitmq_data`; para cambiar la contraseña después, ejecuta `docker compose exec rabbitmq rabbitmqctl change_password <usuario> <nueva-contraseña>` | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1` | `5672` |
 | `RABBITMQ_MANAGEMENT_PORT` | Puerto de la interfaz web publicado en `127.0.0.1` | `15672` |
 | `REDIS_PASSWORD` | Contraseña local de Redis; valor solo para desarrollo | `urbanpulse` |
