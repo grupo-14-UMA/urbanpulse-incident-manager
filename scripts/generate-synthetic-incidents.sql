@@ -3,9 +3,15 @@
 BEGIN;
 SET LOCAL synchronous_commit = off;
 
+-- Every date is relative to this instant. Setting it gives the same incidents in another run.
+\if :{?reference_time}
+\else
+    SELECT statement_timestamp() AS reference_time \gset
+\endif
+
 CREATE TEMP TABLE synthetic_incident_config ON COMMIT DROP AS
 SELECT CAST(:'incident_count' AS integer) AS incident_count,
-       statement_timestamp() AS generated_at;
+       CAST(:'reference_time' AS timestamptz) AS generated_at;
 
 DO $$
 DECLARE
@@ -65,6 +71,28 @@ SELECT row_number() OVER (ORDER BY email)::integer AS reporter_number,
 FROM "User"
 WHERE role_id = 1
   AND email LIKE 'ciudadano.sintetico.%@urbanpulse.test';
+
+-- The citizens who join an incident of another one. They are other accounts, so that the lists of the
+-- citizens above keep their size. Four at least: an incident has up to four of them.
+INSERT INTO "User" ("id", "name", "email", "password_hash", "role_id")
+SELECT pg_temp.synthetic_uuidv7(generated_at, 'neighbour-' || neighbour_number),
+       'Vecino sintético ' || lpad(neighbour_number::text, 6, '0'),
+       'vecino.sintetico.' || lpad(neighbour_number::text, 6, '0') || '@urbanpulse.test',
+       '$2a$10$81bKAfcH6R4F6TNHkF9vJenOf9oSWT5NiW070c5HO/UyMJiI2QpP.',
+       1
+FROM synthetic_incident_config
+CROSS JOIN LATERAL generate_series(
+    1,
+    LEAST(1000, GREATEST(4, CEIL(incident_count / 1000.0)::integer))
+) AS generated_neighbour(neighbour_number)
+ON CONFLICT ("email") DO NOTHING;
+
+CREATE TEMP TABLE synthetic_incident_neighbours ON COMMIT DROP AS
+SELECT row_number() OVER (ORDER BY email)::integer AS neighbour_number,
+       id AS neighbour_id
+FROM "User"
+WHERE role_id = 1
+  AND email LIKE 'vecino.sintetico.%@urbanpulse.test';
 
 CREATE TEMP TABLE synthetic_incident_rows ON COMMIT DROP AS
 WITH
@@ -183,13 +211,20 @@ SELECT pg_temp.synthetic_uuidv7(created_at, 'incident-' || sequence_number) AS i
            WHEN 5 THEN 3
            ELSE 4
        END AS version,
-       operator_id
+       operator_id,
+       generated_at,
+       -- One incident of every 11 has one to four more reports. 11 shares no factor with the cycles
+       -- of statuses, zones and categories, so these incidents are spread over all of them.
+       CASE
+           WHEN mod(sequence_number, 11) = 0 THEN (mod(sequence_number / 11, 4) + 1)::integer
+           ELSE 0
+       END AS joined_reports
 FROM dated
 JOIN clusters AS cluster USING (cluster_number);
 
 INSERT INTO "Incident" (
     id, title, description, category_id, location, status_id, created_at, updated_at,
-    priority, priority_justification, assignee_id, version, resolved_at
+    priority, priority_justification, assignee_id, version, resolved_at, report_count
 )
 SELECT incident_id,
        CASE
@@ -217,7 +252,8 @@ SELECT incident_id,
        priority_justification,
        assignee_id,
        version,
-       CASE WHEN status_id = 6 THEN updated_at END
+       CASE WHEN status_id = 6 THEN updated_at END,
+       1 + joined_reports
 FROM synthetic_incident_rows;
 
 INSERT INTO "Report" (
@@ -228,6 +264,29 @@ SELECT pg_temp.synthetic_uuidv7(incident.created_at, 'report-' || sequence_numbe
        incident.category_id, incident.created_at
 FROM synthetic_incident_rows
 JOIN "Incident" AS incident ON incident.id = incident_id;
+
+-- The reports that joined, as the API accepts them: less than 200 m away and while the incident was open.
+INSERT INTO "Report" (
+    id, incident_id, reporter_id, title, description, location, category_id, created_at
+)
+SELECT pg_temp.synthetic_uuidv7(joined_at, 'report-' || sequence_number || '-' || join_number),
+       incident_id, neighbour_id, title,
+       'Otro ciudadano avisa del mismo problema en este lugar.',
+       ST_SetSRID(ST_MakePoint(
+           longitude + (join_number - 2.5) * 0.0003,
+           latitude + (mod(sequence_number + join_number, 7) - 3) * 0.0002), 4326),
+       category_id, joined_at
+FROM (
+    SELECT rows.*, join_number, incident.title,
+           rows.created_at + (CASE WHEN rows.status_id IN (3, 6) THEN rows.updated_at ELSE generated_at END
+               - rows.created_at) * (join_number / (joined_reports + 1.0)) AS joined_at,
+           (mod(sequence_number / 11 + join_number, (SELECT count(*) FROM synthetic_incident_neighbours)) + 1)::integer
+               AS neighbour_number
+    FROM synthetic_incident_rows AS rows
+    CROSS JOIN LATERAL generate_series(1, joined_reports) AS joined(join_number)
+    JOIN "Incident" AS incident ON incident.id = rows.incident_id
+) AS joined_rows
+JOIN synthetic_incident_neighbours USING (neighbour_number);
 
 INSERT INTO "StatusChange" (
     id, incident_id, previous_status_id, new_status_id, changed_by_id, changed_at, note
