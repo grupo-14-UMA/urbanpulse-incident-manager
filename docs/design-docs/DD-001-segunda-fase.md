@@ -506,9 +506,9 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 
 **Publicador del outbox:**
 
-- Lee cada segundo lotes de hasta 100 eventos pendientes, en orden de `(occurred_at, id)`, y no espera entre lotes llenos y confirmados.
+- Lee cada segundo lotes de hasta 100 eventos pendientes, en orden de `(occurred_at, id)`, y no espera entre lotes llenos mientras el broker responda a todos sus eventos.
 - Marca `published_at` solo después de que el broker confirme la recepción (*publisher confirms*).
-- Un evento que el broker rechaza se reintenta en el ciclo siguiente y no detiene a los demás.
+- Un evento que el broker rechaza se reintenta en el ciclo siguiente y no detiene a los demás, aunque los rechazados llenen un lote.
 - Un evento que no recibe ninguna cola se marca como publicado y se muestra con una métrica y un `WARN`; se puede reenviar mientras se conserva.
 - Si el proceso se cae entre publicar y marcar, el evento se reenvía, y los consumidores lo descartan por ser duplicado.
 
