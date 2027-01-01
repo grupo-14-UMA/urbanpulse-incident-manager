@@ -4,7 +4,7 @@ Cómo se observa el comportamiento del backend de UrbanPulse. Los logs trazan ev
 
 ## Métricas
 
-Actuator sirve `health`, `info` y `prometheus` en el puerto de gestión 8081 por defecto (`MANAGEMENT_SERVER_PORT`). La aplicación sirve la API en 8080 y no publica allí los endpoints de Actuator; Compose tampoco publica el puerto de gestión. Al iniciar, Prometheus genera su configuración con el valor de `MANAGEMENT_SERVER_PORT` y consulta `backend:<puerto>/actuator/prometheus` cada 15 segundos. Si cambias el puerto en `.env`, recrea backend y Prometheus para que ambos usen el mismo valor.
+En el backend, Actuator sirve `health`, `info` y `prometheus` en el puerto de gestión 8081 por defecto (`MANAGEMENT_SERVER_PORT`). La aplicación sirve la API en 8080 y no publica allí los endpoints de Actuator; Compose tampoco publica el puerto de gestión. Al iniciar, Prometheus genera su configuración con el valor de `MANAGEMENT_SERVER_PORT` y consulta `backend:<puerto>/actuator/prometheus` cada 15 segundos. Si cambias el puerto en `.env`, recrea backend y Prometheus para que ambos usen el mismo valor.
 
 Arranca el entorno de observabilidad:
 
@@ -25,7 +25,7 @@ Prometheus está en `http://localhost:9090` y los objetivos de scrape en `/targe
 - Consultas (`pg_stat_statements`): `calls`, tiempo total y medio y filas por consulta normalizada (etiquetas `query_id` y `query`), para las 50 consultas con mayor tiempo total. Un segundo exporter (`postgres-exporter-statements`) las publica y Prometheus las consulta una vez por hora (`job="postgres-statements"`), mientras que el resto de métricas de PostgreSQL se consultan cada 15 segundos. El top cambia con el tiempo, así que las consultas que entran y salen crean series nuevas durante los 15 días de retención: como máximo 50 por hora, 18.050 identidades distintas (361 horas × 50) y unas 72.200 series con las cuatro métricas. Con un intervalo de una hora, una consulta instantánea suele devolver vacío (los datos caducan a los 5 minutos); usa `last_over_time(urbanpulse_stat_statements_total_time_ms[1h])` o un rango. El primer scrape tras arrancar Prometheus puede tardar hasta una hora.
 - Contenedores (cAdvisor): `container_cpu_usage_seconds_total`, `container_cpu_cfs_throttled_seconds_total` y memoria (`container_memory_working_set_bytes`) con `container_label_com_docker_compose_project` y `compose_service`; permite distinguir proyectos Compose simultáneos, comparar la CPU asignada y usada por `backend` y `db`, detectar throttling y observar presión de memoria. Publica también las métricas de red y disco del contenedor.
 
-Todas las métricas incluyen `application="urbanpulse-backend"`. Las series de las métricas HTTP y de repositorios crecen con rutas, métodos y estados observados, pero no con IDs, emails ni texto libre.
+Todas las métricas del backend incluyen `application="urbanpulse-backend"`. Las series de las métricas HTTP y de repositorios crecen con rutas, métodos y estados observados, pero no con IDs, emails ni texto libre.
 
 Los contadores de negocio son `reports_submitted_total` (etiqueta `newIncident`: `true` si el reporte creó su incidencia y `false` si se sumó a otra), `incidents_created_events_total` (`category`), `incidents_status_changes_total` (`from`, `to`), `incidents_photos_uploaded_total` y `auth_login_failures_total`. `photos_upload_total` cuenta cada foto enviada al almacenamiento por resultado (`result`: `stored`, `timeout`, `connection`, `http_<estado>`, `circuit_open`, `time_limit`, `interrupted`, `not_configured` o `error`) y `photos_upload_duration_seconds` mide cuánto tarda, reintentos incluidos. `photos_cleanup_total` cuenta los borrados de fotografías sin registro (`result`: `deleted` o `failed`). Resilience4j publica los reintentos (`resilience4j_retry_calls_total`) y el estado del *circuit breaker* (`resilience4j_circuitbreaker_state`) con `name="photoStorage"`, y el de la caché del dashboard con `name="dashboardCache"`. `dashboard_indicators_duration_seconds` mide cuánto tarda calcular los indicadores, sin contar los que salen de la caché. `dashboard_indicators_cache_total` cuenta las búsquedas por resultado (`result`: `hit`, `miss` o `error`): las peticiones simultáneas iguales suman una, y `error` incluye las que no se envían a Redis mientras el circuito está abierto y las escrituras fallidas. `outbox_pending` es el número de eventos que el broker no ha confirmado, contado cada 15 segundos aparte del scrape para que este responda aunque la base de datos no lo haga. `outbox_published_total` cuenta los confirmados; `outbox_publish_failures_total`, los intentos fallidos, así que un evento que falla dos veces suma dos; y `outbox_unroutable_total`, los confirmados que no recibió ninguna cola. Se usa `incidents_created_events_total` porque la versión actual del registro Prometheus de Micrometer reserva el sufijo `created` para su marca temporal de creación. Los cuatro primeros avanzan después de confirmar la transacción; los fallos de login no llevan etiquetas de usuario. Ninguna métrica HTTP usa IDs de incidencias como URI. La retención local de Prometheus es de 15 días y el receptor remote-write está habilitado para los generadores de carga.
 
@@ -37,7 +37,7 @@ Grafana carga los JSON versionados en `observability/grafana/dashboards/` median
 
 ### API
 
-El dashboard **UrbanPulse API** usa el método RED para responder qué endpoints concentran latencia, tráfico y errores. Agrupa las series por método HTTP y ruta de plantilla para separar, por ejemplo, `GET` y `POST /api/incidents`. La variable `uri` selecciona rutas de plantilla, nunca identificadores de incidencias. Muestra p50, p95 y p99 de `http_server_requests_seconds_bucket`, peticiones por segundo, porcentajes 4xx y 5xx, y disponibilidad del target Actuator con `up{job="urbanpulse-backend"}`. Ese estado verifica que Prometheus pueda consultar el endpoint de métricas. Blackbox Exporter consulta `/actuator/health` y publica `probe_success` (1 para HTTP 200, 0 para fallo) y `probe_http_status_code`; así el panel mide directamente el estado del health endpoint, aunque las peticiones del puerto de gestión no aparezcan en las métricas HTTP del backend. También grafica las tasas y los totales acumulados de incidencias creadas por categoría, cambios de estado, fotos subidas e inicios de sesión fallidos. El total conserva el primer evento de cada serie, que aún no produce una tasa calculable. La fila **Outbox** muestra los eventos pendientes, los publicados y los intentos fallidos por segundo, y el total de eventos sin cola: durante una caída de RabbitMQ suben los pendientes y los fallos, y al recuperarse los pendientes vuelven a cero.
+El dashboard **UrbanPulse API** usa el método RED para responder qué endpoints concentran latencia, tráfico y errores. Agrupa las series por método HTTP y ruta de plantilla para separar, por ejemplo, `GET` y `POST /api/incidents`. La variable `uri` selecciona rutas de plantilla, nunca identificadores de incidencias. Muestra p50, p95 y p99 de `http_server_requests_seconds_bucket`, peticiones por segundo, porcentajes 4xx y 5xx, y disponibilidad del target Actuator con `up{job="urbanpulse-backend"}`. Ese estado verifica que Prometheus pueda consultar el endpoint de métricas. Blackbox Exporter consulta `/actuator/health` y publica `probe_success` (1 para HTTP 200, 0 para fallo) y `probe_http_status_code`, con una serie por servicio (`instance`); así el panel mide directamente el estado del health endpoint, aunque las peticiones del puerto de gestión no aparezcan en las métricas HTTP del backend. También grafica las tasas y los totales acumulados de incidencias creadas por categoría, cambios de estado, fotos subidas e inicios de sesión fallidos. El total conserva el primer evento de cada serie, que aún no produce una tasa calculable. La fila **Outbox** muestra los eventos pendientes, los publicados y los intentos fallidos por segundo, y el total de eventos sin cola: durante una caída de RabbitMQ suben los pendientes y los fallos, y al recuperarse los pendientes vuelven a cero.
 
 ### Saturación
 
@@ -53,7 +53,21 @@ El dashboard **UrbanPulse k6 Run** responde cuánta carga genera el experimento 
 
 ### Dashboard de logs
 
-El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
+El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend y del servicio de contexto), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
+
+### Servicio de contexto
+
+Expone Actuator igual que el backend, siempre en el puerto 8081 en Compose y con la etiqueta `application="urbanpulse-context"`. Prometheus lo consulta cada 15 segundos en `context:8081` (`job="urbanpulse-context"`), y Blackbox Exporter, su health endpoint. Además de las métricas HTTP, de JVM y del pool, publica:
+
+| Métrica | Etiquetas | Qué mide |
+| --- | --- | --- |
+| `context.dataset.age.seconds` | `dataset` | Segundos desde la última recarga correcta; `NaN` si nunca se ha cargado |
+| `context.dataset.features` | `dataset` | Elementos cargados |
+| `context.dataset.refresh` | `dataset`, `result` (`success`, `failure`) | Recargas |
+| `events.consumed` | `type`, `service` | Eventos procesados |
+| `events.duplicates` | `service` | Eventos repetidos que se ignoran |
+| `events.failed` | `service`, `result` (`retried`, `dead_lettered`) | Intentos fallidos y eventos que pasan a la cola de fallidos |
+| `events.lag` | `service` | Tiempo desde que ocurre el evento hasta que se guarda el contexto |
 
 ## Logs
 
@@ -80,8 +94,8 @@ Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/e
 3. Mensajes y claves en inglés; las claves en camelCase.
 4. Toda llamada usa la API fluida de SLF4J: `log.atInfo().setMessage("Report submitted").addKeyValue("reportId", id).log();`. Nunca marcadores `{}`, concatenación ni `String.format`. La excepción, cuando se registra, va en `setCause(...)`.
 5. Niveles:
-   - `ERROR`: un fallo inesperado que el sistema no sabe tratar, siempre con la excepción.
-   - `WARN`: una petición rechazada con un 4xx, salvo los 401 por token ausente o inválido, o con un 503 porque no está disponible un servicio externo. También un fallo que el sistema sabe tratar y que no cambia la respuesta de ninguna petición, como arrancar sin credenciales o un borrado que se repetirá.
+   - `ERROR`: un fallo inesperado que el sistema no sabe tratar, siempre con la excepción. También un evento que pasa a la cola de fallidos.
+   - `WARN`: una petición rechazada con un 4xx, salvo los 401 por token ausente o inválido, o con un 503 porque no está disponible un servicio externo. También un fallo que el sistema sabe tratar y que no cambia la respuesta de ninguna petición, como arrancar sin credenciales, un borrado que se repetirá o un evento que se reintentará.
    - `INFO`: un evento de negocio que cambia el estado.
    - `DEBUG`: el rastro de cada petición y el detalle de diagnóstico.
    - `TRACE` no se usa.
@@ -98,7 +112,7 @@ Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/e
 - Las URLs firmadas de las fotos ni `CLOUDINARY_URL`.
 - `exception.getMessage()` en líneas `WARN`.
 
-Claves permitidas: `incidentId`, `reportId`, `newIncident`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `count`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado), `storageKey` (la clave de una foto, nunca su URL) y `reason`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
+Claves permitidas: `incidentId`, `reportId`, `newIncident`, `photoId`, `categoryId`, `userId`, `role`, `from`, `to`, `currentStatus`, `contentType`, `sizeBytes`, `count`, `method`, `path` (sin *query string*), `status`, `errorType` (nombre simple de la clase de la excepción), `fields` (los nombres de los campos inválidos, nunca sus valores), `email` (enmascarado), `storageKey` (la clave de una foto, nunca su URL) y `reason`. El servicio de contexto añade `eventId`, `attempt`, `dataset` y `features`. Las que puede añadir un rechazo como contexto están cerradas en `RequestLog.ContextKey`.
 
 La traza de una línea `ERROR` puede contener datos que venían en el mensaje de la excepción; por ejemplo, una violación de restricción de PostgreSQL incluye el valor en conflicto. Por eso el log del backend se trata como información sensible: no se comparte ni se pega en issues, PR o chats sin revisarlo antes.
 
@@ -129,6 +143,20 @@ Estas son todas las líneas que escribe el backend.
 | DEBUG | `RequestIdFilter` | `Request completed` | `method`, `path`, `status` |
 
 Una subida que falla por Cloudinary produce un `Request rejected` con estado 503 y el motivo en `reason`, con los mismos valores que `result` en `photos_upload_total`.
+
+El servicio de contexto escribe las mismas líneas de `RequestLog` y `RequestIdFilter`, y estas. Las de eventos llevan el `requestId` de la petición que originó el evento, el `eventId` y el `incidentId`:
+
+| Nivel | Dónde | `message` | Campos |
+| --- | --- | --- | --- |
+| INFO | `DatasetService` | `Dataset refreshed` | `dataset`, `features` |
+| WARN | `DatasetService` | `Dataset refresh failed` | `dataset`, `reason`, `errorType` |
+| WARN | `StartupAndNightlyJobs` | `Initial dataset load failed` | `errorType` |
+| INFO | `StartupAndNightlyJobs` | `Processed events purged` | `count` |
+| INFO | `ReportEventListener` | `Incident context stored` | — |
+| DEBUG | `ReportEventListener` | `Duplicate event ignored` | — |
+| WARN | `ReportEventListener` | `Event processing failed` | `attempt`, `errorType` |
+| WARN | `ReportEventListener` | `Event could not be dead-lettered` | `attempt`, `errorType` |
+| ERROR | `ReportEventListener` | `Event dead-lettered` | `attempt`, `errorType` y la excepción |
 
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
 
@@ -168,8 +196,8 @@ El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de l
 
 Con el perfil `observability`, Alloy lee por el socket de Docker la salida de los contenedores y la envía a Loki, que Grafana tiene como fuente de datos. El backend no sabe que existen: solo escribe por la salida estándar.
 
-- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `db`, `panel`, `rabbitmq`, `redis`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
-- **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
+- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `context`, `db`, `db-context`, `panel`, `rabbitmq`, `redis`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
+- **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend y del servicio de contexto, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
 - **Retención**: 7 días (`retention_period: 168h`, que aplica el compactor) en el volumen `loki_data`. La configuración está en `observability/loki/loki.yml`.
 - **Acceso**: Loki no tiene autenticación, así que no publica ningún puerto; se consulta desde Grafana, que exige iniciar sesión. Alloy monta el socket de Docker, que da control sobre Docker aunque el montaje sea de solo lectura: este perfil es para el entorno local.
 - **Datos sensibles**: los logs de `db` y el log de errores de Nginx son texto plano con formato propio. Pueden incluir valores de una sentencia SQL fallida, IPs o *query strings*, y se tratan con el mismo cuidado que las trazas `ERROR` del backend.

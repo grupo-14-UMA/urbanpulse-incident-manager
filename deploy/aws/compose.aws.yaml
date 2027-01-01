@@ -54,6 +54,35 @@ services:
       CLOUDINARY_URL: ${CLOUDINARY_URL:?Set CLOUDINARY_URL in the production .env file}
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration
 
+  db-context:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports: !reset []
+    environment:
+      POSTGRES_DB: ${CONTEXT_DB_NAME:?Set CONTEXT_DB_NAME in the production .env file}
+      POSTGRES_USER: ${CONTEXT_DB_USER:?Set CONTEXT_DB_USER in the production .env file}
+      POSTGRES_PASSWORD: ${CONTEXT_DB_PASSWORD:?Set CONTEXT_DB_PASSWORD in the production .env file}
+
+  context:
+    build: !reset null
+    image: urbanpulse-incident-manager-context:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}
+    pull_policy: never
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      CONTEXT_DB_NAME: ${CONTEXT_DB_NAME:?Set CONTEXT_DB_NAME in the production .env file}
+      CONTEXT_DB_USER: ${CONTEXT_DB_USER:?Set CONTEXT_DB_USER in the production .env file}
+      CONTEXT_DB_PASSWORD: ${CONTEXT_DB_PASSWORD:?Set CONTEXT_DB_PASSWORD in the production .env file}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the production .env file}
+
   panel:
     image: urbanpulse-incident-manager-panel:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}
     build: !reset null

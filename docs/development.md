@@ -32,10 +32,10 @@ Variables de `.env`:
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
-| `RABBITMQ_HOST` | Host del broker de eventos para el backend ejecutado fuera de Compose | `localhost` |
+| `RABBITMQ_HOST` | Host del broker de eventos para el backend y el servicio de contexto ejecutados fuera de Compose | `localhost` |
 | `RABBITMQ_USER` | Usuario local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
-| `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1`, que también usa el backend ejecutado fuera de Compose | `5672` |
+| `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1`, que también usan el backend y el servicio de contexto ejecutados fuera de Compose | `5672` |
 | `RABBITMQ_MANAGEMENT_PORT` | Puerto de la interfaz web de RabbitMQ en `127.0.0.1` | `15672` |
 | `REDIS_HOST` | Host de la caché para el backend ejecutado fuera de Compose | `localhost` |
 | `REDIS_PASSWORD` | Contraseña local de la caché | `urbanpulse` |
@@ -53,6 +53,10 @@ Variables de `.env`:
 | `GRAFANA_ADMIN_USER` | Usuario administrador local de Grafana | `admin` |
 | `GRAFANA_ADMIN_PASSWORD` | Contraseña administrador local de Grafana; valor predeterminado solo para desarrollo | `urbanpulse` |
 | `JWT_SECRET` | Secreto que firma los tokens de acceso, de al menos 32 bytes. Obligatorio | Valor solo para desarrollo en `.env.example` y Docker Compose |
+| `CONTEXT_DB_HOST`, `CONTEXT_DB_PORT` | Host y puerto de la base de datos del servicio de contexto ejecutado fuera de Compose; Compose la publica en ese puerto de `127.0.0.1` | `localhost`, `5434` |
+| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Nombre, usuario y contraseña de esa base de datos | `urbanpulse_context` |
+| `CONTEXT_RADIUS_METERS` | Radio en metros en el que un elemento urbano está cerca de una incidencia | `500` |
+| `CONTEXT_RETRY_DELAY` | Espera de un evento que falla antes de volver a intentarse. Si la cambias, borra la cola `context.reports.retry` | `30s` |
 
 El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
@@ -65,7 +69,7 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose inicia RabbitMQ y Redis junto con PostgreSQL. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que PostgreSQL acepte conexiones antes de iniciar el backend; no espera a RabbitMQ ni a Redis, porque el backend funciona sin ellos. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
+Compose inicia RabbitMQ y Redis junto con las dos bases de datos, la del backend y la del servicio de contexto. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ, porque los dos funcionan sin él, ni a Redis, que solo usa el backend y tampoco es imprescindible. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
 
@@ -141,6 +145,37 @@ curl -s -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"operador@urbanpulse.test","password":"urbanpulse-dev"}'
 ```
+
+## Servicio de contexto
+
+Docker Compose lo arranca con el resto. No publica su puerto: se usa a través de Nginx, con Swagger UI en `http://localhost:8081/swagger/context/`, que acepta el token de un operador obtenido del backend. Al arrancar descarga los conjuntos del portal de datos abiertos; sin conexión queda `healthy`, pero sin datos hasta la recarga de la noche o el siguiente reinicio.
+
+Mientras ninguna operación del backend registre eventos, se puede probar con uno insertado a mano en el *outbox*. Cada ejecución crea el contexto de una incidencia ficticia en el centro de Málaga y muestra su identificador:
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+INSERT INTO "OutboxEvent" ("id", "type", "version", "occurred_at", "incident_id", "actor_id", "actor_role", "payload")
+VALUES (gen_random_uuid(), 'ReportSubmitted', 1, now(), gen_random_uuid(), gen_random_uuid(), 'CITIZEN',
+        '{"newIncident": true, "latitude": 36.7213, "longitude": -4.4214}')
+RETURNING "incident_id";
+SQL
+```
+
+El resultado se consulta en `GET /api/context/incidents/{incidentId}`.
+
+Para ejecutarlo fuera de Docker con su base de datos y RabbitMQ en Docker:
+
+```bash
+docker compose stop context   # si no, los dos se reparten los eventos de la cola
+docker compose up -d --wait db-context rabbitmq
+cd src/context-service
+export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
+SERVER_PORT=8090 MANAGEMENT_SERVER_PORT=8091 ./mvnw spring-boot:run
+```
+
+Los puertos 8090 y 8091 evitan el choque con el backend y el panel. Swagger UI queda en `http://localhost:8090/swagger-ui.html`. Sin RabbitMQ funciona todo menos el cálculo de contextos nuevos.
+
+Usa un JDK 21 de Eclipse Temurin, como el de la imagen de Docker. El certificado del portal lo firma la FNMT, y algunos JDK, como el de Oracle, no incluyen esa autoridad: la recarga falla entonces con `SSLHandshakeException`.
 
 ## Aplicación móvil
 
@@ -237,6 +272,8 @@ cd src/backend
 ```
 
 Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, las del outbox además contra uno de RabbitMQ y las de los indicadores contra uno de Redis, así que solo necesitan Docker en marcha, no servicios locales. En las pruebas el publicador de eventos no se ejecuta solo: así no envían eventos al RabbitMQ de un Compose local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
+
+Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS y un RabbitMQ de Testcontainers y un portal simulado, así que no necesitan red.
 
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 

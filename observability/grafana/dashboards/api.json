@@ -647,7 +647,7 @@
           "expr": "probe_success{job=\"urbanpulse-health\"}",
           "format": "time_series",
           "instant": false,
-          "legendFormat": "Health probe success (1=UP)",
+          "legendFormat": "Health probe success (1=UP) {{instance}}",
           "range": true,
           "refId": "A"
         },
