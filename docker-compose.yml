@@ -22,6 +22,8 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.4.2-management
+    # RabbitMQ names its data directory after the hostname; keep it stable across container recreations.
+    hostname: rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?RABBITMQ_USER must be set}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?RABBITMQ_PASSWORD must be set}
@@ -30,10 +32,9 @@ services:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
-      - ./rabbitmq/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     mem_limit: 512m
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -127,8 +128,6 @@ services:
       - prometheus_data:/prometheus
     depends_on:
       backend:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
       blackbox-exporter:
         condition: service_started

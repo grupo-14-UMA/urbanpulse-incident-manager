@@ -360,7 +360,7 @@ El fichero `.env` no se versiona. Los valores por defecto solo sirven para el en
 
 ## Comprobaciones tras el despliegue
 
-- [ ] `docker compose ps` muestra `db` como `healthy`, `backend` y `panel` en marcha.
+- [ ] `docker compose ps` muestra `db`, `rabbitmq` y `redis` como `healthy`, y `backend` y `panel` en marcha.
 - [ ] El panel carga en `http://localhost:8081` y puede iniciar sesión y consultar la API.
 - [ ] El healthcheck de Compose consulta `/actuator/health` en el puerto de gestión del backend.
 - [ ] Si se activa el perfil `observability`, Prometheus carga en `http://localhost:9090` y su objetivo del backend aparece `UP` en `/targets`.

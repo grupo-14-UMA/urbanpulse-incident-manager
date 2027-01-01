@@ -66,11 +66,9 @@ _Evitar_: archivo (sin más), imagen (sin contexto)
 
 **Broker de eventos**:
 Sistema de mensajería que recibe eventos de un publicador y los distribuye a los consumidores correspondientes.
-_Evitar_: caché de eventos
 
 **Caché**:
 Almacenamiento temporal de datos que pueden volver a obtenerse, para reducir el coste o la latencia de las lecturas repetidas.
-_Evitar_: base de datos de eventos
 
 ### Actores
 

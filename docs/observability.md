@@ -12,6 +12,8 @@ Arranca el entorno de observabilidad:
 docker compose --profile observability up -d --build --wait
 ```
 
+Los scripts de carga usan puertos de host separados para evitar conflictos con el entorno local: RabbitMQ AMQP `25672`, RabbitMQ Management `25673` y Redis `26379`.
+
 Prometheus está en `http://localhost:9090` y los objetivos de scrape en `/targets`. Grafana está en `http://localhost:3000` (configurable con `GRAFANA_PORT`). Inicia sesión con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD`; los valores de desarrollo de `.env.example` son `admin` y `urbanpulse`. El acceso anónimo y el registro de cuentas están desactivados. La serie `http_server_requests_seconds_bucket` mide latencia HTTP y usa las etiquetas de baja cardinalidad `uri` (ruta de plantilla), `method` y `status`; permite calcular p50/p95/p99 con `histogram_quantile`. Los histogramas Spring Data (`spring_data_repository_invocations_seconds_bucket`, etiquetas `repository`, `method` y `state`) separan el tiempo dentro del repositorio del tiempo total de la petición. Se publican:
 
 - JVM: memoria usada, comprometida y máxima; pausas y actividad de GC; número y estado de hilos. Responde si la latencia o los fallos coinciden con presión de memoria, pausas de recolección o saturación de hilos.
@@ -162,7 +164,7 @@ El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de l
 
 Con el perfil `observability`, Alloy lee por el socket de Docker la salida de los contenedores y la envía a Loki, que Grafana tiene como fuente de datos. El backend no sabe que existen: solo escribe por la salida estándar.
 
-- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `db`, `panel`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
+- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `db`, `panel`, `rabbitmq`, `redis`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
 - **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
 - **Retención**: 7 días (`retention_period: 168h`, que aplica el compactor) en el volumen `loki_data`. La configuración está en `observability/loki/loki.yml`.
 - **Acceso**: Loki no tiene autenticación, así que no publica ningún puerto; se consulta desde Grafana, que exige iniciar sesión. Alloy monta el socket de Docker, que da control sobre Docker aunque el montaje sea de solo lectura: este perfil es para el entorno local.
