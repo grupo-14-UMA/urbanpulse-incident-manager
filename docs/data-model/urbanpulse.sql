@@ -124,6 +124,19 @@ CREATE TABLE "UnconfirmedPhoto" (
   "delete_after" timestamptz NOT NULL
 );
 
+CREATE TABLE "OutboxEvent" (
+  "id" uuid PRIMARY KEY,
+  "type" varchar(64) NOT NULL,
+  "version" smallint NOT NULL,
+  "occurred_at" timestamptz NOT NULL,
+  "incident_id" uuid,
+  "request_id" varchar(64),
+  "actor_id" uuid NOT NULL,
+  "actor_role" varchar(32) NOT NULL,
+  "payload" jsonb NOT NULL,
+  "published_at" timestamptz
+);
+
 CREATE TABLE "Assignment" (
   "id" integer PRIMARY KEY,
   "incident_id" uuid,
@@ -282,6 +295,12 @@ CREATE INDEX "idx_attachment_incident_id_id"
 
 CREATE INDEX "idx_unconfirmed_photo_delete_after"
   ON "UnconfirmedPhoto" ("delete_after");
+
+CREATE INDEX "idx_outbox_event_pending"
+  ON "OutboxEvent" ("occurred_at", "id") WHERE "published_at" IS NULL;
+
+CREATE INDEX "idx_outbox_event_published_at"
+  ON "OutboxEvent" ("published_at") WHERE "published_at" IS NOT NULL;
 
 CREATE INDEX "idx_incident_active_assignee_created_at"
   ON "Incident" ("assignee_id", "created_at" DESC, "id" DESC)
