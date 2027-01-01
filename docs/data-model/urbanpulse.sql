@@ -79,8 +79,12 @@ CREATE TABLE "Incident" (
   "urban_asset_id" integer,
   "urban_context_id" integer,
   "created_at" timestamptz NOT NULL,
-  "updated_at" timestamptz NOT NULL
+  "updated_at" timestamptz NOT NULL,
+  "resolved_at" timestamptz
 );
+
+COMMENT ON COLUMN "Incident"."resolved_at" IS
+  'When the incident was resolved. Null in any other status.';
 
 COMMENT ON COLUMN "Incident"."status_id" IS
   'References Status.';
@@ -255,7 +259,8 @@ CREATE INDEX "idx_incident_location_open_gist"
   WHERE "status_id" IN (1, 2, 4, 5);
 
 CREATE INDEX "idx_incident_created_at_id"
-  ON "Incident" ("created_at" DESC, "id" DESC);
+  ON "Incident" ("created_at" DESC, "id" DESC)
+  INCLUDE ("status_id", "category_id", "priority");
 
 CREATE INDEX "idx_incident_status_created_at_id"
   ON "Incident" ("status_id", "created_at" DESC, "id" DESC);
@@ -276,7 +281,8 @@ CREATE INDEX "idx_attachment_report_id_id"
   ON "Attachment" ("report_id", "id");
 
 CREATE INDEX "idx_incident_assignee_created_at_id"
-  ON "Incident" ("assignee_id", "created_at" DESC, "id" DESC);
+  ON "Incident" ("assignee_id", "created_at" DESC, "id" DESC)
+  INCLUDE ("status_id", "category_id", "priority");
 
 CREATE INDEX "idx_incident_priority_rank_created_at_id"
   ON "Incident" ("priority_rank_desc" DESC, "created_at" DESC, "id" DESC);
@@ -301,6 +307,16 @@ CREATE INDEX "idx_outbox_event_pending"
 
 CREATE INDEX "idx_outbox_event_published_at"
   ON "OutboxEvent" ("published_at") WHERE "published_at" IS NOT NULL;
+
+CREATE INDEX "idx_incident_resolved_at"
+  ON "Incident" ("resolved_at")
+  INCLUDE ("created_at", "category_id", "priority")
+  WHERE "resolved_at" IS NOT NULL;
+
+CREATE INDEX "idx_incident_assignee_resolved_at"
+  ON "Incident" ("assignee_id", "resolved_at")
+  INCLUDE ("created_at", "category_id", "priority")
+  WHERE "resolved_at" IS NOT NULL;
 
 CREATE INDEX "idx_incident_active_assignee_created_at"
   ON "Incident" ("assignee_id", "created_at" DESC, "id" DESC)

@@ -189,7 +189,7 @@ JOIN clusters AS cluster USING (cluster_number);
 
 INSERT INTO "Incident" (
     id, title, description, category_id, location, status_id, created_at, updated_at,
-    priority, priority_justification, assignee_id, version
+    priority, priority_justification, assignee_id, version, resolved_at
 )
 SELECT incident_id,
        CASE
@@ -216,7 +216,8 @@ SELECT incident_id,
        priority,
        priority_justification,
        assignee_id,
-       version
+       version,
+       CASE WHEN status_id = 6 THEN updated_at END
 FROM synthetic_incident_rows;
 
 INSERT INTO "Report" (
