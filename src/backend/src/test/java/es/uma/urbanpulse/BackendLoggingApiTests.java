@@ -18,7 +18,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 import es.uma.urbanpulse.api.RequestIdFilter;
-import es.uma.urbanpulse.incident.api.IncidentResponse;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -34,14 +33,14 @@ class BackendLoggingApiTests {
 
 	@Test
 	void creatingAnIncidentLogsOneLineWithItsIdsAndNoFreeText(CapturedOutput output) {
-		IncidentResponse created = this.client.post()
-			.uri("/api/incidents")
+		es.uma.urbanpulse.report.api.ReportResponse created = this.client.post()
+			.uri("/api/reports")
 			.header("Authorization", bearer(TestAccounts.newCitizen(this.client)))
 			.body(Map.of("title", TITLE, "description", DESCRIPTION, "latitude", 36.7196, "longitude", -4.4216))
 			.exchange()
 			.expectStatus()
 			.isCreated()
-			.expectBody(IncidentResponse.class)
+			.expectBody(es.uma.urbanpulse.report.api.ReportResponse.class)
 			.returnResult()
 			.getResponseBody();
 
@@ -50,7 +49,7 @@ class BackendLoggingApiTests {
 			.singleElement()
 			.satisfies(line -> {
 				assertThat(LogLines.level(line)).isEqualTo("INFO");
-				assertThat(line.get("incidentId").asText()).isEqualTo(created.id().toString());
+				assertThat(line.get("incidentId").asText()).isEqualTo(created.incidentId().toString());
 				assertThat(line.has("categoryId")).isTrue();
 				assertThat(line.has("userId")).isTrue();
 			});
@@ -67,7 +66,7 @@ class BackendLoggingApiTests {
 				assertThat(LogLines.level(line)).isEqualTo("WARN");
 				assertThat(line.get("status").asInt()).isEqualTo(400);
 				assertThat(line.get("method").asString()).isEqualTo("POST");
-				assertThat(line.get("path").asString()).isEqualTo("/api/incidents");
+			assertThat(line.get("path").asString()).isEqualTo("/api/reports");
 				assertThat(line.get("errorType").asString()).isEqualTo("MethodArgumentNotValidException");
 				assertThat(line.get("userId").isString()).isTrue();
 				assertThat(line.get("role").asString()).isEqualTo("CITIZEN");
@@ -169,7 +168,7 @@ class BackendLoggingApiTests {
 
 	private RestTestClient.ResponseSpec createWithoutTitle(String requestId) {
 		RestTestClient.RequestBodySpec request = this.client.post()
-			.uri("/api/incidents")
+			.uri("/api/reports")
 			.header("Authorization", bearer(TestAccounts.newCitizen(this.client)));
 		if (requestId != null) {
 			request = request.header(RequestIdFilter.HEADER, requestId);

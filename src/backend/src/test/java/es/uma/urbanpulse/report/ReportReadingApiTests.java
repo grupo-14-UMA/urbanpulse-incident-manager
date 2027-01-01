@@ -167,7 +167,7 @@ class ReportReadingApiTests {
 			.jsonPath("$.description").isEqualTo(own)
 			.jsonPath("$.reportCount").isEqualTo(2);
 		this.reports.get(this.luis, "/api/incidents/" + id + "/history").expectStatus().isOk();
-		for (String list : List.of("/api/incidents", "/api/incidents/mine", map)) {
+		for (String list : List.of("/api/incidents", map)) {
 			this.reports.get(this.luis, list).expectStatus().isOk().expectBody()
 				.jsonPath("$.incidents.length()").isEqualTo(1)
 				.jsonPath("$.incidents[0].id").isEqualTo(id)
@@ -257,14 +257,12 @@ class ReportReadingApiTests {
 			.isEqualTo("No se pueden adjuntar más de 3 fotografías a una incidencia.");
 	}
 
-	/** What the current mobile app does, until #209. */
 	@Test
-	void photosSentByACitizenToTheIncidentGoToTheirReport() {
-		upload("/api/incidents/" + this.anas.incidentId() + "/photos", this.luis, 2).expectStatus().isCreated();
-
+	void aCitizenCanOnlyUploadPhotosToTheirReportEndpoint() {
+		upload("/api/incidents/" + this.anas.incidentId() + "/photos", this.luis, 1).expectStatus().isForbidden();
+		upload("/api/reports/" + this.luiss.id() + "/photos", this.luis, 2).expectStatus().isCreated();
 		this.reports.get(this.luis, "/api/reports/" + this.luiss.id()).expectBody()
 			.jsonPath("$.photos.length()").isEqualTo(2);
-		upload("/api/reports/" + this.luiss.id() + "/photos", this.luis, 2).expectStatus().isBadRequest();
 	}
 
 	@Test

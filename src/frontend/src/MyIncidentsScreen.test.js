@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'test-renderer';
 
 import MyIncidentsScreen from '../app/incidents/mine';
-import { getMyIncidents } from './api';
+import { getMyReports } from './api';
 
 let mockFocused;
 
@@ -44,11 +44,11 @@ jest.mock('./AuthContext', () => ({
 jest.mock('./IncidentCard', () => ({ IncidentCard: ({ incident }) => <div>{incident.title}</div> }));
 jest.mock('./api', () => ({
   canRetryRead: () => true,
-  getMyIncidents: jest.fn(),
+  getMyReports: jest.fn(),
 }));
 
-const firstPage = { page: 0, hasMore: true, incidents: [{ id: 1, title: 'Farola' }] };
-const secondPage = { page: 1, hasMore: false, incidents: [{ id: 2, title: 'Bache' }] };
+const firstPage = { page: 0, hasMore: true, reports: [{ id: 1, title: 'Farola' }] };
+const secondPage = { page: 1, hasMore: false, reports: [{ id: 2, title: 'Bache' }] };
 const loadError = Object.assign(new Error('No hay conexión.'), { kind: 'connection' });
 
 describe('Mis incidencias', () => {
@@ -56,7 +56,7 @@ describe('Mis incidencias', () => {
 
   beforeEach(() => {
     mockFocused = true;
-    getMyIncidents.mockReset();
+    getMyReports.mockReset();
     root = createRoot();
   });
 
@@ -81,7 +81,7 @@ describe('Mis incidencias', () => {
   }
 
   test('keeps existing cards on append and refresh failures and retries the failed page', async () => {
-    getMyIncidents
+    getMyReports
       .mockResolvedValueOnce(firstPage)
       .mockRejectedValueOnce(loadError)
       .mockResolvedValueOnce(secondPage)
@@ -94,7 +94,7 @@ describe('Mis incidencias', () => {
     expect(visibleText()).toContain('No hay conexión.');
 
     await press('Reintentar');
-    expect(getMyIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+    expect(getMyReports).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
     expect(visibleText()).toContain('Bache');
 
     mockFocused = false;
@@ -106,21 +106,21 @@ describe('Mis incidencias', () => {
     expect(visibleText()).toContain('No hay conexión.');
 
     await press('Reintentar');
-    expect(getMyIncidents).toHaveBeenLastCalledWith(expect.objectContaining({ page: 0 }));
+    expect(getMyReports).toHaveBeenLastCalledWith(expect.objectContaining({ page: 0 }));
     expect(visibleText()).toContain('Farola');
     expect(visibleText()).not.toContain('Bache');
   });
 
   test('ignores a page that completes after a new focus refresh', async () => {
     let finishAppend;
-    getMyIncidents
+    getMyReports
       .mockResolvedValueOnce(firstPage)
       .mockImplementationOnce(() => new Promise((resolve) => { finishAppend = resolve; }))
       .mockResolvedValueOnce(firstPage);
 
     await render();
     await press('Cargar más incidencias');
-    const { signal } = getMyIncidents.mock.calls[1][0];
+    const { signal } = getMyReports.mock.calls[1][0];
     mockFocused = false;
     await render();
     mockFocused = true;

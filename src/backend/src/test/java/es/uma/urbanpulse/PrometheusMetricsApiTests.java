@@ -55,16 +55,16 @@ class PrometheusMetricsApiTests {
 			.build(), HttpResponse.BodyHandlers.ofString());
 		assertThat(registration.statusCode()).isEqualTo(201);
 		String token = new ObjectMapper().readTree(registration.body()).get("token").asText();
-		HttpResponse<String> createdIncident = client.send(HttpRequest.newBuilder()
-			.uri(URI.create("http://localhost:" + this.serverPort + "/api/incidents"))
+		HttpResponse<String> createdReport = client.send(HttpRequest.newBuilder()
+			.uri(URI.create("http://localhost:" + this.serverPort + "/api/reports"))
 			.header("Authorization", "Bearer " + token)
 			.header("Content-Type", "application/json")
 			.POST(HttpRequest.BodyPublishers.ofString("""
 				{"title":"Metrics test","description":"Metrics test incident","latitude":36.72,"longitude":-4.42}
 				"""))
 			.build(), HttpResponse.BodyHandlers.ofString());
-		assertThat(createdIncident.statusCode()).isEqualTo(201);
-		String incidentId = new ObjectMapper().readTree(createdIncident.body()).get("id").asText();
+		assertThat(createdReport.statusCode()).isEqualTo(201);
+		String incidentId = new ObjectMapper().readTree(createdReport.body()).get("incidentId").asText();
 		HttpResponse<String> detail = client.send(HttpRequest.newBuilder()
 			.uri(URI.create("http://localhost:" + this.serverPort + "/api/incidents/" + incidentId))
 			.header("Authorization", "Bearer " + token)

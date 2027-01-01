@@ -15,14 +15,16 @@ import {
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { createIncident, getCategories, uploadIncidentPhoto } from '../../src/api';
+import { getCategories, getNearbyIncidents, submitReport, uploadReportPhoto } from '../../src/api';
+import { statusLabel } from '../../src/labels';
 import {
   MAX_INCIDENT_PHOTOS,
   addPickedPhoto,
   pickPhotoFromCamera,
   pickPhotoFromGallery,
   removePhotoAt,
-  submitIncidentWithPhotos,
+  createReportId,
+  submitReportWithPhotos,
 } from '../../src/incidentPhotos';
 import {
   MALAGA_REGION,
@@ -79,6 +81,7 @@ function NewIncidentForm() {
   const sendingRef = useRef(false);
   const mapReadyRef = useRef(false);
   const pendingRegionRef = useRef(null);
+  const reportIdRef = useRef(createReportId());
   // Set once the citizen taps or drags, so a late GPS fix never overrides them.
   const placedByHandRef = useRef(false);
 
@@ -88,7 +91,12 @@ function NewIncidentForm() {
   const [location, setLocation] = useState(null);
   const [photos, setPhotos] = useState([]);
   const [photoMessage, setPhotoMessage] = useState(null);
-  const [createdIncident, setCreatedIncident] = useState(null);
+  const [submittedReport, setSubmittedReport] = useState(null);
+  const [nearby, setNearby] = useState(null);
+  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
+  const [submitAsNew, setSubmitAsNew] = useState(false);
+  const [closedIncident, setClosedIncident] = useState(false);
+  const [submissionAttempted, setSubmissionAttempted] = useState(false);
 
   const { status: categoriesState, data: categories = [], error: categoriesError, reload: reloadCategories } = useLoad(getCategories);
   const [locating, setLocating] = useState(true);
@@ -145,7 +153,7 @@ function NewIncidentForm() {
     }
   }
 
-  const incidentLocked = sending || createdIncident !== null;
+  const incidentLocked = sending || submittedReport !== null || submissionAttempted;
 
   function placeByHand(coordinate) {
     if (incidentLocked) {
@@ -153,6 +161,10 @@ function NewIncidentForm() {
     }
     placedByHandRef.current = true;
     setLocation(coordinate);
+    setNearby(null);
+    setSelectedIncidentId(null);
+    setSubmitAsNew(false);
+    setClosedIncident(false);
   }
 
   async function handlePickPhoto(source) {
@@ -186,34 +198,52 @@ function NewIncidentForm() {
   const form = { title, description, location };
   const errors = attemptedSubmit ? validateIncident(form) : {};
 
-  async function handleSubmit() {
+  async function handleSubmit({ incidentId = selectedIncidentId, forceNew = submitAsNew } = {}) {
     if (sendingRef.current) {
       return;
     }
     setAttemptedSubmit(true);
-    if (!createdIncident && !isValid(validateIncident(form))) {
+    if (!submittedReport && !isValid(validateIncident(form))) {
       return;
     }
 
     sendingRef.current = true;
     setSending(true);
     setSubmitError(null);
+    if (!submittedReport && !incidentId && !forceNew) {
+      try {
+        const matches = await getNearbyIncidents(location);
+        setNearby(matches);
+        if (matches.length > 0) {
+          sendingRef.current = false;
+          setSending(false);
+          return;
+        }
+      } catch {
+        // Nearby results are advisory; a failed search must not block a new report.
+      }
+      setSubmitAsNew(true);
+    }
+
+    setSubmissionAttempted(true);
     try {
-      const result = await submitIncidentWithPhotos({
-        createdIncident,
-        incidentDraft: {
+      const result = await submitReportWithPhotos({
+        submittedReport,
+        reportDraft: {
+          id: reportIdRef.current,
           title: title.trim(),
           description: description.trim(),
           latitude: location.latitude,
           longitude: location.longitude,
           categoryId,
+          ...(incidentId ? { incidentId } : {}),
         },
         photos,
-        createIncidentFn: createIncident,
-        uploadPhotoFn: uploadIncidentPhoto,
+        submitReportFn: submitReport,
+        uploadPhotoFn: uploadReportPhoto,
       });
       if (!result.ok) {
-        setCreatedIncident(result.incident);
+        setSubmittedReport(result.report);
         setPhotos(result.photos);
         setSubmitError(result.errorMessage);
         sendingRef.current = false;
@@ -223,7 +253,13 @@ function NewIncidentForm() {
       sendingRef.current = false;
       router.back();
     } catch (error) {
-      setSubmitError(error?.message || 'No se pudo enviar la incidencia. Inténtalo de nuevo.');
+      if (error?.status === 409 && incidentId) {
+        setClosedIncident(true);
+        setSelectedIncidentId(null);
+        setSubmitError('Esta incidencia se ha cerrado mientras escribías. Puedes registrar un nuevo reporte con el texto y las fotos que ya tienes.');
+      } else {
+        setSubmitError(error?.message || 'No se pudo enviar el reporte. Inténtalo de nuevo.');
+      }
       sendingRef.current = false;
       setSending(false);
     }
@@ -419,9 +455,39 @@ function NewIncidentForm() {
         </View>
       )}
 
-      {createdIncident && (
+      {nearby && !submittedReport && !submitAsNew && (
+        <View style={styles.nearbyPanel}>
+          <Text style={styles.nearbyTitle}>Incidencias abiertas a 200 m</Text>
+          {nearby.map((incident) => (
+            <View key={incident.id} style={styles.nearbyItem}>
+              <Text style={styles.nearbyItemTitle}>{incident.title}</Text>
+              <Text style={styles.nearbyMeta}>{incident.categoryName || 'Sin categoría'} · {statusLabel(incident.status)} · {incident.reportCount} reportes</Text>
+              {incident.reportedByMe ? (
+                <Pressable onPress={() => router.push(`/reports/${incident.ownReportId}`)} accessibilityRole="button">
+                  <Text style={styles.nearbyAction}>Ya has avisado de esto · Ver incidencia</Text>
+                </Pressable>
+              ) : (
+                <Pressable onPress={() => { setSelectedIncidentId(incident.id); handleSubmit({ incidentId: incident.id }); }} accessibilityRole="button">
+                  <Text style={styles.nearbyAction}>Es el mismo problema</Text>
+                </Pressable>
+              )}
+            </View>
+          ))}
+          <Pressable onPress={() => { setSelectedIncidentId(null); setSubmitAsNew(true); handleSubmit({ forceNew: true }); }} accessibilityRole="button">
+            <Text style={styles.nearbyAction}>Continuar con un reporte nuevo</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {closedIncident && (
+        <Pressable onPress={() => { setSubmitAsNew(true); handleSubmit({ forceNew: true }); }} accessibilityRole="button">
+          <Text style={styles.nearbyAction}>Registrar un nuevo reporte</Text>
+        </Pressable>
+      )}
+
+      {submittedReport && (
         <Text style={styles.savedNotice}>
-          La incidencia ya se ha registrado. Puedes quitar o cambiar la foto con error y reintentar, o continuar sin añadir más fotos.
+          El reporte ya se ha guardado. Puedes reintentar la subida de las fotos pendientes o continuar sin ellas.
         </Text>
       )}
 
@@ -441,16 +507,16 @@ function NewIncidentForm() {
           <ActivityIndicator color="#fff" />
         ) : (
           <Text style={styles.submitButtonText}>
-            {createdIncident
+            {submittedReport
               ? photos.some((photo) => !photo.uploaded)
                 ? 'Reintentar subida de fotos'
                 : 'Finalizar'
-              : 'Enviar incidencia'}
+              : 'Enviar reporte'}
           </Text>
         )}
       </Pressable>
 
-      {createdIncident && !sending && (
+      {submittedReport && !sending && (
         <Pressable
           style={({ pressed }) => [
             styles.secondaryButton,
@@ -661,6 +727,37 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primarySoft,
     color: COLORS.text,
     fontSize: 13,
+  },
+  nearbyPanel: {
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 8,
+    backgroundColor: COLORS.primarySoft,
+  },
+  nearbyTitle: {
+    color: COLORS.text,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  nearbyItem: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 8,
+    backgroundColor: COLORS.surface,
+  },
+  nearbyItemTitle: {
+    color: COLORS.text,
+    fontWeight: '600',
+  },
+  nearbyMeta: {
+    marginTop: 4,
+    color: COLORS.textMuted,
+    fontSize: 13,
+  },
+  nearbyAction: {
+    marginTop: 8,
+    color: COLORS.primary,
+    fontWeight: '700',
   },
   submitError: {
     marginTop: 16,

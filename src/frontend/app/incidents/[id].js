@@ -252,7 +252,7 @@ function IncidentDetailContent({ id, session }) {
         <Text style={styles.value}>Esta incidencia todavía no tiene fotos.</Text>
       )}
 
-      {ownPhotoCount < MAX_INCIDENT_PHOTOS && (
+      {canWork && ownPhotoCount < MAX_INCIDENT_PHOTOS && (
         <View style={styles.addPhotoSection}>
           <Text style={styles.value}>Añade una foto para completar la incidencia ({ownPhotoCount}/{MAX_INCIDENT_PHOTOS}).</Text>
           <View style={styles.photoActions}>

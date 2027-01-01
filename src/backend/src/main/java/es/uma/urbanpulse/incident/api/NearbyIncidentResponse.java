@@ -21,5 +21,7 @@ public record NearbyIncidentResponse(
 		@Schema(description = "Longitud redondeada a 4 decimales.", example = "-4.4216")
 		double longitude,
 		@Schema(description = "Indica si el ciudadano ya tiene un reporte en ella.")
-		boolean reportedByMe) {
+		boolean reportedByMe,
+		@Schema(description = "Identificador del reporte propio, solo presente si reportedByMe es true.", nullable = true)
+		UUID ownReportId) {
 }

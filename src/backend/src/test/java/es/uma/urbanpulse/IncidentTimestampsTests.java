@@ -36,7 +36,7 @@ class IncidentTimestampsTests {
 		String authorization = bearer(newCitizen(this.client));
 
 		Map<String, Object> created = this.client.post()
-			.uri("/api/incidents")
+			.uri("/api/reports")
 			.header("Authorization", authorization)
 			.contentType(MediaType.APPLICATION_JSON)
 			.body(Map.of("title", "Farola fundida", "description", "Lleva varias noches apagada.", "latitude",
@@ -53,7 +53,7 @@ class IncidentTimestampsTests {
 		assertThat(createdAt).asString().matches(UTC_INSTANT_WITH_MILLIS);
 
 		Map<String, Object> found = this.client.get()
-			.uri("/api/incidents/{id}", created.get("id"))
+			.uri("/api/incidents/{id}", created.get("incidentId"))
 			.header("Authorization", authorization)
 			.exchange()
 			.expectStatus()
@@ -75,7 +75,7 @@ class IncidentTimestampsTests {
 			.returnResult()
 			.getResponseBody();
 
-		assertThat(listed.incidents()).filteredOn((incident) -> incident.id().toString().equals(created.get("id")))
+		assertThat(listed.incidents()).filteredOn((incident) -> incident.id().toString().equals(created.get("incidentId")))
 			.singleElement()
 			.extracting(IncidentResponse::createdAt)
 			.isEqualTo(Instant.parse(createdAt.toString()));

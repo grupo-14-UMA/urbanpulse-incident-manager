@@ -66,7 +66,7 @@ class NearbyIncidentApiTests {
 		String json = nearby(this.luis);
 
 		assertThat(JsonPath.<Map<String, Object>>read(json, "$[0]")).containsOnlyKeys("id", "title", "categoryId",
-				"categoryName", "status", "reportCount", "latitude", "longitude", "reportedByMe");
+				"categoryName", "status", "reportCount", "latitude", "longitude", "reportedByMe", "ownReportId");
 		assertThat(JsonPath.<String>read(json, "$[0].id")).isEqualTo(id.toString());
 		assertThat(JsonPath.<String>read(json, "$[0].status")).isEqualTo("REPORTED");
 		assertThat(JsonPath.<Integer>read(json, "$[0].categoryId")).isEqualTo(1);
@@ -79,9 +79,10 @@ class NearbyIncidentApiTests {
 
 	@Test
 	void marksTheIncidentsTheCitizenAlreadyReported() {
-		this.reports.submitted(this.ana, this.reports.draft("Bache"));
+		ReportDriver.Sent own = this.reports.submitted(this.ana, this.reports.draft("Bache"));
 
 		assertThat(JsonPath.<Boolean>read(nearby(this.ana), "$[0].reportedByMe")).isTrue();
+		assertThat(JsonPath.<String>read(nearby(this.ana), "$[0].ownReportId")).isEqualTo(own.id().toString());
 		assertThat(JsonPath.<Boolean>read(nearby(this.luis), "$[0].reportedByMe")).isFalse();
 	}
 

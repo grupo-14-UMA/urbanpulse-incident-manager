@@ -5,11 +5,12 @@ import {
   GALLERY_PERMISSION_DENIED_MESSAGE,
   MAX_INCIDENT_PHOTOS,
   addPickedPhoto,
+  createReportId,
   photosOfRole,
   pickPhotoFromCamera,
   pickPhotoFromGallery,
   removePhotoAt,
-  submitIncidentWithPhotos,
+  submitReportWithPhotos,
 } from './incidentPhotos';
 
 jest.mock('expo-image-manipulator', () => ({
@@ -32,6 +33,12 @@ jest.mock('expo-file-system', () => ({
 }));
 
 describe('incidentPhotos helper', () => {
+  test('generates a time-ordered UUIDv7 report id', () => {
+    expect(createReportId(0x019b5c3e7a10, () => 0.5)).toMatch(
+      /^019b5c3e-7a10-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+  });
+
   test('picks a photo from camera or gallery and caps the list at 3 photos', async () => {
     const mockPicker = {
       requestCameraPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted' }),
@@ -134,25 +141,25 @@ describe('incidentPhotos helper', () => {
   });
 
   test('creates the incident and uploads 0 to 3 photos in order', async () => {
-    const createIncidentFn = jest.fn().mockResolvedValue({ id: 99, title: 'Bache' });
+    const submitReportFn = jest.fn().mockResolvedValue({ id: 99, title: 'Bache' });
     const uploadPhotoFn = jest.fn().mockResolvedValue({ id: 1, url: '/api/incidents/99/photos/1' });
 
-    const withoutPhotos = await submitIncidentWithPhotos({
-      incidentDraft: { title: 'Bache', description: 'Hondo', latitude: 36.72, longitude: -4.42 },
+    const withoutPhotos = await submitReportWithPhotos({
+      reportDraft: { title: 'Bache', description: 'Hondo', latitude: 36.72, longitude: -4.42 },
       photos: [],
-      createIncidentFn,
+      submitReportFn,
       uploadPhotoFn,
     });
     expect(withoutPhotos.ok).toBe(true);
     expect(uploadPhotoFn).not.toHaveBeenCalled();
 
-    const withPhotos = await submitIncidentWithPhotos({
-      incidentDraft: { title: 'Bache', description: 'Hondo', latitude: 36.72, longitude: -4.42 },
+    const withPhotos = await submitReportWithPhotos({
+      reportDraft: { title: 'Bache', description: 'Hondo', latitude: 36.72, longitude: -4.42 },
       photos: [
         { uri: 'file:///1.jpg', uploaded: false, error: null },
         { uri: 'file:///2.png', uploaded: false, error: null },
       ],
-      createIncidentFn,
+      submitReportFn,
       uploadPhotoFn,
     });
 
@@ -161,26 +168,39 @@ describe('incidentPhotos helper', () => {
     expect(withPhotos.photos.every((photo) => photo.uploaded)).toBe(true);
   });
 
+  test('retries a report with the same client id after a network failure', async () => {
+    const reportDraft = { id: '019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc', title: 'Bache' };
+    const submitReportFn = jest.fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ id: reportDraft.id, incidentId: 'incident-1' });
+    const args = { reportDraft, photos: [], submitReportFn, uploadPhotoFn: jest.fn() };
+
+    await expect(submitReportWithPhotos(args)).rejects.toThrow('offline');
+    await expect(submitReportWithPhotos(args)).resolves.toMatchObject({ ok: true, report: { id: reportDraft.id } });
+    expect(submitReportFn).toHaveBeenNthCalledWith(1, reportDraft);
+    expect(submitReportFn).toHaveBeenNthCalledWith(2, reportDraft);
+  });
+
   test('preserves the created incident when a photo is rejected and skips already uploaded photos on retry', async () => {
-    const createIncidentFn = jest.fn().mockResolvedValue({ id: 105, title: 'Farola' });
+    const submitReportFn = jest.fn().mockResolvedValue({ id: 105, title: 'Farola' });
     const uploadPhotoFn = jest
       .fn()
       .mockResolvedValueOnce({ id: 1, url: '/api/incidents/105/photos/1' })
       .mockRejectedValueOnce(new Error('Solo se permiten imágenes JPEG, PNG o WebP.'))
       .mockResolvedValueOnce({ id: 2, url: '/api/incidents/105/photos/2' });
 
-    const firstAttempt = await submitIncidentWithPhotos({
-      incidentDraft: { title: 'Farola', description: 'Sin luz', latitude: 36.72, longitude: -4.42 },
+    const firstAttempt = await submitReportWithPhotos({
+      reportDraft: { title: 'Farola', description: 'Sin luz', latitude: 36.72, longitude: -4.42 },
       photos: [
         { uri: 'file:///valid.jpg', uploaded: false, error: null },
         { uri: 'file:///invalid.txt', uploaded: false, error: null },
       ],
-      createIncidentFn,
+      submitReportFn,
       uploadPhotoFn,
     });
 
     expect(firstAttempt.ok).toBe(false);
-    expect(firstAttempt.incident).toEqual({ id: 105, title: 'Farola' });
+    expect(firstAttempt.report).toEqual({ id: 105, title: 'Farola' });
     expect(firstAttempt.errorMessage).toBe('Solo se permiten imágenes JPEG, PNG o WebP.');
     expect(firstAttempt.photos[0].uploaded).toBe(true);
     expect(firstAttempt.photos[1]).toMatchObject({
@@ -193,16 +213,16 @@ describe('incidentPhotos helper', () => {
       firstAttempt.photos[0],
       { uri: 'file:///replacement.webp', uploaded: false, error: null },
     ];
-    const secondAttempt = await submitIncidentWithPhotos({
-      createdIncident: firstAttempt.incident,
-      incidentDraft: { title: 'Farola', description: 'Sin luz', latitude: 36.72, longitude: -4.42 },
+    const secondAttempt = await submitReportWithPhotos({
+      submittedReport: firstAttempt.report,
+      reportDraft: { title: 'Farola', description: 'Sin luz', latitude: 36.72, longitude: -4.42 },
       photos: retryPhotos,
-      createIncidentFn,
+      submitReportFn,
       uploadPhotoFn,
     });
 
     expect(secondAttempt.ok).toBe(true);
-    expect(createIncidentFn).toHaveBeenCalledTimes(1);
+    expect(submitReportFn).toHaveBeenCalledTimes(1);
     expect(uploadPhotoFn).toHaveBeenCalledTimes(3);
   });
 });

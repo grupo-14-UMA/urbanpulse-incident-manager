@@ -99,12 +99,12 @@ class CloudinaryPhotoApiTests {
 		breaker().reset();
 		this.jdbc.update("DELETE FROM \"UnconfirmedPhoto\"");
 		this.citizen = newCitizen(this.client);
-		this.incidentId = this.client.post().uri("/api/incidents")
+		this.incidentId = this.client.post().uri("/api/reports")
 				.header("Authorization", bearer(this.citizen))
 				.body(Map.of("title", "Farola fundida", "description", "No se enciende.",
 						"latitude", 36.7196, "longitude", -4.4216))
 				.exchange().expectStatus().isCreated()
-				.expectBody(IncidentResponse.class).returnResult().getResponseBody().id();
+				.expectBody(es.uma.urbanpulse.report.api.ReportResponse.class).returnResult().getResponseBody().incidentId();
 	}
 
 	@Test

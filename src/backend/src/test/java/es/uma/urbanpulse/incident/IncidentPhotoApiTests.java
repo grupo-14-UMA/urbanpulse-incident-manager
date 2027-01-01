@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -78,6 +79,8 @@ class IncidentPhotoApiTests {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	private final Map<UUID, UUID> reportIdsByIncident = new HashMap<>();
+
 	@Value("${urbanpulse.storage.photos-dir}")
 	private Path photosDirectory;
 
@@ -93,7 +96,7 @@ class IncidentPhotoApiTests {
 		multipart.add("photos", filePart("acera.webp", MediaType.parseMediaType("image/webp"), SAMPLE_WEBP));
 
 		List<IncidentPhotoResponse> uploaded = this.client.post()
-				.uri("/api/incidents/{id}/photos", incident.id())
+				.uri("/api/reports/{id}/photos", reportIdFor(incident.id()))
 				.header("Authorization", bearer(citizen))
 				.contentType(MediaType.MULTIPART_FORM_DATA)
 				.body(multipart)
@@ -148,7 +151,7 @@ class IncidentPhotoApiTests {
 		multipart.add("photos", filePart("privada.jpg", MediaType.IMAGE_JPEG, SAMPLE_JPEG));
 
 		List<IncidentPhotoResponse> uploaded = this.client.post()
-			.uri("/api/incidents/{id}/photos", incident.id())
+			.uri("/api/reports/{id}/photos", reportIdFor(incident.id()))
 			.header("Authorization", bearer(reporter))
 			.contentType(MediaType.MULTIPART_FORM_DATA)
 			.body(multipart)
@@ -185,7 +188,7 @@ class IncidentPhotoApiTests {
 			multipart.add("photos", part);
 
 			this.client.post()
-					.uri("/api/incidents/{id}/photos", incident.id())
+					.uri("/api/reports/{id}/photos", reportIdFor(incident.id()))
 					.header("Authorization", bearer(citizen))
 					.contentType(MediaType.MULTIPART_FORM_DATA)
 					.body(multipart)
@@ -211,7 +214,7 @@ class IncidentPhotoApiTests {
 		emptyMultipart.add("photos", filePart("vacia.jpg", MediaType.IMAGE_JPEG, new byte[0]));
 
 		this.client.post()
-				.uri("/api/incidents/{id}/photos", incident.id())
+				.uri("/api/reports/{id}/photos", reportIdFor(incident.id()))
 				.header("Authorization", bearer(citizen))
 				.contentType(MediaType.MULTIPART_FORM_DATA)
 				.body(emptyMultipart)
@@ -227,7 +230,7 @@ class IncidentPhotoApiTests {
 		oversizedMultipart.add("photos", filePart("grande.jpg", MediaType.IMAGE_JPEG, oversized));
 
 		this.client.post()
-				.uri("/api/incidents/{id}/photos", incident.id())
+				.uri("/api/reports/{id}/photos", reportIdFor(incident.id()))
 				.header("Authorization", bearer(citizen))
 				.contentType(MediaType.MULTIPART_FORM_DATA)
 				.body(oversizedMultipart)
@@ -249,7 +252,7 @@ class IncidentPhotoApiTests {
 		}
 
 		this.client.post()
-				.uri("/api/incidents/{id}/photos", incident.id())
+				.uri("/api/reports/{id}/photos", reportIdFor(incident.id()))
 				.header("Authorization", bearer(citizen))
 				.contentType(MediaType.MULTIPART_FORM_DATA)
 				.body(fourPhotos)
@@ -279,7 +282,7 @@ class IncidentPhotoApiTests {
 				ready.countDown();
 				start.await(5, TimeUnit.SECONDS);
 				return this.client.post()
-						.uri("/api/incidents/{id}/photos", incident.id())
+						.uri("/api/reports/{id}/photos", reportIdFor(incident.id()))
 						.header("Authorization", bearer(citizen))
 						.contentType(MediaType.MULTIPART_FORM_DATA)
 						.body(multipart)
@@ -414,8 +417,8 @@ class IncidentPhotoApiTests {
 	}
 
 	private IncidentResponse createIncident(AuthResponse citizen) {
-		IncidentResponse created = this.client.post()
-				.uri("/api/incidents")
+		es.uma.urbanpulse.report.api.ReportResponse report = this.client.post()
+				.uri("/api/reports")
 				.header("Authorization", bearer(citizen))
 				.body(Map.of(
 						"title", "Farola fundida",
@@ -425,11 +428,18 @@ class IncidentPhotoApiTests {
 				.exchange()
 				.expectStatus()
 				.isCreated()
-				.expectBody(IncidentResponse.class)
+				.expectBody(es.uma.urbanpulse.report.api.ReportResponse.class)
 				.returnResult()
 				.getResponseBody();
-		assertThat(created).isNotNull();
-		return created;
+		assertThat(report).isNotNull();
+		this.reportIdsByIncident.put(report.incidentId(), report.id());
+		return this.client.get().uri("/api/incidents/{id}", report.incidentId())
+			.header("Authorization", bearer(citizen)).exchange().expectStatus().isOk()
+			.expectBody(IncidentResponse.class).returnResult().getResponseBody();
+	}
+
+	private UUID reportIdFor(UUID incidentId) {
+		return this.reportIdsByIncident.get(incidentId);
 	}
 
 	private static HttpEntity<ByteArrayResource> filePart(String filename, MediaType contentType, byte[] bytes) {

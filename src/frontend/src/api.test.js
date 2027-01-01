@@ -83,28 +83,28 @@ describe('mobile API client', () => {
 			ok: true,
 			status: 200,
 			text: async () => JSON.stringify({
-				incidents: [
-					{ id: 42, title: 'Farola', createdAt: '2026-11-12T10:00:00Z', status: 'REJECTED' },
-					{ id: 41, title: 'Bache', createdAt: '2026-11-11T10:00:00Z', status: 'REPORTED' },
+				reports: [
+					{ id: 'r42', incidentId: 'i42', title: 'Farola', incidentStatus: 'REJECTED' },
+					{ id: 'r41', incidentId: 'i41', title: 'Bache', incidentStatus: 'REPORTED' },
 				],
 				page: 0,
 				size: 20,
 				hasMore: false,
 			}),
 		});
-		const { getMyIncidents } = require('./api');
+		const { getMyReports } = require('./api');
 
-		await expect(getMyIncidents()).resolves.toEqual({
-			incidents: [
-				expect.objectContaining({ id: 42, status: 'REJECTED' }),
-				expect.objectContaining({ id: 41, status: 'REPORTED' }),
+		await expect(getMyReports()).resolves.toEqual({
+			reports: [
+				expect.objectContaining({ id: 'r42', incidentStatus: 'REJECTED' }),
+				expect.objectContaining({ id: 'r41', incidentStatus: 'REPORTED' }),
 			],
 			page: 0,
 			size: 20,
 			hasMore: false,
 		});
 		expect(global.fetch).toHaveBeenCalledWith(
-			apiUrl + '/api/incidents/mine?page=0&size=20',
+			apiUrl + '/api/reports/mine?page=0&size=20',
 			expect.objectContaining({ method: 'GET' }),
 		);
 	});
@@ -113,13 +113,13 @@ describe('mobile API client', () => {
 		global.fetch.mockResolvedValueOnce({
 			ok: true,
 			status: 200,
-			text: async () => JSON.stringify({ incidents: [], page: 2, size: 50, hasMore: false }),
+			text: async () => JSON.stringify({ reports: [], page: 2, size: 50, hasMore: false }),
 		});
-		const { getMyIncidents } = require('./api');
+		const { getMyReports } = require('./api');
 
-		await expect(getMyIncidents({ page: 2, size: 50 })).resolves.toMatchObject({ page: 2, size: 50 });
+		await expect(getMyReports({ page: 2, size: 50 })).resolves.toMatchObject({ page: 2, size: 50 });
 		expect(global.fetch).toHaveBeenCalledWith(
-			apiUrl + '/api/incidents/mine?page=2&size=50',
+			apiUrl + '/api/reports/mine?page=2&size=50',
 			expect.objectContaining({ method: 'GET' }),
 		);
 	});
@@ -127,22 +127,22 @@ describe('mobile API client', () => {
 	test('rejects a citizen incidents response without incidents or hasMore', async () => {
 		global.fetch
 			.mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify({ page: 0, size: 20 }) })
-			.mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify({ incidents: [] }) });
-		const { getMyIncidents } = require('./api');
+			.mockResolvedValueOnce({ ok: true, status: 200, text: async () => JSON.stringify({ reports: [] }) });
+		const { getMyReports } = require('./api');
 
-		await expect(getMyIncidents()).rejects.toMatchObject({ kind: 'unexpected' });
-		await expect(getMyIncidents()).rejects.toMatchObject({ kind: 'unexpected' });
+		await expect(getMyReports()).rejects.toMatchObject({ kind: 'unexpected' });
+		await expect(getMyReports()).rejects.toMatchObject({ kind: 'unexpected' });
 	});
 
 	test('rejects a citizen incidents response with the wrong page number', async () => {
 		global.fetch.mockResolvedValueOnce({
 			ok: true,
 			status: 200,
-			text: async () => JSON.stringify({ incidents: [], page: 0, size: 20, hasMore: true }),
+			text: async () => JSON.stringify({ reports: [], page: 0, size: 20, hasMore: true }),
 		});
-		const { getMyIncidents } = require('./api');
+		const { getMyReports } = require('./api');
 
-		await expect(getMyIncidents({ page: 1 })).rejects.toMatchObject({ kind: 'unexpected' });
+		await expect(getMyReports({ page: 1 })).rejects.toMatchObject({ kind: 'unexpected' });
 	});
 
 	test('loads the status history of an incident', async () => {
@@ -197,15 +197,47 @@ describe('mobile API client', () => {
       status: 400,
       text: async () => JSON.stringify({ message: 'El título es obligatorio.' }),
     });
-    const { createIncident } = require('./api');
+    const { submitReport } = require('./api');
 
     await expect(
-      createIncident({ title: '', description: 'Descripción', latitude: 36.72, longitude: -4.42 }),
+      submitReport({ id: '019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc', title: '', description: 'Descripción', latitude: 36.72, longitude: -4.42 }),
     ).rejects.toMatchObject({
       message: 'El título es obligatorio.',
       status: 400,
       payload: { message: 'El título es obligatorio.' },
     });
+  });
+
+  test('loads nearby incidents for the selected marker and keeps the response bounded', async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify([{ id: 'incident-1', title: 'Bache', status: 'REPORTED', reportCount: 2, reportedByMe: false }]),
+    });
+    const { getNearbyIncidents } = require('./api');
+
+    await expect(getNearbyIncidents({ latitude: 36.72, longitude: -4.42 })).resolves.toMatchObject([
+      { id: 'incident-1', title: 'Bache', reportCount: 2 },
+    ]);
+    expect(global.fetch).toHaveBeenCalledWith(
+      apiUrl + '/api/incidents/nearby?latitude=36.72&longitude=-4.42',
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
+  test('submits the client report id and optional incident id to the report endpoint', async () => {
+    const report = { id: '019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc', incidentId: 'incident-1' };
+    global.fetch.mockResolvedValueOnce({ ok: true, status: 201, text: async () => JSON.stringify(report) });
+    const { submitReport } = require('./api');
+
+    await expect(submitReport({ ...report, title: 'Bache', description: 'Hondo', latitude: 36.72, longitude: -4.42 }))
+      .resolves.toEqual(report);
+    expect(global.fetch).toHaveBeenCalledWith(
+      apiUrl + '/api/reports',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({
+        id: report.id, title: 'Bache', description: 'Hondo', latitude: 36.72, longitude: -4.42, incidentId: report.incidentId,
+      }) }),
+    );
   });
 
   test('maps a network failure to the connection error', async () => {
@@ -249,10 +281,10 @@ describe('mobile API client', () => {
 
   test('does not retry writes after a transient failure', async () => {
     global.fetch.mockRejectedValueOnce(new Error('offline'));
-    const { createIncident } = require('./api');
+    const { submitReport } = require('./api');
 
     await expect(
-      createIncident({ title: 'Farola', description: 'Fundida', latitude: 36.72, longitude: -4.42 }),
+      submitReport({ id: '019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc', title: 'Farola', description: 'Fundida', latitude: 36.72, longitude: -4.42 }),
     ).rejects.toMatchObject({ kind: 'connection' });
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
@@ -302,11 +334,11 @@ describe('mobile API client', () => {
           },
         ]),
     });
-    const { setAccessToken, uploadIncidentPhoto } = require('./api');
+    const { setAccessToken, uploadReportPhoto } = require('./api');
     setAccessToken('jwt-token');
 
     try {
-      const result = await uploadIncidentPhoto(42, {
+      const result = await uploadReportPhoto(42, {
         uri: 'file:///tmp/photo.jpg',
         mimeType: 'image/jpeg',
         fileName: 'photo.jpg',
@@ -326,7 +358,7 @@ describe('mobile API client', () => {
       });
       expect(file.bytes).toEqual(expect.any(Function));
       expect(global.fetch).toHaveBeenCalledWith(
-        apiUrl + '/api/incidents/42/photos',
+        apiUrl + '/api/reports/42/photos',
         expect.objectContaining({
           method: 'POST',
           headers: {
@@ -349,9 +381,9 @@ describe('mobile API client', () => {
         signal.addEventListener('abort', () => reject(new Error('aborted')));
       }),
     );
-    const { uploadIncidentPhoto } = require('./api');
+    const { uploadReportPhoto } = require('./api');
     let settled = false;
-    const request = uploadIncidentPhoto(42, {
+    const request = uploadReportPhoto(42, {
       uri: 'file:///tmp/photo.jpg',
       mimeType: 'image/jpeg',
       fileName: 'photo.jpg',
@@ -385,10 +417,10 @@ describe('mobile API client', () => {
   ])('explains why a photo cannot be uploaded when the service is unavailable', async (body, message) => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     global.fetch.mockResolvedValueOnce({ ok: false, status: 503, text: async () => body });
-    const { uploadIncidentPhoto } = require('./api');
+    const { uploadReportPhoto } = require('./api');
 
     try {
-      await expect(uploadIncidentPhoto(42, { uri: 'file:///tmp/photo.jpg' }))
+      await expect(uploadReportPhoto(42, { uri: 'file:///tmp/photo.jpg' }))
         .rejects.toMatchObject({ kind: 'server', status: 503, message });
       expect(global.fetch).toHaveBeenCalledTimes(1);
     } finally {
@@ -405,10 +437,10 @@ describe('mobile API client', () => {
           message: 'El archivo supera el tamaño máximo de 5 MB.',
         }),
     });
-    const { uploadIncidentPhoto } = require('./api');
+    const { uploadReportPhoto } = require('./api');
 
     await expect(
-      uploadIncidentPhoto(42, {
+      uploadReportPhoto(42, {
         uri: 'file:///tmp/huge.jpg',
         mimeType: 'image/jpeg',
         fileName: 'huge.jpg',
@@ -425,10 +457,10 @@ describe('mobile API client', () => {
       status: 413,
       text: async () => '',
     });
-    const { uploadIncidentPhoto } = require('./api');
+    const { uploadReportPhoto } = require('./api');
 
     await expect(
-      uploadIncidentPhoto(42, {
+      uploadReportPhoto(42, {
         uri: 'file:///too-large.jpg',
         mimeType: 'image/jpeg',
         fileName: 'too-large.jpg',
