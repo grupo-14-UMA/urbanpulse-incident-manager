@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
@@ -110,6 +111,8 @@ class ReportEventListener {
 		}
 		try {
 			this.rabbit.invoke(operations -> {
+				// A received message loses its delivery mode, and a transient one does not survive a broker restart.
+				message.getMessageProperties().setDeliveryMode(MessageDeliveryMode.PERSISTENT);
 				operations.send("", MessagingTopology.DEAD_LETTER_QUEUE, message);
 				operations.waitForConfirmsOrDie(CONFIRM_TIMEOUT_MILLIS);
 				return null;

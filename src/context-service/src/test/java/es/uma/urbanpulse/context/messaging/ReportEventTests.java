@@ -14,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -148,6 +149,7 @@ class ReportEventTests {
 		await().atMost(Duration.ofSeconds(20))
 			.untilAsserted(() -> assertThat(messagesIn(MessagingTopology.DEAD_LETTER_QUEUE)).isEqualTo(1));
 		Message dead = this.rabbit.receive(MessagingTopology.DEAD_LETTER_QUEUE);
+		assertThat(dead.getMessageProperties().getReceivedDeliveryMode()).isEqualTo(MessageDeliveryMode.PERSISTENT);
 		assertThat(new String(dead.getBody(), StandardCharsets.UTF_8)).isEqualTo(body);
 		assertThat(contextCount(broken)).isZero();
 		assertThat(this.jdbc.sql("SELECT count(*) FROM processed_event WHERE event_id = :id").param("id", eventId)
