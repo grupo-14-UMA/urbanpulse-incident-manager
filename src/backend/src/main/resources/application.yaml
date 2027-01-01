@@ -14,6 +14,22 @@ spring:
       # Keep a small transport margin so domain validation can return the API's 5 MB message.
       max-file-size: 6MB
       max-request-size: 25MB
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:urbanpulse}
+    password: ${RABBITMQ_PASSWORD:urbanpulse}
+    connection-timeout: 5s
+    # The broker confirms each event, and returns the ones that no queue receives.
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+  task:
+    scheduling:
+      pool:
+        # One thread per scheduled task: deleting photos can take more than a minute and must not delay the events.
+        size: 4
 
 logging:
   structured:
@@ -22,6 +38,8 @@ logging:
   level:
     root: INFO
     es.uma.urbanpulse: ${LOG_LEVEL:INFO}
+    # At INFO it writes a line for each attempt to connect: one per second while the broker is down.
+    org.springframework.amqp.rabbit.connection.CachingConnectionFactory: WARN
 
 server:
   port: ${SERVER_PORT:8080}
@@ -37,6 +55,10 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    rabbit:
+      # Without the broker the events wait in the outbox and every operation works.
+      enabled: false
   metrics:
     tags:
       application: urbanpulse-backend
@@ -73,6 +95,12 @@ urbanpulse:
     # A photo without a saved attachment is deleted after this time. It must be longer than the whole upload.
     cleanup-grace-period: 1m
     cleanup-interval: 30s
+  outbox:
+    publish-interval: 1s
+    pending-count-interval: 15s
+    purge-interval: 1h
+    # How long a published event is kept. Until then it can be sent again (docs/development.md).
+    retention: 7d
 
 resilience4j:
   retry:

@@ -76,6 +76,18 @@ _Evitar_: fuente, capa
 
 ### Infraestructura
 
+**Evento** (`Event`):
+Hecho que ya ocurrió sobre una incidencia o un reporte, con quién lo hizo y cuándo, que se comunica a los demás servicios. No se modifica.
+_Evitar_: mensaje, notificación, comando
+
+**Evento pendiente**:
+Evento guardado que el broker todavía no ha confirmado. Espera en la bandeja de salida hasta que se publica.
+_Evitar_: evento fallido
+
+**Bandeja de salida** (`Outbox`):
+Lugar donde se guarda cada evento junto con el cambio que describe, hasta que se publica.
+_Evitar_: cola
+
 **Broker de eventos**:
 Sistema de mensajería que recibe eventos de un publicador y los distribuye a los consumidores correspondientes.
 
