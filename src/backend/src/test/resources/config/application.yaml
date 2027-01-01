@@ -7,6 +7,11 @@ urbanpulse:
     photos-dir: target/test-photos
     # The tests run the clean-up themselves.
     cleanup-interval: 1h
+  outbox:
+    # The tests publish themselves: otherwise they would send their events to the RabbitMQ of a local Compose.
+    publish-interval: 1h
+    pending-count-interval: 1h
+    purge-interval: 1h
 
 spring:
   flyway:

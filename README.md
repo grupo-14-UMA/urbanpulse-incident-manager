@@ -24,7 +24,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 | --- | --- | --- |
 | Java 21 + Spring Boot 4 | Backend y API REST | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
 | PostgreSQL + PostGIS | Persistencia relacional y geoespacial | [ADR-0001](docs/adr/0001-postgresql-como-base-de-datos.md), [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
-| RabbitMQ | Broker local para eventos, con persistencia en volumen | [ADR-0023](docs/adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
+| RabbitMQ | Broker de los eventos que publica el backend, con persistencia en volumen | [ADR-0023](docs/adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
 | Redis | Caché local con memoria limitada y expulsión LRU | [ADR-0027](docs/adr/0027-contexto-como-instantanea-por-incidencia.md) |
 | Spring Security + JWT | Autenticación y permisos por rol en la API | [ADR-0016](docs/adr/0016-autenticacion-con-jwt-propio.md) |
 | Hibernate Spatial | Mapeo JPA de geometrías PostGIS | [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |

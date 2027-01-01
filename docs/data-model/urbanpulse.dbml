@@ -123,6 +123,24 @@ Table UnconfirmedPhoto {
   }
 }
 
+Table OutboxEvent {
+  id uuid [primary key, note: 'eventId. UUIDv7 generated in the application.']
+  type varchar(64) [not null, note: 'Event of the catalogue, and its routing key.']
+  version smallint [not null]
+  occurred_at timestamptz [not null]
+  incident_id uuid [note: 'Not a foreign key: an event is a historical fact.']
+  request_id varchar(64) [note: 'X-Request-Id. Null if the event does not come from a request.']
+  actor_id uuid [not null]
+  actor_role varchar(32) [not null]
+  payload jsonb [not null, note: 'The fields of each type of event.']
+  published_at timestamptz [note: 'When the broker confirmed it. Null while it is pending.']
+
+  indexes {
+    (occurred_at, id) [name: 'idx_outbox_event_pending', note: 'Partial: WHERE published_at IS NULL']
+    published_at [name: 'idx_outbox_event_published_at', note: 'Partial: WHERE published_at IS NOT NULL']
+  }
+}
+
 Table Assignment {
   id integer [primary key]
   incident_id uuid
