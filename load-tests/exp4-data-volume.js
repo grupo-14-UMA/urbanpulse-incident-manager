@@ -1,6 +1,6 @@
 import { sleep } from 'k6';
 import { Trend } from 'k6/metrics';
-import { get, login, measured, payload, post, summary, viewport } from './lib/harness.js';
+import { api, get, login, measured, payload, post, summary, viewport } from './lib/harness.js';
 
 // Experiment 4: influence of data volume. Same queries on 1k, 10k, 100k and 1M incidents.
 // OPERATION: map (random viewports at 3 zoom levels), list (filtered, sorted, first page),
@@ -65,7 +65,7 @@ export default function (state) {
       response = get(`${route}?${filters(state, __VU, __ITER)}`, actor, route);
       break;
     case 'create':
-      route = '/api/incidents';
+      route = api.register;
       response = post(route, actor, payload(__VU, __ITER));
       break;
     case 'cursor': {
@@ -84,4 +84,4 @@ export default function (state) {
   sleep(1);
 }
 
-export { summary as handleSummary };
+export function handleSummary(data) { return summary(data); }

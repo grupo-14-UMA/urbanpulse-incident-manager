@@ -1,7 +1,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
-import { auth, centres, login, url, viewport } from './lib/harness.js';
+import { api, apiName, auth, centres, login, url, viewport } from './lib/harness.js';
 
 const variant = __ENV.VARIANT || '2a';
 const rate = Number(__ENV.RATE || 25);
@@ -10,6 +10,10 @@ const operationWeights = [
   ['map', 60], ['list', 15], ['detail', 10], ['mine', 5], ['assigned', 5], ['create', 5],
 ];
 const maxActors = 200;
+const size = __ENV.SIZE || '1m';
+const incidentCount = ({ '1k': 1_000, '10k': 10_000, '100k': 100_000, '1m': 1_000_000 })[size];
+if (!incidentCount) throw new Error(`Unknown SIZE: ${size}`);
+const syntheticCitizenCount = Math.min(1_000, Math.ceil(incidentCount / 1_000));
 const requests = new Counter('exp2_requests');
 const requestDuration = new Trend('exp2_request_duration', true);
 const requestErrors = new Rate('exp2_request_errors');
@@ -38,7 +42,7 @@ function arrivalVUs(targetRate) {
 
 function scenarioFor(variantName) {
   if (warmup) return {
-    warmup: { executor: 'constant-vus', vus: 10, duration: __ENV.WARMUP_DURATION || '30s' },
+    warmup: { executor: 'constant-vus', vus: 10, duration: __ENV.DURATION || '30s' },
   };
   if (variantName === '2a') return {
     saturation: {
@@ -111,7 +115,7 @@ export const options = {
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(95)', 'p(99)'],
   scenarios: scenario,
   tags: {
-    experiment: 'exp2', size: __ENV.SIZE || '1m', repetition: __ENV.REPETITION || '1',
+    experiment: 'exp2', size, repetition: __ENV.REPETITION || '1',
     commit: __ENV.GIT_COMMIT || 'unknown', variant, ...(variant === '2b' ? { rate: String(rate) } : {}),
   },
   thresholds: warmup ? {} : {
@@ -139,7 +143,7 @@ export function setup() {
   for (let i = 1; i <= actorCount; i++) {
     operators.push(login(`operador.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
     technicians.push(login(`tecnico.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
-    const syntheticNumber = ((i - 1) % 1000) + 1;
+    const syntheticNumber = ((i - 1) % syntheticCitizenCount) + 1;
     citizens.push(login(`ciudadano.sintetico.${String(syntheticNumber).padStart(6, '0')}@urbanpulse.test`));
   }
   const categories = setupGet('/api/categories', operators[0]);
@@ -195,8 +199,8 @@ function request(operation, state) {
       break;
     }
     case 'mine':
-      route = '/api/incidents/mine';
-      response = http.get(url('/api/incidents/mine?page=0&size=20'), {
+      route = api.mine;
+      response = http.get(url(`${route}?page=0&size=20`), {
         headers: auth(state.citizens[index]), tags: { ...tags, name: route, stage: 'measured' },
       });
       break;
@@ -207,7 +211,7 @@ function request(operation, state) {
       });
       break;
     case 'create': {
-      route = '/api/incidents'; expected = 201;
+      route = api.register; expected = 201;
       const jitter = ((__VU * 997 + __ITER * 37) % 1000) / 1000000;
       const payload = JSON.stringify({
         title: `Exp2 ${__ENV.REPETITION || '1'}-${__VU}-${__ITER}`,
@@ -243,7 +247,7 @@ export function handleSummary(data) {
   const variantName = __ENV.VARIANT || '2a';
   const rateSuffix = variantName === '2b' ? `-rate-${rate}` : '';
   const run = __ENV.REPETITION || '1';
-  const output = `/results/exp2/1m/${variantName}${rateSuffix}/run-${run}`;
+  const output = `/results/exp2/${size}/${variantName}${rateSuffix}/run-${run}`;
   const allocation = variantName === '2b' ? arrivalVUs(rate) : variantName === '2c' ? arrivalVUs(100) : null;
   const scenarioConfig = variantName === '2b'
     ? { rateIterationsPerSecond: rate, timeUnit: '1s', duration: __ENV.DURATION || '2m', ...allocation }
@@ -252,14 +256,14 @@ export function handleSummary(data) {
       : { executor: 'ramping-vus', holds: [10, 25, 50, 100].map(vus => ({ vus, duration: '2m' })), rampBetweenStages: '30s' };
   const result = {
     experiment: 'exp2', variant: variantName, ...(variantName === '2b' ? { rate } : {}),
-    size: '1m', repetition: run, commit: __ENV.GIT_COMMIT || 'unknown',
+    size, api: apiName, repetition: run, commit: __ENV.GIT_COMMIT || 'unknown',
     startedAt: new Date().toISOString(), proposedOperationMix: Object.fromEntries(operationWeights),
     scenarioConfig,
     limits: { backend: { cpus: 2, memory: '2g' }, db: { cpus: 2, memory: '2g' } },
     metrics: data.metrics, state: data.state,
   };
   return {
-    [`${output}/summary.json`]: JSON.stringify(result, null, 2),
+    [`${output}/summary.json.partial`]: JSON.stringify(result, null, 2),
     [`${output}/summary.html`]: htmlReport(result),
   };
 }

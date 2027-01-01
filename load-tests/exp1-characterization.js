@@ -1,10 +1,11 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { auth, get, login, measured, payload, post, summary, url, viewport } from './lib/harness.js';
+import { api, apiName, auth, get, login, measured, payload, post, summary, url, viewport } from './lib/harness.js';
 
 const operation = __ENV.OPERATION;
-const operations = ['map', 'list', 'assigned', 'mine', 'detail', 'create', 'validate', 'photos', 'login'];
+const operations = ['map', 'list', 'assigned', 'mine', 'detail', 'create', 'validate', 'photos', 'login', 'indicators'];
 if (!operations.includes(operation)) throw new Error(`Unknown operation: ${operation}`);
+if (operation === 'indicators' && apiName === 'incidents') throw new Error('The measured version has no indicators');
 const vus = Number(__ENV.VUS || 10);
 const duration = __ENV.DURATION || '2m';
 const durationSeconds = (() => {
@@ -51,7 +52,7 @@ export function setup() {
   } else if (operation === 'create') {
     for (let i = 1; i <= vus; i++) citizens.push(login(`ciudadano.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
   }
-  if (['map', 'list', 'detail', 'validate'].includes(operation)) {
+  if (['map', 'list', 'detail', 'validate', 'indicators'].includes(operation)) {
     for (let i = 1; i <= vus; i++) operators.push(login(`operador.bench.${String(i).padStart(3, '0')}@urbanpulse.test`));
   }
   if (operation === 'assigned') {
@@ -82,11 +83,11 @@ export function setup() {
       const requiredIds = vuCount * incidentsPerVu;
       let page = 0, hasMore = true;
       while (ids.length < requiredIds && hasMore) {
-        const result = setupGet(`/api/incidents/mine?page=${page++}&size=50`, citizens[vuCitizens.indexOf(citizenNumber)], '/api/incidents/mine');
-        ids.push(...result.incidents.map(item => item.id));
+        const result = setupGet(`${api.mine}?page=${page++}&size=50`, citizens[vuCitizens.indexOf(citizenNumber)], api.mine);
+        ids.push(...result[api.mineItems].map(item => item.id));
         hasMore = result.hasMore;
       }
-      if (ids.length < requiredIds) throw new Error(`Insufficient owned incidents for citizen ${citizenNumber}: need ${requiredIds} disjoint IDs for ${duration} at ${vus} VUs, found ${ids.length}`);
+      if (ids.length < requiredIds) throw new Error(`Insufficient own items for citizen ${citizenNumber}: need ${requiredIds} disjoint IDs for ${duration} at ${vus} VUs, found ${ids.length}`);
       idsByCitizen.set(citizenNumber, ids);
     }
     const usedPerCitizen = new Map();
@@ -124,7 +125,7 @@ export default function (state) {
       response = get(`${route}?page=0&size=20`, technician, route);
       break;
     case 'mine':
-      route = '/api/incidents/mine';
+      route = api.mine;
       response = get(`${route}?page=0&size=20`, citizen, route);
       break;
     case 'detail':
@@ -132,7 +133,7 @@ export default function (state) {
       response = get(`/api/incidents/${state.detailIds[(__VU * 17 + __ITER) % state.detailIds.length]}`, operator, route);
       break;
     case 'create':
-      route = '/api/incidents'; expected = 201;
+      route = api.register; expected = 201;
       response = post(route, citizen, payload(__VU, __ITER), route);
       break;
     case 'validate': {
@@ -143,14 +144,18 @@ export default function (state) {
       break;
     }
     case 'photos': {
-      route = '/api/incidents/{id}/photos'; expected = 201;
+      route = api.photos; expected = 201;
       const id = state.photoIds[index][Math.floor(__ITER / 3)];
       if (!id) throw new Error('Photo pool exhausted');
       const body = { photos: http.file(jpeg, 'photo.jpg', 'image/jpeg') };
-      response = http.post(url(`/api/incidents/${id}/photos`), body,
+      response = http.post(url(route.replace('{id}', id)), body,
         { headers: auth(citizen), tags: { name: route, stage: 'measured' } });
       break;
     }
+    case 'indicators':
+      route = '/api/dashboard/indicators';
+      response = get(route, operator, route);
+      break;
     case 'login':
       route = '/api/auth/login';
       response = http.post(url(route), JSON.stringify({ email: `ciudadano.bench.${String(__VU).padStart(3, '0')}@urbanpulse.test`, password: 'urbanpulse-dev' }),
@@ -161,4 +166,4 @@ export default function (state) {
   sleep(1);
 }
 
-export { summary as handleSummary };
+export function handleSummary(data) { return summary(data); }
