@@ -31,6 +31,9 @@ scrape_configs:
       - source_labels: [__name__]
         regex: urbanpulse_stat_statements_.*
         action: keep
+  - job_name: rabbitmq
+    static_configs:
+      - targets: [rabbitmq:15692]
   - job_name: cadvisor
     static_configs:
       - targets: [cadvisor:8080]

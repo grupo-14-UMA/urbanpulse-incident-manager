@@ -62,6 +62,14 @@ _Evitar_: tipo, clase
 Imagen que un ciudadano adjunta a su reporte, o el técnico a la incidencia que tiene asignada. La API valida el fichero, guarda su contenido en un servicio externo y conserva sus metadatos y referencia para mostrarla después.
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
+### Infraestructura
+
+**Broker de eventos**:
+Sistema de mensajería que recibe eventos de un publicador y los distribuye a los consumidores correspondientes.
+
+**Caché**:
+Almacenamiento temporal de datos que pueden volver a obtenerse, para reducir el coste o la latencia de las lecturas repetidas.
+
 ### Actores
 
 **Usuario** (`User`):
