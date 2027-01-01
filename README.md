@@ -34,7 +34,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 | Loki + Alloy | Recogida y consulta de los logs en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | k6 | Pruebas de carga cuyas métricas recoge Prometheus | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | springdoc-openapi | Documentación de la API y Swagger UI | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
-| Testcontainers | Pruebas de PostgreSQL/PostGIS del backend y de permisos y particiones de auditoría | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9), [#199](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/199) |
+| Testcontainers | Pruebas de PostgreSQL/PostGIS del backend y de PostgreSQL, RabbitMQ, API, permisos y particiones de auditoría | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9), [#199](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/199) |
 | React Native + Expo | Aplicación móvil | [ADR-0003](docs/adr/0003-react-native-con-expo-para-frontend.md) |
 | React + Vite + Leaflet | Panel de gestión web | [ADR-0014](docs/adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [ADR-0015](docs/adr/0015-react-vite-y-leaflet-para-panel-de-gestion.md) |
 | react-native-maps + OpenStreetMap | Mapa de incidencias en la aplicación móvil | [ADR-0004](docs/adr/0004-openstreetmap-como-fuente-de-mapas.md), [ADR-0005](docs/adr/0005-react-native-maps-como-renderizador.md) |

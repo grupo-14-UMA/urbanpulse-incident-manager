@@ -181,8 +181,6 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-      audit:
-        condition: service_healthy
       blackbox-exporter:
         condition: service_started
 

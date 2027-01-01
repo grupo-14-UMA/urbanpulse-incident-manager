@@ -59,7 +59,7 @@ class AuditRabbitConfiguration {
 		factory.setMessageConverter(auditMessageConverter);
 		factory.setDefaultRequeueRejected(false);
 		factory.setAdviceChain(RetryInterceptorBuilder.stateless()
-				.maxRetries(5)
+				.maxRetries(4)
 				.backOffOptions(500, 2.0, 5_000)
 				.recoverer((message, cause) -> {
 					consumer.deadLetter(message.getBody(), cause);

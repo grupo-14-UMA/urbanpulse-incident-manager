@@ -18,7 +18,7 @@ Prometheus está en `http://localhost:9090` y los objetivos de scrape en `/targe
 - Proceso y sistema: uso de CPU (`process_cpu_usage`, `system_cpu_usage`), tiempo de CPU del proceso y cantidad de procesadores. Permite distinguir saturación de cómputo en la aplicación de presión de CPU en el equipo.
 - HikariCP: conexiones activas, libres, pendientes, máximas y esperas agotadas (`hikaricp_connections_timeout_total`), además de tiempos de adquisición, creación y uso. Ayuda a detectar contención en el pool y a separarla de consultas lentas en la base de datos.
 - Negocio: reportes enviados, incidencias creadas por categoría, cambios de estado, fotos subidas e intentos de login fallidos. Muestra el ritmo de actividad funcional y permite detectar picos de fallos de autenticación.
-- Auditoría: `audit.entries.recorded` por tipo, `audit.partitions.created`, `events.consumed`, `events.duplicates`, `events.failed` y el retraso `events.lag.seconds` del consumidor.
+- Auditoría: `audit.entries.recorded` por tipo, `audit.partitions.created`, `audit.partitions.failed`, `events.consumed`, `events.duplicates`, `events.failed` y el retraso `events.lag.seconds` del consumidor. El retraso publica histograma para calcular p95 con `histogram_quantile`; la métrica cuenta el intervalo entre `occurredAt` y el consumo.
 - PostgreSQL (`pg_stat_database`): conexiones por estado, commits, rollbacks, aciertos y lecturas de bloques, deadlocks y tamaño de `urbanpulse`. La razón `blks_hit / (blks_hit + blks_read)` estima el cache hit ratio; ayuda a distinguir carga transaccional, bloqueos y presión de lectura.
 - Tablas (`pg_stat_user_tables`): `seq_scan`, `idx_scan`, tuplas vivas y muertas y tamaño total de `Incident`, `StatusChange`, `Report`, `Attachment` y `User`. Responde si hay escaneos secuenciales, cuánto churn acumula cada tabla y cuánto espacio ocupa.
 - Índices (`pg_stat_user_indexes`): `idx_scan` y tamaño por índice y tabla, útil para confirmar el uso de índices parciales, detectar índices que no participan en consultas y entender su coste de almacenamiento.
@@ -63,7 +63,7 @@ Los logs del backend y auditoría son registros técnicos de la aplicación, esc
 
 Cada línea es un objeto JSON en formato [ECS](https://www.elastic.co/guide/en/ecs/current/index.html) (*Elastic Common Schema*), generado por el *structured logging* de Spring Boot (`logging.structured.format.console: ecs`). La salida es JSON en todos los entornos, también en local.
 
-El consumidor de auditoría incluye `requestId`, `incidentId` y `eventId` al procesar un evento. Si un evento agota sus cinco intentos, escribe `ERROR` con esos identificadores antes de dejarlo en `audit.events.dlq`.
+El consumidor de auditoría incluye `requestId`, `incidentId` y `eventId` al procesar un evento. Si un evento agota sus cinco intentos totales, escribe `ERROR` con esos identificadores antes de dejarlo en `audit.events.dlq`, donde queda para reprocesarlo manualmente. Los fallos de partición también escriben `ERROR` con el mes; la tarea continúa con las demás particiones.
 
 ```json
 {"@timestamp":"2026-12-03T14:10:00.097Z","log":{"level":"INFO","logger":"es.uma.urbanpulse.report.ReportService"},"process":{"pid":1,"thread":{"name":"http-nio-8080-exec-2"}},"service":{"name":"urbanpulse-backend"},"message":"Report submitted","reportId":"019b5c3e-7a12-7d05-9b3c-2f7a1c6e8d40","incidentId":"019b5c3e-7a10-7c42-8f1b-6d2e9f3a21bc","newIncident":true,"categoryId":3,"userId":"019b5c3a-02f4-7b19-a6d3-0c5e8f7a1b24","requestId":"5f0c…","ecs":{"version":"8.11"}}

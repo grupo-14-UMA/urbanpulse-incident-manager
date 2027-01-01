@@ -4,6 +4,10 @@ server:
 management:
   server:
     port: ${MANAGEMENT_SERVER_PORT:8081}
+  metrics:
+    distribution:
+      percentiles-histogram:
+        events.lag.seconds: true
   endpoints:
     web:
       exposure:
@@ -22,6 +26,8 @@ spring:
     url: jdbc:postgresql://${AUDIT_DB_HOST:localhost}:${AUDIT_DB_PORT:5433}/${AUDIT_POSTGRES_DB:urbanaudit}
     user: ${AUDIT_MIGRATION_USER:audit_migrator}
     password: ${AUDIT_MIGRATION_PASSWORD:audit_migrator_dev}
+    placeholders:
+      audit-db-user: ${AUDIT_DB_USER:audit_service}
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -42,4 +48,4 @@ logging:
     org.springframework.security: WARN
 urbanpulse:
   security:
-    jwt-secret: ${JWT_SECRET:dev-only-jwt-secret-change-me-in-any-deployment}
+    jwt-secret: ${JWT_SECRET:}

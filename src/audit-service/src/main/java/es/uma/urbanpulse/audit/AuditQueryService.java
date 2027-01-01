@@ -25,9 +25,8 @@ class AuditQueryService {
 			throw new IllegalArgumentException("El inicio del intervalo debe ser anterior al final.");
 		}
 		AuditCursor decoded = AuditCursor.decode(cursor);
-		List<AuditEntry> entries = repository.list(incidentId, actorId, role, type, from, to,
-				decoded == null ? null : decoded.occurredAt(), decoded == null ? null : decoded.id(), ascending,
-				requestedSize + 1);
+		AuditFilter filter = new AuditFilter(incidentId, actorId, role, type, from, to);
+		List<AuditEntry> entries = repository.list(filter, decoded, ascending, requestedSize + 1);
 		boolean hasMore = entries.size() > requestedSize;
 		List<AuditEntry> items = hasMore ? entries.subList(0, requestedSize) : entries;
 		String next = hasMore ? new AuditCursor(items.getLast().occurredAt(), items.getLast().id()).encode() : null;

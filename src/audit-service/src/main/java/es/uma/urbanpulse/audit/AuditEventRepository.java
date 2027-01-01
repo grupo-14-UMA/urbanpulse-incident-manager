@@ -2,6 +2,7 @@ package es.uma.urbanpulse.audit;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,40 +28,54 @@ class AuditEventRepository {
 				INSERT INTO audit_entry (id, event_id, type, incident_id, actor_id, actor_role, occurred_at, before, after)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb)
 				ON CONFLICT (event_id, occurred_at) DO NOTHING
-				""", UUID.randomUUID(), event.eventId(), event.type(), event.incidentId(),
+				""", event.eventId(), event.eventId(), event.type(), event.incidentId(),
 				event.actor() == null ? null : event.actor().userId(),
 				event.actor() == null ? null : event.actor().role(), Timestamp.from(event.occurredAt()),
 				json(before), json(after));
 		return inserted == 1;
 	}
 
-	List<AuditEntry> list(UUID incidentId, UUID actorId, String role, String type, Instant from, Instant to,
-			Instant cursorAt, UUID cursorId, boolean ascending, int limit) {
+	List<AuditEntry> list(AuditFilter filter, AuditCursor cursor, boolean ascending, int limit) {
 		String direction = ascending ? "ASC" : "DESC";
 		String comparison = ascending ? ">" : "<";
-		String cursorSql = cursorAt == null ? "" : " AND (occurred_at, id) " + comparison + " (?, ?)";
-		String sql = """
+		StringBuilder sql = new StringBuilder("""
 				SELECT id, event_id, type, incident_id, actor_id, actor_role, occurred_at, recorded_at,
 				       before::text AS before_json, after::text AS after_json
 				FROM audit_entry
-				WHERE (CAST(? AS uuid) IS NULL OR incident_id = ?) AND (CAST(? AS uuid) IS NULL OR actor_id = ?)
-				  AND (CAST(? AS varchar) IS NULL OR actor_role = ?) AND (CAST(? AS varchar) IS NULL OR type = ?)
-				  AND (CAST(? AS timestamptz) IS NULL OR occurred_at >= ?)
-				  AND (CAST(? AS timestamptz) IS NULL OR occurred_at < ?)
-				""" + cursorSql + " ORDER BY occurred_at " + direction + ", id " + direction + " LIMIT ?";
-		Object[] params = cursorAt == null
-				? new Object[] { incidentId, incidentId, actorId, actorId, role, role, type, type,
-						from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from),
-						to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to), limit }
-				: new Object[] { incidentId, incidentId, actorId, actorId, role, role, type, type,
-						from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from),
-						to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to),
-						Timestamp.from(cursorAt), cursorId, limit };
-		return jdbc.query(sql, (rs, row) -> new AuditEntry(rs.getObject("id", UUID.class),
+				WHERE true
+				""");
+		List<Object> params = new ArrayList<>();
+		appendFilter(sql, params, "incident_id", filter.incidentId());
+		appendFilter(sql, params, "actor_id", filter.actorId());
+		appendFilter(sql, params, "actor_role", filter.role());
+		appendFilter(sql, params, "type", filter.type());
+		if (filter.from() != null) {
+			sql.append(" AND occurred_at >= ?");
+			params.add(Timestamp.from(filter.from()));
+		}
+		if (filter.to() != null) {
+			sql.append(" AND occurred_at < ?");
+			params.add(Timestamp.from(filter.to()));
+		}
+		if (cursor != null) {
+			sql.append(" AND (occurred_at, id) ").append(comparison).append(" (?, ?)");
+			params.add(Timestamp.from(cursor.occurredAt()));
+			params.add(cursor.id());
+		}
+		sql.append(" ORDER BY occurred_at ").append(direction).append(", id ").append(direction).append(" LIMIT ?");
+		params.add(limit);
+		return jdbc.query(sql.toString(), (rs, row) -> new AuditEntry(rs.getObject("id", UUID.class),
 				rs.getObject("event_id", UUID.class), rs.getString("type"), rs.getObject("incident_id", UUID.class),
 				rs.getObject("actor_id", UUID.class), rs.getString("actor_role"), rs.getTimestamp("occurred_at").toInstant(),
 				rs.getTimestamp("recorded_at").toInstant(), parse(rs.getString("before_json")),
-				parse(rs.getString("after_json"))), params);
+				parse(rs.getString("after_json"))), params.toArray());
+	}
+
+	private static void appendFilter(StringBuilder sql, List<Object> params, String column, Object value) {
+		if (value != null) {
+			sql.append(" AND ").append(column).append(" = ?");
+			params.add(value);
+		}
 	}
 
 	private String json(JsonNode node) {
