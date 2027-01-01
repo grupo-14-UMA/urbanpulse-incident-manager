@@ -118,7 +118,7 @@ Estas son todas las líneas que escribe el backend.
 | WARN | `UnconfirmedPhotoCleaner`, si falla un borrado, que se repetirá | `Unconfirmed photo not deleted` | `storageKey`, `errorType` |
 | WARN | `IncidentPhotoService`, si no puede quitar la anotación de una fotografía que no llegó a subirse | `Unconfirmed photos not forgotten` | `errorType` |
 | WARN | `OutboxPublisher`, al empezar a fallar la publicación de eventos; no se repite mientras dura la caída | `Event publishing failed` | `count` (eventos del lote sin confirmar), `reason` (clase de la excepción o `not confirmed`) |
-| INFO | `OutboxPublisher`, cuando vuelve a publicar | `Event publishing recovered` | — |
+| INFO | `OutboxPublisher`, cuando completa un ciclo sin fallos después de fallar | `Event publishing recovered` | — |
 | WARN | `OutboxPublisher`, si RabbitMQ descarta eventos porque ninguna cola los recibe | `Events without a queue` | `count` |
 | INFO | `OutboxPurge`, cada hora si borra alguno | `Published events purged` | `count` |
 | WARN | `RequestLog.rejected` | `Request rejected` | `method`, `path`, `status`, `errorType`, `userId` y `role` si hay usuario autenticado, y el contexto del error (`fields`, `incidentId`, `currentStatus`, `email`, `reason`) |

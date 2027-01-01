@@ -257,6 +257,33 @@ class OutboxTests {
 	}
 
 	@Test
+	void aFullBatchOfRejectedEventsDoesNotStopTheNextOnes(CapturedOutput output) {
+		double failures = count("outbox.publish.failures");
+		declare(QueueBuilder.durable(REJECTING_QUEUE).maxLength(0L)
+			.overflow(QueueBuilder.Overflow.rejectPublish).build(), "Rejected.Event");
+		this.transaction.executeWithoutResult(status -> IntStream.range(0, OutboxPublisher.BATCH_SIZE)
+			.forEach(number -> record("Rejected.Event", number)));
+
+		commit("Known.Event", 1_000);
+		this.publisher.publishPending();
+		assertThat(receivedNumbers()).containsExactly(1_000);
+
+		commit("Known.Event", 1_001);
+		this.publisher.publishPending();
+		assertThat(receivedNumbers()).containsExactly(1_001);
+
+		assertThat(count("outbox.publish.failures") - failures).isEqualTo(2 * OutboxPublisher.BATCH_SIZE);
+		assertThat(LogLines.withMessage(output, "Event publishing failed")).hasSize(1);
+		assertThat(LogLines.withMessage(output, "Event publishing recovered")).isEmpty();
+
+		this.admin.deleteQueue(REJECTING_QUEUE);
+		this.publisher.publishPending();
+		this.metrics.countPending();
+		assertThat(this.registry.get("outbox.pending").gauge().value()).isZero();
+		assertThat(LogLines.withMessage(output, "Event publishing recovered")).hasSize(1);
+	}
+
+	@Test
 	void thePurgeDeletesOnlyTheEventsPublishedMoreThanSevenDaysAgo() {
 		commit("Known.Old", 1);
 		commit("Known.Recent", 2);

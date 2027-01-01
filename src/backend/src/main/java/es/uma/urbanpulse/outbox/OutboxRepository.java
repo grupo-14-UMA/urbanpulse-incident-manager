@@ -3,6 +3,7 @@ package es.uma.urbanpulse.outbox;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -42,16 +43,23 @@ class OutboxRepository {
 				.update();
 	}
 
-	/** The oldest pending events. The id orders the ones of the same instant, because it is a UUIDv7. */
-	List<OutboxEvent> findPending(int limit) {
+	/**
+	 * The oldest pending events, or the oldest ones after the given event if it is not null. The id orders the ones of
+	 * the same instant, because it is a UUIDv7.
+	 */
+	List<OutboxEvent> findPending(OutboxEvent after, int limit) {
+		Instant afterInstant = after == null ? Instant.EPOCH : after.occurredAt();
+		UUID afterId = after == null ? new UUID(0, 0) : after.eventId();
 		return this.jdbc.sql("""
 				SELECT "id", "type", "version", "occurred_at", "incident_id", "request_id", "actor_id", "actor_role",
 				    "payload"
 				FROM "OutboxEvent"
-				WHERE "published_at" IS NULL
+				WHERE "published_at" IS NULL AND ("occurred_at", "id") > (:afterInstant, :afterId)
 				ORDER BY "occurred_at", "id"
 				LIMIT :limit
 				""")
+				.param("afterInstant", afterInstant.atOffset(ZoneOffset.UTC))
+				.param("afterId", afterId)
 				.param("limit", limit)
 				.query(OutboxRepository::toEvent)
 				.list();

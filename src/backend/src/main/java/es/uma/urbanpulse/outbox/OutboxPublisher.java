@@ -53,19 +53,33 @@ class OutboxPublisher {
 		this.json = json;
 	}
 
-	/** Does not wait between full batches, so that the events of an outage do not delay the new ones. */
+	/**
+	 * Does not wait between full batches, so that the events of an outage do not delay the new ones. The events that the
+	 * broker rejects are skipped until the next cycle, so that they never stop the ones after them.
+	 */
 	@Scheduled(initialDelayString = "${urbanpulse.outbox.publish-interval}",
 			fixedDelayString = "${urbanpulse.outbox.publish-interval}")
 	void publishPending() {
-		List<OutboxEvent> batch;
-		do {
-			batch = this.events.findPending(BATCH_SIZE);
+		OutboxEvent after = null;
+		boolean failed = false;
+		List<OutboxEvent> batch = this.events.findPending(after, BATCH_SIZE);
+		while (!batch.isEmpty()) {
+			Delivery delivery = publish(batch);
+			if (delivery != Delivery.CONFIRMED) {
+				failed = true;
+				after = batch.getLast();
+			}
+			if (delivery == Delivery.INTERRUPTED || batch.size() < BATCH_SIZE) {
+				break;
+			}
+			batch = this.events.findPending(after, BATCH_SIZE);
 		}
-		while (!batch.isEmpty() && publish(batch) && batch.size() == BATCH_SIZE);
+		if (!failed) {
+			reportRecovery();
+		}
 	}
 
-	/** Returns whether the broker confirmed the whole batch. */
-	private boolean publish(List<OutboxEvent> batch) {
+	private Delivery publish(List<OutboxEvent> batch) {
 		List<CorrelationData> sent = new ArrayList<>(batch.size());
 		String failure = null;
 		try {
@@ -90,8 +104,12 @@ class OutboxPublisher {
 			reportUnroutable(confirmed.stream().filter(confirmation -> confirmation.getReturned() != null).count());
 		}
 		int unconfirmed = batch.size() - confirmed.size();
+		if (unconfirmed == 0) {
+			return Delivery.CONFIRMED;
+		}
 		reportFailure(unconfirmed, failure == null ? "not confirmed" : failure);
-		return unconfirmed == 0;
+		long rejected = sent.stream().filter(OutboxPublisher::isRejected).count();
+		return rejected == unconfirmed ? Delivery.REJECTED : Delivery.INTERRUPTED;
 	}
 
 	private Message toMessage(OutboxEvent event) {
@@ -120,6 +138,13 @@ class OutboxPublisher {
 		return future.state() == CompletableFuture.State.SUCCESS && future.resultNow().ack();
 	}
 
+	/** Spring also completes the confirmations of a closed channel as negative, but only those have a reason. */
+	private static boolean isRejected(CorrelationData confirmation) {
+		CompletableFuture<CorrelationData.Confirm> future = confirmation.getFuture();
+		return future.state() == CompletableFuture.State.SUCCESS && !future.resultNow().ack()
+				&& future.resultNow().reason() == null;
+	}
+
 	/** The broker confirms an event that no queue receives, and discards it. */
 	private void reportUnroutable(long count) {
 		if (count > 0) {
@@ -128,21 +153,37 @@ class OutboxPublisher {
 		}
 	}
 
-	/** One line when an outage starts and another when it ends; the metric counts every attempt. */
+	/** Writes one line when the failures start; the metric counts every attempt. */
 	private void reportFailure(int count, String reason) {
-		if (count > 0) {
-			this.metrics.failed(count);
-			if (!this.failing) {
-				log.atWarn().setMessage("Event publishing failed")
-					.addKeyValue("count", count)
-					.addKeyValue("reason", reason)
-					.log();
-			}
+		this.metrics.failed(count);
+		if (!this.failing) {
+			log.atWarn().setMessage("Event publishing failed")
+				.addKeyValue("count", count)
+				.addKeyValue("reason", reason)
+				.log();
 		}
-		else if (this.failing) {
+		this.failing = true;
+	}
+
+	/** A whole cycle without failures ends them; a single batch does not, because others may still be rejected. */
+	private void reportRecovery() {
+		if (this.failing) {
 			log.atInfo().setMessage("Event publishing recovered").log();
 		}
-		this.failing = count > 0;
+		this.failing = false;
+	}
+
+	private enum Delivery {
+
+		/** The broker confirmed the whole batch. */
+		CONFIRMED,
+
+		/** The broker answered for the whole batch, and rejected some events. */
+		REJECTED,
+
+		/** Some events have no answer from the broker, so sending more now is useless. */
+		INTERRUPTED
+
 	}
 
 }
