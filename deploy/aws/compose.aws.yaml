@@ -32,6 +32,41 @@ services:
       POSTGRES_MONITOR_USER: ${POSTGRES_MONITOR_USER:?Set POSTGRES_MONITOR_USER in the production .env file}
       POSTGRES_MONITOR_PASSWORD: ${POSTGRES_MONITOR_PASSWORD:?Set POSTGRES_MONITOR_PASSWORD in the production .env file}
 
+  db-audit:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports: !reset []
+    environment:
+      POSTGRES_DB: ${AUDIT_POSTGRES_DB:?Set AUDIT_POSTGRES_DB in the production .env file}
+      POSTGRES_USER: ${AUDIT_MIGRATION_USER:?Set AUDIT_MIGRATION_USER in the production .env file}
+      POSTGRES_PASSWORD: ${AUDIT_MIGRATION_PASSWORD:?Set AUDIT_MIGRATION_PASSWORD in the production .env file}
+      AUDIT_DB_USER: ${AUDIT_DB_USER:?Set AUDIT_DB_USER in the production .env file}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD in the production .env file}
+
+  audit:
+    build: !reset null
+    image: urbanpulse-incident-manager-audit:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}
+    pull_policy: never
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    environment:
+      AUDIT_POSTGRES_DB: ${AUDIT_POSTGRES_DB:?Set AUDIT_POSTGRES_DB in the production .env file}
+      AUDIT_DB_USER: ${AUDIT_DB_USER:?Set AUDIT_DB_USER in the production .env file}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD in the production .env file}
+      AUDIT_MIGRATION_USER: ${AUDIT_MIGRATION_USER:?Set AUDIT_MIGRATION_USER in the production .env file}
+      AUDIT_MIGRATION_PASSWORD: ${AUDIT_MIGRATION_PASSWORD:?Set AUDIT_MIGRATION_PASSWORD in the production .env file}
+      RABBITMQ_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER in the production .env file}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD in the production .env file}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the production .env file}
+
   backend:
     build: !reset null
     image: urbanpulse-incident-manager-backend:${AWS_IMAGE_TAG:?Set AWS_IMAGE_TAG in the production .env file}

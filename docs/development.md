@@ -32,6 +32,10 @@ Variables de `.env`:
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
+| `AUDIT_POSTGRES_DB` | Base de datos propia de auditoría | `urbanaudit` |
+| `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway y dueña de la función limitada de particiones | `audit_migrator` / `audit_migrator_dev` |
+| `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría; solo puede leer e insertar entradas | `audit_service` / `audit_service_dev` |
+| `AUDIT_DB_PORT_HOST` | Puerto de la base de auditoría, publicado solo en `127.0.0.1` | `5433` |
 | `RABBITMQ_USER` | Usuario local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1` | `5672` |
@@ -63,9 +67,11 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose inicia RabbitMQ y Redis junto con PostgreSQL. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que PostgreSQL acepte conexiones antes de iniciar el backend. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
+Compose inicia RabbitMQ y Redis junto con PostgreSQL y la base aislada de auditoría. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que ambas bases y RabbitMQ estén saludables antes de iniciar sus servicios. Auditoría aplica sus migraciones con `audit_migrator` y atiende peticiones y eventos con `audit_service`, que no tiene permisos de actualización o borrado. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
+
+El servicio de auditoría tiene su healthcheck y métricas en su puerto interno `8081`. La API pública pasa por Nginx: `GET /api/audit/entries` filtra por incidencia, actor, rol, tipo e intervalo; `GET /api/audit/incidents/{incidentId}/timeline` devuelve la cronología. Ambas rutas usan cursor y un máximo de 100 registros, y solo aceptan los roles `AUDITOR` y `ADMINISTRATOR`. RabbitMQ conserva los eventos mientras auditoría se recupera; tras cinco intentos fallidos un evento pasa a `audit.events.dlq`.
 
 Para iniciar Prometheus, Grafana, Loki, Alloy, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. En ese perfil Prometheus también scrapea las métricas internas de RabbitMQ en el puerto 15692. Prometheus queda en `http://localhost:9090` y Grafana en `http://localhost:3000` (puertos configurables con `PROMETHEUS_PORT` y `GRAFANA_PORT`). Inicia sesión en Grafana con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` (por defecto `admin` / `urbanpulse`, solo para desarrollo). Grafana carga los datasources Prometheus y Loki y los dashboards versionados de API, saturación, PostgreSQL, k6 y logs. Loki no publica ningún puerto: los logs se miran en el dashboard [UrbanPulse Logs](observability.md#dashboard-de-logs). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol de monitorización (miembro de `pg_monitor`) y Flyway crea la extensión `pg_stat_statements` con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas, consultas, dashboards y pruebas de carga reproducibles.
 
@@ -78,6 +84,17 @@ export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
 export SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/dev-seed   # cuentas de desarrollo
 ./mvnw spring-boot:run
 ```
+
+Para ejecutar auditoría fuera de Docker, deja `db-audit` y `rabbitmq` activos y usa sus puertos locales:
+
+```bash
+docker compose up -d db-audit rabbitmq
+cd src/audit-service
+export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
+./mvnw spring-boot:run
+```
+
+Flyway aplica `src/audit-service/src/main/resources/db/migration/` con `AUDIT_MIGRATION_USER`; la aplicación usa `AUDIT_DB_USER`. Su tabla mensual usa `occurred_at`, conserva una partición por defecto y una tarea diaria crea el mes actual y los tres siguientes. La cuenta de ejecución no puede actualizar ni borrar entradas ni crear tablas directamente.
 
 - Swagger UI del backend ejecutado fuera de Compose: `http://localhost:8080/swagger-ui.html`
 - Documento OpenAPI del backend ejecutado fuera de Compose: `http://localhost:8080/v3/api-docs`

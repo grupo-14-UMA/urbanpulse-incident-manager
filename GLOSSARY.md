@@ -67,6 +67,12 @@ _Evitar_: archivo (sin más), imagen (sin contexto)
 **Broker de eventos**:
 Sistema de mensajería que recibe eventos de un publicador y los distribuye a los consumidores correspondientes.
 
+**Entrada de auditoría** (`AuditEntry`):
+Registro inmutable de un evento del sistema, con su tipo, incidencia, actor, instante de origen y valores anteriores y posteriores.
+
+**Servicio de auditoría** (`audit`):
+Servicio que consume todos los eventos del sistema y permite consultar el registro y la cronología de una incidencia.
+
 **Caché**:
 Almacenamiento temporal de datos que pueden volver a obtenerse, para reducir el coste o la latencia de las lecturas repetidas.
 
