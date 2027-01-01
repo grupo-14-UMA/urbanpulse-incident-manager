@@ -74,6 +74,14 @@ _Evitar_: activo, punto de interés
 Colección de elementos urbanos del portal de datos abiertos de Málaga que UrbanPulse copia y recarga con su propia frecuencia.
 _Evitar_: fuente, capa
 
+### Infraestructura
+
+**Broker de eventos**:
+Sistema de mensajería que recibe eventos de un publicador y los distribuye a los consumidores correspondientes.
+
+**Caché**:
+Almacenamiento temporal de datos que pueden volver a obtenerse, para reducir el coste o la latencia de las lecturas repetidas.
+
 ### Actores
 
 **Usuario** (`User`):

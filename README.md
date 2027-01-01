@@ -24,6 +24,8 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 | --- | --- | --- |
 | Java 21 + Spring Boot 4 | Backend y API REST | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
 | PostgreSQL + PostGIS | Persistencia relacional y geoespacial | [ADR-0001](docs/adr/0001-postgresql-como-base-de-datos.md), [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
+| RabbitMQ | Broker local para eventos, con persistencia en volumen | [ADR-0023](docs/adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
+| Redis | Caché local con memoria limitada y expulsión LRU | [ADR-0027](docs/adr/0027-contexto-como-instantanea-por-incidencia.md) |
 | Spring Security + JWT | Autenticación y permisos por rol en la API | [ADR-0016](docs/adr/0016-autenticacion-con-jwt-propio.md) |
 | Hibernate Spatial | Mapeo JPA de geometrías PostGIS | [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
 | Flyway | Migraciones del esquema de base de datos | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
@@ -43,7 +45,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 
 ```bash
 cp .env.example .env
-docker compose up -d --build  # base de datos + backend + panel web
+docker compose up -d --build  # PostgreSQL, RabbitMQ, Redis, backend y panel web
 cd src/frontend && npx expo start
 ```
 
@@ -80,6 +82,10 @@ docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, docu
 - [Material de la asignatura](docs/course/)
 - [Glosario](GLOSSARY.md)
 - [Cómo contribuir](CONTRIBUTING.md)
+
+## Licencia
+
+El código de este proyecto se distribuye bajo la [licencia MIT](LICENSE). Los datos abiertos del Ayuntamiento de Málaga se rigen por [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), y los datos cartográficos de OpenStreetMap por la [Open Database License (ODbL)](https://www.openstreetmap.org/copyright). Estas licencias de datos no están cubiertas por la licencia del proyecto.
 
 ## Equipo
 

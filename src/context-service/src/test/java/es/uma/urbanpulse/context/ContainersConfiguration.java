@@ -7,7 +7,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import org.testcontainers.utility.DockerImageName;
 
-/** The real database engine and broker. */
+/** The real database engine and broker, with the images of Docker Compose. */
 @TestConfiguration(proxyBeanMethods = false)
 public class ContainersConfiguration {
 
@@ -21,7 +21,7 @@ public class ContainersConfiguration {
 	@Bean
 	@ServiceConnection
 	RabbitMQContainer rabbitContainer() {
-		return new RabbitMQContainer(DockerImageName.parse("rabbitmq:4.1-alpine"));
+		return new RabbitMQContainer(DockerImageName.parse("rabbitmq:4.4.2-management"));
 	}
 
 }
