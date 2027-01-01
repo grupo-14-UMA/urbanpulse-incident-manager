@@ -42,6 +42,91 @@ export default function HomeScreen() {
   return <CitizenMapScreen />;
 }
 
+function TechnicianHome() {
+  const router = useRouter();
+  const { signOut } = useAuth();
+  const [incidents, setIncidents] = useState([]);
+  const [state, setState] = useState('loading');
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const loadAssignedIncidents = useCallback(async ({ nextPage = 0, append = false } = {}) => {
+    if (append) setLoadingMore(true);
+    else setState('loading');
+    setError(null);
+    try {
+      const result = await getAssignedIncidents({ page: nextPage });
+      setIncidents((current) => append ? [...current, ...result.incidents] : result.incidents);
+      setPage(result.page);
+      setHasMore(result.hasMore);
+      setState('loaded');
+    } catch (loadError) {
+      setError(loadError?.message || 'No se pudieron cargar tus trabajos.');
+      if (!append) setState('error');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void loadAssignedIncidents();
+  }, [loadAssignedIncidents]));
+
+  return (
+    <View style={styles.technicianScreen}>
+      <Text style={styles.roleTitle}>Mis trabajos</Text>
+      {state === 'loading' && <ActivityIndicator color={COLORS.primary} />}
+      {state === 'error' && (
+        <View style={styles.roleNotice}>
+          <Text style={styles.roleMessage}>{error}</Text>
+          <Pressable onPress={() => { void loadAssignedIncidents(); }} accessibilityRole="button">
+            <Text style={styles.retryText}>Reintentar</Text>
+          </Pressable>
+        </View>
+      )}
+      {state === 'loaded' && incidents.length === 0 && (
+        <Text style={styles.roleMessage}>Todavía no tienes trabajos pendientes asignados.</Text>
+      )}
+      {state === 'loaded' && incidents.length > 0 && (
+        <ScrollView style={styles.technicianList} contentContainerStyle={styles.assignedList}>
+          {incidents.map((incident) => (
+            <IncidentCard
+              key={incident.id}
+              incident={incident}
+              onOpen={() => router.push(`/incidents/${incident.id}`)}
+              onClose={() => {}}
+            />
+          ))}
+          {hasMore && (
+            <Pressable
+              style={({ pressed }) => [styles.loadMoreButton, pressed && styles.buttonPressed]}
+              onPress={() => { void loadAssignedIncidents({ nextPage: page + 1, append: true }); }}
+              disabled={loadingMore}
+              accessibilityRole="button"
+            >
+              {loadingMore
+                ? <ActivityIndicator color={COLORS.onPrimary} />
+                : <Text style={styles.loadMoreButtonText}>Cargar más trabajos</Text>}
+            </Pressable>
+          )}
+        </ScrollView>
+      )}
+      <Pressable
+        style={styles.roleSignOutButton}
+        onPress={() => router.push('/technician-summary')}
+        accessibilityRole="button"
+      >
+        <Text style={styles.roleSignOutButtonText}>Mi resumen</Text>
+      </Pressable>
+      <Pressable style={styles.secondaryButton} onPress={signOut} accessibilityRole="button">
+        <Text style={styles.secondaryButtonText}>Cerrar sesión</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function CitizenMapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -219,87 +304,6 @@ function CitizenMapScreen() {
   );
 }
 
-function TechnicianHome() {
-  const router = useRouter();
-  const { signOut } = useAuth();
-  const [incidents, setIncidents] = useState([]);
-  const [state, setState] = useState('loading');
-  const [error, setError] = useState(null);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  const loadAssignedIncidents = useCallback(async ({ nextPage = 0, append = false } = {}) => {
-    if (append) {
-      setLoadingMore(true);
-    } else {
-      setState('loading');
-    }
-    setError(null);
-    try {
-      const result = await getAssignedIncidents({ page: nextPage });
-      setIncidents((current) => append ? [...current, ...result.incidents] : result.incidents);
-      setPage(result.page);
-      setHasMore(result.hasMore);
-      setState('ready');
-    } catch (loadError) {
-      setError(loadError?.message || 'No se pudieron cargar tus trabajos.');
-      if (!append) setState('error');
-    } finally {
-      setLoadingMore(false);
-    }
-  }, []);
-
-  useFocusEffect(useCallback(() => {
-    loadAssignedIncidents();
-  }, [loadAssignedIncidents]));
-
-  return (
-    <View style={styles.roleScreen}>
-      <Pressable style={styles.roleSignOutButton} onPress={signOut} accessibilityRole="button">
-        <Text style={styles.roleSignOutButtonText}>Cerrar sesión</Text>
-      </Pressable>
-      <Text style={styles.roleTitle}>Mis trabajos</Text>
-      {state === 'loading' && <ActivityIndicator color={COLORS.primary} />}
-      {state === 'error' && (
-        <View style={styles.roleNotice}>
-          <Text style={styles.roleMessage}>{error}</Text>
-          <Pressable onPress={loadAssignedIncidents} accessibilityRole="button">
-            <Text style={styles.retryText}>Reintentar</Text>
-          </Pressable>
-        </View>
-      )}
-      {state === 'ready' && incidents.length === 0 && (
-        <Text style={styles.roleMessage}>Todavía no tienes trabajos asignados.</Text>
-      )}
-      {state === 'ready' && incidents.length > 0 && (
-        <ScrollView contentContainerStyle={styles.assignedList}>
-          {incidents.map((incident) => (
-            <IncidentCard
-              key={incident.id}
-              incident={incident}
-              onOpen={() => router.push(`/incidents/${incident.id}`)}
-              onClose={() => {}}
-            />
-          ))}
-          {hasMore && (
-            <Pressable
-              style={({ pressed }) => [styles.loadMoreButton, pressed && styles.buttonPressed]}
-              onPress={() => loadAssignedIncidents({ nextPage: page + 1, append: true })}
-              disabled={loadingMore}
-              accessibilityRole="button"
-            >
-              {loadingMore
-                ? <ActivityIndicator color={COLORS.onPrimary} />
-                : <Text style={styles.loadMoreButtonText}>Cargar más trabajos</Text>}
-            </Pressable>
-          )}
-        </ScrollView>
-      )}
-    </View>
-  );
-}
-
 function OperatorHome() {
   return (
     <RoleScreen
@@ -437,6 +441,15 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: COLORS.surface,
   },
+  technicianScreen: {
+    flex: 1,
+    padding: 24,
+    backgroundColor: COLORS.surface,
+  },
+  technicianList: {
+    maxHeight: '60%',
+    marginTop: 16,
+  },
   roleTitle: {
     color: COLORS.text,
     fontSize: 24,
@@ -467,6 +480,20 @@ const styles = StyleSheet.create({
   },
   loadMoreButtonText: {
     color: COLORS.onPrimary,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    alignSelf: 'center',
+    marginTop: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  secondaryButtonText: {
+    color: COLORS.primary,
+    fontSize: 16,
     fontWeight: '600',
   },
   roleSignOutButton: {
