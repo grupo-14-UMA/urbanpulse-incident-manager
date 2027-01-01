@@ -23,7 +23,8 @@ class IncidentContextController {
 
 	@GetMapping("/{incidentId}")
 	@Operation(summary = "Devuelve el contexto de una incidencia",
-			description = "Solo para Operador, Técnico y Administrador. Responde 404 mientras no se ha calculado.")
+			description = "Solo para Operador, Técnico y Administrador. Responde 404 mientras no se ha calculado, "
+					+ "y con el estado PENDING mientras se pide el tiempo.")
 	IncidentContextResponse find(@PathVariable UUID incidentId) {
 		return this.contexts.find(incidentId);
 	}

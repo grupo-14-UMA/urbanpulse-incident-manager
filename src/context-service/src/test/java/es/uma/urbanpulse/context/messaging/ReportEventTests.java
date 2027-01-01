@@ -233,7 +233,8 @@ class ReportEventTests {
 	}
 
 	private IncidentContextResponse awaitContext(UUID incidentId) {
-		await().atMost(Duration.ofSeconds(20)).until(() -> contextCount(incidentId) == 1);
+		await().atMost(Duration.ofSeconds(20)).until(() -> contextCount(incidentId) == 1
+				&& this.contexts.find(incidentId).status() != ContextStatus.PENDING);
 		return this.contexts.find(incidentId);
 	}
 

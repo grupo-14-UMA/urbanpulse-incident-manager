@@ -5,6 +5,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,8 +20,11 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
 import com.rabbitmq.client.Channel;
+import com.rabbitmq.client.ShutdownSignalException;
 
 import es.uma.urbanpulse.context.incident.IncidentContextService;
+import es.uma.urbanpulse.context.weather.Weather;
+import es.uma.urbanpulse.context.weather.WeatherService;
 import io.micrometer.core.instrument.MeterRegistry;
 import tools.jackson.databind.ObjectMapper;
 
@@ -35,15 +41,18 @@ class ReportEventListener {
 
 	private static final Logger log = LoggerFactory.getLogger(ReportEventListener.class);
 
+	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 	private final IncidentContextService contexts;
+	private final WeatherService weather;
 	private final RabbitTemplate rabbit;
 	private final MeterRegistry registry;
 	private final ObjectMapper json;
 	private final Clock clock;
 
-	ReportEventListener(IncidentContextService contexts, RabbitTemplate rabbit, MeterRegistry registry,
-			ObjectMapper json, Clock clock) {
+	ReportEventListener(IncidentContextService contexts, WeatherService weather, RabbitTemplate rabbit,
+			MeterRegistry registry, ObjectMapper json, Clock clock) {
 		this.contexts = contexts;
+		this.weather = weather;
 		this.rabbit = rabbit;
 		this.registry = registry;
 		this.json = json;
@@ -52,10 +61,82 @@ class ReportEventListener {
 
 	/** Starts after the first load of the datasets (StartupAndNightlyJobs): a context is never recomputed. */
 	@RabbitListener(id = ID, queues = MessagingTopology.QUEUE, autoStartup = "false", ackMode = "MANUAL")
-	void onMessage(Message message, Channel channel) throws IOException {
+	void onMessage(Message message, Channel channel) {
+		withLogFields(Map.of(), () -> {
+			ReportEvent event;
+			try {
+				event = this.json.readValue(message.getBody(), ReportEvent.class);
+				if (!store(event)) {
+					settle(message, channel, true);
+					return;
+				}
+			}
+			catch (RuntimeException exception) {
+				settle(message, channel, failed(message, exception));
+				return;
+			}
+			// The retries of the weather take many seconds and must not stop the other events. The broker keeps the
+			// event until the end, and its prefetch limits how many wait at the same time.
+			Map<String, String> logFields = MDC.getCopyOfContextMap();
+			this.executor.execute(() -> withLogFields(logFields, () -> {
+				boolean done;
+				try {
+					addWeather(event);
+					done = true;
+				}
+				catch (RuntimeException exception) {
+					done = failed(message, exception);
+				}
+				settle(message, channel, done);
+			}));
+		});
+	}
+
+	/** Returns whether the incident of the event needs its weather. */
+	private boolean store(ReportEvent event) {
+		putInLogs("requestId", event.requestId());
+		putInLogs("eventId", event.eventId());
+		putInLogs("incidentId", event.incidentId());
+		event.validate();
+		if (!event.createsIncident()) {
+			consumed(event);
+			return false;
+		}
+		putInLogs("incidentId", event.createdIncidentId());
+		if (!this.contexts.register(event.eventId(), event.createdIncidentId(), event.payload().latitude(),
+				event.payload().longitude())) {
+			duplicated();
+			return false;
+		}
+		return true;
+	}
+
+	private void addWeather(ReportEvent event) {
+		Optional<Weather> current = this.weather.current(event.payload().latitude(), event.payload().longitude());
+		if (!this.contexts.complete(event.createdIncidentId(), current)) {
+			duplicated();
+			return;
+		}
+		this.registry.timer("events.lag", "service", SERVICE)
+			.record(Duration.between(event.occurredAt(), this.clock.instant()));
+		log.atInfo().setMessage("Incident context stored").addKeyValue("hasWeather", current.isPresent()).log();
+		consumed(event);
+	}
+
+	private void consumed(ReportEvent event) {
+		this.registry.counter("events.consumed", "type", event.type(), "service", SERVICE).increment();
+	}
+
+	private void duplicated() {
+		this.registry.counter("events.duplicates", "service", SERVICE).increment();
+		log.atDebug().setMessage("Duplicate event ignored").log();
+	}
+
+	/** Without an answer, the broker delivers the event again when the channel closes. */
+	private static void settle(Message message, Channel channel, boolean done) {
 		long tag = message.getMessageProperties().getDeliveryTag();
 		try {
-			if (process(message)) {
+			if (done) {
 				channel.basicAck(tag, false);
 			}
 			else {
@@ -63,45 +144,14 @@ class ReportEventListener {
 				channel.basicNack(tag, false, false);
 			}
 		}
-		finally {
-			MDC.remove("requestId");
-			MDC.remove("eventId");
-			MDC.remove("incidentId");
+		catch (IOException | ShutdownSignalException exception) {
+			log.atWarn().setMessage("Event not acknowledged")
+				.addKeyValue("errorType", exception.getClass().getSimpleName())
+				.log();
 		}
 	}
 
 	/** Returns whether the broker can forget the message. */
-	private boolean process(Message message) {
-		try {
-			handle(this.json.readValue(message.getBody(), ReportEvent.class));
-			return true;
-		}
-		catch (RuntimeException exception) {
-			return failed(message, exception);
-		}
-	}
-
-	private void handle(ReportEvent event) {
-		putInLogs("requestId", event.requestId());
-		putInLogs("eventId", event.eventId());
-		putInLogs("incidentId", event.incidentId());
-		event.validate();
-		if (event.createsIncident()) {
-			putInLogs("incidentId", event.createdIncidentId());
-			boolean stored = this.contexts.register(event.eventId(), event.createdIncidentId(),
-					event.payload().latitude(), event.payload().longitude());
-			if (!stored) {
-				this.registry.counter("events.duplicates", "service", SERVICE).increment();
-				log.atDebug().setMessage("Duplicate event ignored").log();
-				return;
-			}
-			this.registry.timer("events.lag", "service", SERVICE)
-				.record(Duration.between(event.occurredAt(), this.clock.instant()));
-			log.atInfo().setMessage("Incident context stored").log();
-		}
-		this.registry.counter("events.consumed", "type", event.type(), "service", SERVICE).increment();
-	}
-
 	private boolean failed(Message message, RuntimeException exception) {
 		int attempt = previousAttempts(message) + 1;
 		if (attempt < MAX_ATTEMPTS) {
@@ -148,6 +198,16 @@ class ReportEventListener {
 
 	private static LoggingEventBuilder describe(LoggingEventBuilder line, int attempt, Exception exception) {
 		return line.addKeyValue("attempt", attempt).addKeyValue("errorType", exception.getClass().getSimpleName());
+	}
+
+	private static void withLogFields(Map<String, String> fields, Runnable task) {
+		MDC.setContextMap(fields);
+		try {
+			task.run();
+		}
+		finally {
+			MDC.clear();
+		}
 	}
 
 	private static void putInLogs(String key, Object value) {
