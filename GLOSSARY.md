@@ -71,7 +71,7 @@ Imagen que un ciudadano adjunta a su reporte, o el técnico a la incidencia que 
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
 **Contexto** (`IncidentContext`):
-Elementos urbanos cercanos y tiempo que hacía cuando se registró una incidencia. Es una instantánea: no cambia aunque después cambien los datos de la ciudad.
+Elementos urbanos cercanos y tiempo que hacía cuando se registró una incidencia. Es una instantánea: no cambia aunque después cambien los datos de la ciudad. Está pendiente (`PENDING`) mientras se pide el tiempo, completo (`COMPLETE`) cuando lo tiene y parcial (`PARTIAL`) si no se pudo obtener.
 _Evitar_: entorno, enriquecimiento
 
 **Elemento urbano** (`DatasetFeature`):

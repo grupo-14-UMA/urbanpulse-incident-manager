@@ -37,9 +37,9 @@ Variables de `.env`:
 | `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1`, que también usan el backend y el servicio de contexto ejecutados fuera de Compose | `5672` |
 | `RABBITMQ_MANAGEMENT_PORT` | Puerto de la interfaz web de RabbitMQ en `127.0.0.1` | `15672` |
-| `REDIS_HOST` | Host de la caché para el backend ejecutado fuera de Compose | `localhost` |
+| `REDIS_HOST` | Host de la caché para el backend y el servicio de contexto ejecutados fuera de Compose | `localhost` |
 | `REDIS_PASSWORD` | Contraseña local de la caché | `urbanpulse` |
-| `REDIS_PORT` | Puerto Redis publicado en `127.0.0.1`, que también usa el backend ejecutado fuera de Compose | `6379` |
+| `REDIS_PORT` | Puerto Redis publicado en `127.0.0.1`, que también usan el backend y el servicio de contexto ejecutados fuera de Compose | `6379` |
 | `SERVER_PORT` | Puerto HTTP del backend en `127.0.0.1`, solo para desarrollo local | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto interno del backend para health, info y métricas; no se publica al host | `8081` |
 | `LOG_LEVEL` | Nivel de log del código propio del backend (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`); ver [logs del backend](observability.md#logs) | `INFO` |
@@ -57,6 +57,8 @@ Variables de `.env`:
 | `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Nombre, usuario y contraseña de esa base de datos | `urbanpulse_context` |
 | `CONTEXT_RADIUS_METERS` | Radio en metros en el que un elemento urbano está cerca de una incidencia | `500` |
 | `CONTEXT_RETRY_DELAY` | Espera de un evento que falla antes de volver a intentarse. Si la cambias, borra la cola `context.reports.retry` | `30s` |
+| `OPENWEATHERMAP_API_KEY` | Clave de la API de OpenWeatherMap, solo para el servicio de contexto. Es un secreto. Sin ella el servicio arranca con un aviso y los contextos no tienen tiempo | Vacío |
+| `OPENWEATHERMAP_URL` | URL del proveedor del tiempo. Cámbiala para usar uno simulado o provocar un fallo | `https://api.openweathermap.org` |
 
 El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
@@ -69,7 +71,7 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose inicia RabbitMQ y Redis junto con las dos bases de datos, la del backend y la del servicio de contexto. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ, porque los dos funcionan sin él, ni a Redis, que solo usa el backend y tampoco es imprescindible. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
+Compose inicia RabbitMQ y Redis junto con las dos bases de datos, la del backend y la del servicio de contexto. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ ni a Redis, porque los dos funcionan sin ellos. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
 
@@ -163,11 +165,13 @@ SQL
 
 El resultado se consulta en `GET /api/context/incidents/{incidentId}`.
 
-Para ejecutarlo fuera de Docker con su base de datos y RabbitMQ en Docker:
+Para que los contextos tengan el tiempo, crea una cuenta gratuita en [OpenWeather](https://openweathermap.org/), copia su clave en `OPENWEATHERMAP_API_KEY` del fichero `.env` y ejecuta `docker compose up -d context`. Una clave nueva puede tardar un par de horas en activarse; hasta entonces los logs muestran `Weather request failed` con `http_401`. El plan gratuito permite 60 llamadas por minuto.
+
+Para ejecutarlo fuera de Docker con su base de datos, RabbitMQ y Redis en Docker:
 
 ```bash
 docker compose stop context   # si no, los dos se reparten los eventos de la cola
-docker compose up -d --wait db-context rabbitmq
+docker compose up -d --wait db-context rabbitmq redis
 cd src/context-service
 export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
 SERVER_PORT=8090 MANAGEMENT_SERVER_PORT=8091 ./mvnw spring-boot:run
@@ -273,7 +277,7 @@ cd src/backend
 
 Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, las del outbox además contra uno de RabbitMQ y las de los indicadores contra uno de Redis, así que solo necesitan Docker en marcha, no servicios locales. En las pruebas el publicador de eventos no se ejecuta solo: así no envían eventos al RabbitMQ de un Compose local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
 
-Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS y un RabbitMQ de Testcontainers y un portal simulado, así que no necesitan red.
+Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS, un RabbitMQ y un Redis de Testcontainers, y un portal y un OpenWeatherMap simulados, así que no necesitan red.
 
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 

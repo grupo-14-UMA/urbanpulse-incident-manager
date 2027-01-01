@@ -64,10 +64,14 @@ Expone Actuator igual que el backend, siempre en el puerto 8081 en Compose y con
 | `context.dataset.age.seconds` | `dataset` | Segundos desde la última recarga correcta; `NaN` si nunca se ha cargado |
 | `context.dataset.features` | `dataset` | Elementos cargados |
 | `context.dataset.refresh` | `dataset`, `result` (`success`, `failure`) | Recargas |
+| `context.weather.calls` | `result` (`success`, `timeout`, `connection`, `invalid_response`, `http_<estado>`) | Llamadas a OpenWeatherMap, una por intento. No cuenta las que impide el *circuit breaker* |
+| `context.weather.cache` | `result` (`hit`, `miss`, `error`) | Búsquedas en la caché del tiempo. Las simultáneas de una celda suman una; `error` incluye las escrituras fallidas y lo que no se envía a Redis con el circuito abierto |
 | `events.consumed` | `type`, `service` | Eventos procesados |
 | `events.duplicates` | `service` | Eventos repetidos que se ignoran |
 | `events.failed` | `service`, `result` (`retried`, `dead_lettered`) | Intentos fallidos y eventos que pasan a la cola de fallidos |
-| `events.lag` | `service` | Tiempo desde que ocurre el evento hasta que se guarda el contexto |
+| `events.lag` | `service` | Tiempo desde que ocurre el evento hasta que el contexto termina, con el tiempo o sin él |
+
+Resilience4j publica los reintentos y el estado de los *circuit breaker* con las mismas métricas que en el backend, con `name="weather"` para OpenWeatherMap y `name="weatherCache"` para Redis.
 
 ## Logs
 
@@ -152,10 +156,14 @@ El servicio de contexto escribe las mismas líneas de `RequestLog` y `RequestIdF
 | WARN | `DatasetService` | `Dataset refresh failed` | `dataset`, `reason`, `errorType` |
 | WARN | `StartupAndNightlyJobs` | `Initial dataset load failed` | `errorType` |
 | INFO | `StartupAndNightlyJobs` | `Processed events purged` | `count` |
-| INFO | `ReportEventListener` | `Incident context stored` | — |
+| WARN | `OpenWeatherMap`, al arrancar | `Weather provider not configured` | `reason` (falta `OPENWEATHERMAP_API_KEY`) |
+| WARN | `OpenWeatherMap`, por cada llamada que falla; nunca incluye la URL, que lleva la clave | `Weather request failed` | `reason` (los valores de `result` en `context.weather.calls`) |
+| WARN | `WeatherCache`, si falla Redis; el tiempo se pide igualmente. No se repite mientras el circuito está abierto | `Weather cache failed` | `reason` (`connection failed`, al arrancar, `read failed` o `write failed`), `errorType` |
+| INFO | `ReportEventListener`, cuando el contexto termina | `Incident context stored` | `hasWeather` |
 | DEBUG | `ReportEventListener` | `Duplicate event ignored` | — |
 | WARN | `ReportEventListener` | `Event processing failed` | `attempt`, `errorType` |
 | WARN | `ReportEventListener` | `Event could not be dead-lettered` | `attempt`, `errorType` |
+| WARN | `ReportEventListener`, si se pierde la conexión antes de confirmar; el broker entrega el evento otra vez | `Event not acknowledged` | `errorType` |
 | ERROR | `ReportEventListener` | `Event dead-lettered` | `attempt`, `errorType` y la excepción |
 
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
