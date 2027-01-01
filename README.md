@@ -82,6 +82,10 @@ docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, docu
 - [Glosario](GLOSSARY.md)
 - [Cómo contribuir](CONTRIBUTING.md)
 
+## Licencia
+
+El código de este proyecto se distribuye bajo la [licencia MIT](LICENSE). Los datos abiertos del Ayuntamiento de Málaga se rigen por [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), y los datos cartográficos de OpenStreetMap por la [Open Database License (ODbL)](https://www.openstreetmap.org/copyright). Estas licencias de datos no están cubiertas por la licencia del proyecto.
+
 ## Equipo
 
 | Miembro | Rol | Área de desarrollo |
