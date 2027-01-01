@@ -36,12 +36,16 @@ Variables de `.env`:
 | `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway y dueña de la función limitada de particiones | `audit_migrator` / `audit_migrator_dev` |
 | `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría; solo puede leer e insertar entradas | `audit_service` / `audit_service_dev` |
 | `AUDIT_DB_PORT_HOST` | Puerto de la base de auditoría, publicado solo en `127.0.0.1` | `5433` |
+| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Base y credenciales del servicio de contexto | `urbanpulse_context` / valores locales de `.env.example` |
+| `CONTEXT_DB_PORT` | Puerto local de la base de contexto, publicado solo en `127.0.0.1` | `5434` |
+| `RABBITMQ_HOST` | Host del broker para backend, contexto y auditoría ejecutados fuera de Compose | `localhost` |
 | `RABBITMQ_USER` | Usuario local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
-| `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1` | `5672` |
+| `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1`, que también usan el backend y el servicio de contexto ejecutados fuera de Compose | `5672` |
 | `RABBITMQ_MANAGEMENT_PORT` | Puerto de la interfaz web de RabbitMQ en `127.0.0.1` | `15672` |
+| `REDIS_HOST` | Host de la caché para el backend ejecutado fuera de Compose | `localhost` |
 | `REDIS_PASSWORD` | Contraseña local de la caché | `urbanpulse` |
-| `REDIS_PORT` | Puerto Redis publicado en `127.0.0.1` | `6379` |
+| `REDIS_PORT` | Puerto Redis publicado en `127.0.0.1`, que también usa el backend ejecutado fuera de Compose | `6379` |
 | `SERVER_PORT` | Puerto HTTP del backend en `127.0.0.1`, solo para desarrollo local | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto interno del backend para health, info y métricas; no se publica al host | `8081` |
 | `LOG_LEVEL` | Nivel de log del código propio del backend (`TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`); ver [logs del backend](observability.md#logs) | `INFO` |
@@ -55,6 +59,10 @@ Variables de `.env`:
 | `GRAFANA_ADMIN_USER` | Usuario administrador local de Grafana | `admin` |
 | `GRAFANA_ADMIN_PASSWORD` | Contraseña administrador local de Grafana; valor predeterminado solo para desarrollo | `urbanpulse` |
 | `JWT_SECRET` | Secreto que firma los tokens de acceso, de al menos 32 bytes. Obligatorio | Valor solo para desarrollo en `.env.example` y Docker Compose |
+| `CONTEXT_DB_HOST`, `CONTEXT_DB_PORT` | Host y puerto de la base de datos del servicio de contexto ejecutado fuera de Compose; Compose la publica en ese puerto de `127.0.0.1` | `localhost`, `5434` |
+| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Nombre, usuario y contraseña de esa base de datos | `urbanpulse_context` |
+| `CONTEXT_RADIUS_METERS` | Radio en metros en el que un elemento urbano está cerca de una incidencia | `500` |
+| `CONTEXT_RETRY_DELAY` | Espera de un evento que falla antes de volver a intentarse. Si la cambias, borra la cola `context.reports.retry` | `30s` |
 
 El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, cada servicio usa los valores por defecto de su configuración o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto ni en el backend ni en auditoría: sin él no arrancan. Compose local lo proporciona desde `.env`; AWS lo exige en su `.env`. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
@@ -67,7 +75,7 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose inicia RabbitMQ y Redis junto con PostgreSQL y la base aislada de auditoría. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que ambas bases y RabbitMQ estén saludables antes de iniciar sus servicios. Auditoría aplica sus migraciones con `audit_migrator` y atiende peticiones y eventos con `audit_service`, que no tiene permisos de actualización o borrado. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
+Compose inicia RabbitMQ y Redis junto con PostgreSQL y las bases aisladas de contexto y auditoría. Cada base tiene su healthcheck; RabbitMQ y Redis también tienen healthchecks. RabbitMQ conserva los datos en `rabbitmq_data`; Redis no persiste y aplica `allkeys-lru` al alcanzar 128 MB. Backend y contexto no esperan a RabbitMQ; sus eventos quedan en el outbox o en la cola mientras el broker se recupera. Auditoría sí espera a RabbitMQ y a su base. Flyway de auditoría usa `audit_migrator`; la aplicación usa `audit_service`, que no puede actualizar ni borrar entradas. Nginx arranca independientemente del backend y de los servicios opcionales.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
 
@@ -99,11 +107,24 @@ Flyway aplica `src/audit-service/src/main/resources/db/migration/` con `AUDIT_MI
 - Swagger UI del backend ejecutado fuera de Compose: `http://localhost:8080/swagger-ui.html`
 - Documento OpenAPI del backend ejecutado fuera de Compose: `http://localhost:8080/v3/api-docs`
 
-Flyway aplica al arrancar el backend las migraciones de `src/backend/src/main/resources/db/migration/`. La migración inicial activa PostGIS, crea las tablas `Incident` y `Category` y carga estas categorías: alumbrado, limpieza, mobiliario urbano, tráfico y semáforos, arbolado y otros. Las siguientes crean `User` y `Role`, cargan los roles `CITIZEN`, `OPERATOR` y `TECHNICIAN` y añaden a `Incident` el ciudadano que la registró; pasan las fechas a `timestamptz`; crean `Attachment` para los metadatos de las fotografías; y crean la tabla `Status` con los seis estados del ciclo de vida y la tabla `StatusChange` con el historial (con su entrada inicial para las incidencias que ya existían), además de añadir a `Incident` la prioridad, su justificación, el técnico asignado y `version` para el bloqueo optimista; `status_id` referencia `Status`. Las migraciones posteriores añaden los índices que respaldan las consultas por fecha, estado, categoría, assignee y prioridad, y el índice GiST parcial `idx_incident_location_open_gist`, que cubre la ubicación de las incidencias abiertas para el mapa. `priority_rank` y `priority_rank_desc` son columnas generadas y almacenadas para ordenar prioridades con y sin prioridad asignada, y mantener las no asignadas al final en ambos sentidos. La migración que añade estas columnas reescribe `Incident` y está separada de la creación de índices; consulta la ventana de mantenimiento en [deployment.md](deployment.md). La siguiente cambia a UUID los identificadores de `User`, `Incident`, `Attachment` y `StatusChange` y vacía esas tablas ([ADR-0024](adr/0024-uuidv7-como-identificador-de-entidades.md)). La V12 crea `UnconfirmedPhoto`, con las fotografías enviadas a Cloudinary que aún no tienen registro ([ADR-0026](adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)). La V13 crea `Report`, pasa a él el autor de cada incidencia y añade `report_count` a `Incident` y `report_id` a `Attachment` ([ADR-0025](adr/0025-reporte-e-incidencia-normalizada.md)); vacía las incidencias, su historial y sus fotografías, que se borran de Cloudinary, y conserva los usuarios. La V14 añade los roles `ADMINISTRATOR` y `AUDITOR`. La ubicación se almacena como `geometry(Point, 4326)`. Las fechas `created_at` y `updated_at` son `timestamptz` con valor por defecto `now()`, así que también las filas insertadas directamente en la base de datos quedan en un instante inequívoco. Las fotografías subidas se guardan en Cloudinary detrás de la interfaz `PhotoStorage`, mientras la tabla `Attachment` conserva sus metadatos y referencias.
+Flyway aplica al arrancar el backend las migraciones de `src/backend/src/main/resources/db/migration/`. La migración inicial activa PostGIS, crea las tablas `Incident` y `Category` y carga estas categorías: alumbrado, limpieza, mobiliario urbano, tráfico y semáforos, arbolado y otros. Las siguientes crean `User` y `Role`, cargan los roles `CITIZEN`, `OPERATOR` y `TECHNICIAN` y añaden a `Incident` el ciudadano que la registró; pasan las fechas a `timestamptz`; crean `Attachment` para los metadatos de las fotografías; y crean la tabla `Status` con los seis estados del ciclo de vida y la tabla `StatusChange` con el historial (con su entrada inicial para las incidencias que ya existían), además de añadir a `Incident` la prioridad, su justificación, el técnico asignado y `version` para el bloqueo optimista; `status_id` referencia `Status`. Las migraciones posteriores añaden los índices que respaldan las consultas por fecha, estado, categoría, assignee y prioridad, y el índice GiST parcial `idx_incident_location_open_gist`, que cubre la ubicación de las incidencias abiertas para el mapa. `priority_rank` y `priority_rank_desc` son columnas generadas y almacenadas para ordenar prioridades con y sin prioridad asignada, y mantener las no asignadas al final en ambos sentidos. La migración que añade estas columnas reescribe `Incident` y está separada de la creación de índices; consulta la ventana de mantenimiento en [deployment.md](deployment.md). La siguiente cambia a UUID los identificadores de `User`, `Incident`, `Attachment` y `StatusChange` y vacía esas tablas ([ADR-0024](adr/0024-uuidv7-como-identificador-de-entidades.md)). La V12 crea `UnconfirmedPhoto`, con las fotografías enviadas a Cloudinary que aún no tienen registro ([ADR-0026](adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)). La V13 crea `Report`, pasa a él el autor de cada incidencia y añade `report_count` a `Incident` y `report_id` a `Attachment` ([ADR-0025](adr/0025-reporte-e-incidencia-normalizada.md)); vacía las incidencias, su historial y sus fotografías, que se borran de Cloudinary, y conserva los usuarios. La V14 añade los roles `ADMINISTRATOR` y `AUDITOR`. La V15 crea `OutboxEvent`, con los eventos que se publican en RabbitMQ. La V16 añade a `Incident` la fecha de resolución (`resolved_at`), que toma de `StatusChange` para las ya resueltas, y los índices de los indicadores del dashboard. La ubicación se almacena como `geometry(Point, 4326)`. Las fechas `created_at` y `updated_at` son `timestamptz` con valor por defecto `now()`, así que también las filas insertadas directamente en la base de datos quedan en un instante inequívoco. Las fotografías subidas se guardan en Cloudinary detrás de la interfaz `PhotoStorage`, mientras la tabla `Attachment` conserva sus metadatos y referencias.
 
-La API REST permite registrarse e iniciar sesión, enviar reportes que crean una incidencia o se suman a una cercana (`POST /api/reports`, `GET /api/incidents/nearby`), consultar reportes e incidencias, listar los trabajos abiertos asignados al técnico autenticado, validarlas, rechazarlas, asignarlas, priorizarlas, empezarlas y resolverlas, leer su historial de estados, adjuntar fotografías a un reporte (`POST /api/reports/{id}/photos`) o, el técnico, a una incidencia (`POST /api/incidents/{id}/photos`) y descargarlas (`GET /api/incidents/{id}/photos/{photoId}`), consultar el mapa del área visible (`GET /api/incidents/map`), listar categorías y listar técnicos. Las rutas, quién puede usar cada una y el formato de la respuesta de autenticación están en la [arquitectura](architecture.md#api). `GET /api/incidents` devuelve páginas de hasta 100 incidencias (20 por defecto), filtradas y ordenadas en el servidor, con `hasMore` y `nextCursor` para continuar mediante comparaciones por tuplas, sin `OFFSET`. Admite filtros de estado, categoría (también `uncategorized=true`), prioridad y rango de fechas, y orden por fecha o prioridad; las incidencias sin prioridad aparecen al final en ambos sentidos. Las fechas son instantes ISO-8601; `createdAfter` incluye el límite y `createdBefore` lo excluye. Los parámetros `west`, `south`, `east` y `north` solo son válidos en `/api/incidents/map`; enviados a la lista producen HTTP 400. El mapa requiere los cuatro límites WGS 84; devuelve como máximo 500 incidencias abiertas (`REPORTED`, `VALIDATED`, `ASSIGNED` o `IN_PROGRESS`) y marca `truncated: true` cuando hay más. Ambos endpoints limitan los resultados por rol: operadores ven todas las incidencias, los ciudadanos solo aquellas en las que tienen un reporte (incluidas las rechazadas en el listado) y los técnicos solo las asignadas. El endpoint de mapa conserva `ST_Intersects` y el índice GiST. Cada reporte admite hasta 3 fotografías, y cada incidencia otras 3 de su técnico, en formato JPEG, PNG o WebP de hasta 5 MB cada una. Los datos inválidos producen HTTP 400 con un mensaje en español; una incidencia inexistente produce HTTP 404; una acción de otro rol o sobre una incidencia ajena, HTTP 403; una acción que el estado no admite o un cambio simultáneo, HTTP 409; subir una fotografía cuando Cloudinary no está disponible, HTTP 503. Lo que el backend escribe en el log, y cómo leerlo, está en los [logs del backend](observability.md#logs). Cada respuesta lleva la cabecera `X-Request-Id`, que identifica la petición en el log. Las operaciones se documentan en Swagger UI.
+La API REST permite registrarse e iniciar sesión, enviar reportes que crean una incidencia o se suman a una cercana (`POST /api/reports`, `GET /api/incidents/nearby`), consultar reportes e incidencias, listar los trabajos abiertos asignados al técnico autenticado, validarlas, rechazarlas, asignarlas, priorizarlas, empezarlas y resolverlas, leer su historial de estados, adjuntar fotografías a un reporte (`POST /api/reports/{id}/photos`) o, el técnico, a una incidencia (`POST /api/incidents/{id}/photos`) y descargarlas (`GET /api/incidents/{id}/photos/{photoId}`), consultar el mapa del área visible (`GET /api/incidents/map`) y los indicadores del dashboard (`GET /api/dashboard/indicators`), listar categorías y listar técnicos. Las rutas, quién puede usar cada una y el formato de la respuesta de autenticación están en la [arquitectura](architecture.md#api). `GET /api/incidents` devuelve páginas de hasta 100 incidencias (20 por defecto), filtradas y ordenadas en el servidor, con `hasMore` y `nextCursor` para continuar mediante comparaciones por tuplas, sin `OFFSET`. Admite filtros de estado, categoría (también `uncategorized=true`), prioridad y rango de fechas, y orden por fecha o prioridad; las incidencias sin prioridad aparecen al final en ambos sentidos. Las fechas son instantes ISO-8601; `createdAfter` incluye el límite y `createdBefore` lo excluye. Los parámetros `west`, `south`, `east` y `north` solo son válidos en `/api/incidents/map`; enviados a la lista producen HTTP 400. El mapa requiere los cuatro límites WGS 84; devuelve como máximo 500 incidencias abiertas (`REPORTED`, `VALIDATED`, `ASSIGNED` o `IN_PROGRESS`) y marca `truncated: true` cuando hay más. Ambos endpoints limitan los resultados por rol: operadores ven todas las incidencias, los ciudadanos solo aquellas en las que tienen un reporte (incluidas las rechazadas en el listado) y los técnicos solo las asignadas. El endpoint de mapa conserva `ST_Intersects` y el índice GiST. Cada reporte admite hasta 3 fotografías, y cada incidencia otras 3 de su técnico, en formato JPEG, PNG o WebP de hasta 5 MB cada una. Los datos inválidos producen HTTP 400 con un mensaje en español; una incidencia inexistente produce HTTP 404; una acción de otro rol o sobre una incidencia ajena, HTTP 403; una acción que el estado no admite o un cambio simultáneo, HTTP 409; subir una fotografía cuando Cloudinary no está disponible, HTTP 503. Lo que el backend escribe en el log, y cómo leerlo, está en los [logs del backend](observability.md#logs). Cada respuesta lleva la cabecera `X-Request-Id`, que identifica la petición en el log. Las operaciones se documentan en Swagger UI.
 
 `GET /api/reports/mine` lista los reportes del ciudadano autenticado y `GET /api/incidents/mine`, sus incidencias, en todos los estados, con 20 resultados por defecto y un máximo de 50 por página. `GET /api/incidents/{id}/history` devuelve los cambios de estado completos en orden cronológico a los usuarios con acceso a ese historial.
+
+### Eventos y RabbitMQ
+
+Un servicio registra un evento con `Outbox.recordEvent(tipo, incidencia, actor, payload)` dentro de la transacción del cambio; fuera de una transacción falla. El backend lo publica en `urbanpulse.events` en el segundo siguiente. Los tipos y sus campos están en [DD-001](design-docs/DD-001-segunda-fase.md#72-interfaces-y-contratos). Nunca llevan nombres, emails ni el texto de un reporte.
+
+RabbitMQ descarta los eventos que no recibe ninguna cola. Para verlos sin un consumidor, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando el backend se conecta por primera vez, al publicar el primer evento.
+
+Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se publicó. Los consumidores descartan los repetidos por su `eventId`, así que basta con elegir el periodo:
+
+```bash
+docker compose exec db psql -U urbanpulse -d urbanpulse -c \
+  "UPDATE \"OutboxEvent\" SET \"published_at\" = NULL WHERE \"published_at\" >= '2027-01-02T10:00:00Z'"
+```
 
 ### Cargar incidencias sintéticas
 
@@ -143,6 +164,37 @@ curl -s -X POST http://localhost:8080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"operador@urbanpulse.test","password":"urbanpulse-dev"}'
 ```
+
+## Servicio de contexto
+
+Docker Compose lo arranca con el resto. No publica su puerto: se usa a través de Nginx, con Swagger UI en `http://localhost:8081/swagger/context/`, que acepta el token de un operador obtenido del backend. Al arrancar descarga los conjuntos del portal de datos abiertos; sin conexión queda `healthy`, pero sin datos hasta la recarga de la noche o el siguiente reinicio.
+
+Mientras ninguna operación del backend registre eventos, se puede probar con uno insertado a mano en el *outbox*. Cada ejecución crea el contexto de una incidencia ficticia en el centro de Málaga y muestra su identificador:
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+INSERT INTO "OutboxEvent" ("id", "type", "version", "occurred_at", "incident_id", "actor_id", "actor_role", "payload")
+VALUES (gen_random_uuid(), 'ReportSubmitted', 1, now(), gen_random_uuid(), gen_random_uuid(), 'CITIZEN',
+        '{"newIncident": true, "latitude": 36.7213, "longitude": -4.4214}')
+RETURNING "incident_id";
+SQL
+```
+
+El resultado se consulta en `GET /api/context/incidents/{incidentId}`.
+
+Para ejecutarlo fuera de Docker con su base de datos y RabbitMQ en Docker:
+
+```bash
+docker compose stop context   # si no, los dos se reparten los eventos de la cola
+docker compose up -d --wait db-context rabbitmq
+cd src/context-service
+export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
+SERVER_PORT=8090 MANAGEMENT_SERVER_PORT=8091 ./mvnw spring-boot:run
+```
+
+Los puertos 8090 y 8091 evitan el choque con el backend y el panel. Swagger UI queda en `http://localhost:8090/swagger-ui.html`. Sin RabbitMQ funciona todo menos el cálculo de contextos nuevos.
+
+Usa un JDK 21 de Eclipse Temurin, como el de la imagen de Docker. El certificado del portal lo firma la FNMT, y algunos JDK, como el de Oracle, no incluyen esa autoridad: la recarga falla entonces con `SSLHandshakeException`.
 
 ## Aplicación móvil
 
@@ -238,7 +290,9 @@ cd src/backend
 ./mvnw verify    # compilación, pruebas y comprobaciones configuradas
 ```
 
-Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, así que solo necesitan Docker en marcha, no una base de datos local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
+Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, las del outbox además contra uno de RabbitMQ y las de los indicadores contra uno de Redis, así que solo necesitan Docker en marcha, no servicios locales. En las pruebas el publicador de eventos no se ejecuta solo: así no envían eventos al RabbitMQ de un Compose local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
+
+Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS y un RabbitMQ de Testcontainers y un portal simulado, así que no necesitan red.
 
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 
@@ -248,4 +302,4 @@ La comprobación de planes del listado es optativa porque inserta un millón de 
 
 La prueba informa de los tiempos del SELECT del endpoint con índices ausentes y presentes, valida el plan en lugar de depender de una comparación de relojes y ejecuta `EXPLAIN (ANALYZE, BUFFERS)` sobre cursores por fecha y prioridad y filtros por estado, categoría y técnico. La prueba normal del backend cubre permisos por rol, filtros, cursores, orden y filtros del endpoint de mapa, y comprueba con el SQL real y un plan genérico que el mapa de cada rol usa su índice parcial. La decisión está documentada en el [ADR-0020](adr/0020-paginacion-filtros-e-indices-de-incidencias.md).
 
-`ReportQueryPlanTests` comprueba en cada `verify`, sobre 20 000 incidencias sintéticas y una con 2 000 reportes, que el SQL real de los reportes de un ciudadano, los de una incidencia, las incidencias cercanas, el listado de un ciudadano con un solo reporte y las fotografías que ve un ciudadano usa su índice.
+`ReportQueryPlanTests` comprueba en cada `verify`, sobre 20 000 incidencias sintéticas y una con 2 000 reportes, que el SQL real de los reportes de un ciudadano, los de una incidencia, las incidencias cercanas, el listado de un ciudadano con un solo reporte y las fotografías que ve un ciudadano usa su índice. `DashboardQueryPlanTests` comprueba lo mismo de los indicadores del operador y del técnico, con el contador de usos de cada índice. `IndicatorsCacheTests` mide la espera con un Redis que acepta conexiones y no responde.

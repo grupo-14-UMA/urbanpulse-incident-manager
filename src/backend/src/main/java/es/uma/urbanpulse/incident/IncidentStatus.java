@@ -42,7 +42,7 @@ public enum IncidentStatus {
 		return label;
 	}
 
-	static IncidentStatus fromId(int id) {
+	public static IncidentStatus fromId(int id) {
 		for (IncidentStatus status : values()) {
 			if (status.id == id) {
 				return status;

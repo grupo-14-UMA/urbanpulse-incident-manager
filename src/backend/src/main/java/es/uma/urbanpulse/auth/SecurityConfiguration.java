@@ -58,6 +58,7 @@ public class SecurityConfiguration {
 				.requestMatchers("/api/incidents/**", "/api/reports/**")
 				.hasAnyRole(Role.CITIZEN.name(), Role.OPERATOR.name(), Role.TECHNICIAN.name())
 				.requestMatchers("/api/technicians/**").hasRole(Role.OPERATOR.name())
+				.requestMatchers("/api/dashboard/**").hasAnyRole(Role.OPERATOR.name(), Role.TECHNICIAN.name())
 				.anyRequest().authenticated())
 			.oauth2ResourceServer((resourceServer) -> resourceServer
 				.jwt((jwt) -> jwt.jwtAuthenticationConverter(roleFromTokenConverter()))

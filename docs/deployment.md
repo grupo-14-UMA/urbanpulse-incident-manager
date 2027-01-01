@@ -12,13 +12,14 @@ UrbanPulse se ejecuta en local con Docker Compose y tiene un procedimiento de de
 
 Cada entrega se publica con una etiqueta y una release de GitHub siguiendo [SemVer](https://semver.org/lang/es/): `v0.1.0` para la Entrega 1, `v0.2.0` para la siguiente, etc. La etiqueta lleva el prefijo `v`; los archivos del proyecto declaran solo la versión SemVer, por ejemplo `0.2.0`.
 
-Cuando los demás PR de la entrega ya estén fusionados en `main`, abre una PR de versionado con la versión de esa entrega. Hay cuatro archivos de versión repartidos entre tres componentes:
+Cuando los demás PR de la entrega ya estén fusionados en `main`, abre una PR de versionado con la versión de esa entrega. Hay cinco archivos de versión repartidos entre cuatro componentes:
 
 - **Aplicación móvil**: `src/frontend/package.json` y `src/frontend/app.json`.
 - **Panel de gestión**: `src/management-panel/package.json`.
 - **Backend**: `src/backend/pom.xml`.
+- **Servicio de contexto**: `src/context-service/pom.xml`.
 
-Mantén también sincronizados `src/frontend/package-lock.json` y `src/management-panel/package-lock.json`. Desde `src/frontend` y `src/management-panel`, ejecuta `npm version 0.2.0 --no-git-tag-version` (sustituye `0.2.0` por la versión de la entrega); el comando actualiza `package.json` y su lockfile sin crear una etiqueta. Actualiza manualmente el campo `expo.version` de `src/frontend/app.json` y `<version>` de `src/backend/pom.xml` con la misma versión, sin el prefijo `v`.
+Mantén también sincronizados `src/frontend/package-lock.json` y `src/management-panel/package-lock.json`. Desde `src/frontend` y `src/management-panel`, ejecuta `npm version 0.2.0 --no-git-tag-version` (sustituye `0.2.0` por la versión de la entrega); el comando actualiza `package.json` y su lockfile sin crear una etiqueta. Actualiza manualmente el campo `expo.version` de `src/frontend/app.json` y `<version>` de `src/backend/pom.xml` y `src/context-service/pom.xml` con la misma versión, sin el prefijo `v`.
 
 Fusiona la PR de versionado en `main` antes de crear la etiqueta. No muevas etiquetas de releases anteriores. La release la crea el Maintainer cuando todos los PR de la entrega, incluida la actualización de versiones, están fusionados en `main`. Para la Entrega 2, por ejemplo:
 
@@ -53,15 +54,17 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Compose construye las imágenes del backend, auditoría y panel, y arranca PostgreSQL con PostGIS para incidencias y una instancia PostgreSQL independiente para auditoría. RabbitMQ conserva sus datos en un volumen con nombre; Redis no persiste datos, limita su memoria a 128 MB y usa `allkeys-lru`. Los servicios y las bases de datos tienen healthchecks y límites de memoria; auditoría espera a que su base y RabbitMQ estén listos. El panel se compila en una etapa Node y se sirve con Nginx en `http://localhost:8081`. Nginx es el único puerto publicado a la red: sirve React y enruta `/api/context/` al servicio de contexto, `/api/audit/` a auditoría y el resto de `/api/` al backend. Si contexto no está desplegado, sus rutas devuelven 503 en formato `ApiErrorResponse`; el panel y las demás rutas siguen disponibles. Las URLs upstream se configuran con `BACKEND_URL`, `CONTEXT_URL` y `AUDIT_URL`, que por defecto usan los nombres de servicio de Compose.
+Compose construye las imágenes del backend, contexto, auditoría y panel. Arranca PostgreSQL/PostGIS para incidencias y contexto y PostgreSQL independiente para auditoría. RabbitMQ conserva los datos en un volumen; Redis no persiste y limita la memoria a 128 MB con `allkeys-lru`. Las bases tienen healthchecks y límites. Backend espera a su base; contexto espera a `db-context`; auditoría espera a `db-audit` y RabbitMQ. Backend y contexto funcionan sin RabbitMQ: los eventos esperan en el outbox o la cola. Si el log muestra `Events without a queue`, se pueden reenviar durante los siete días de retención. Redis es opcional: el backend calcula los indicadores si no está disponible. Contexto necesita salida HTTPS a `datosabiertos.malaga.eu`; si no la tiene, arranca e intenta recargar cada noche. `context`, `audit` y las bases tienen límites de memoria. El panel se sirve con Nginx en `http://localhost:8081`, que enruta `/api/context/`, `/api/audit/` y el resto de `/api/` a sus servicios. Si un servicio no está disponible, su ruta devuelve 503 en formato `ApiErrorResponse`. Las URLs upstream se configuran con `BACKEND_URL`, `CONTEXT_URL` y `AUDIT_URL`.
 
-El backend, PostgreSQL y la base de auditoría publican sus puertos en `127.0.0.1` para desarrollo local. RabbitMQ (AMQP y gestión) y Redis también quedan limitados a `127.0.0.1` mediante `RABBITMQ_PORT`, `RABBITMQ_MANAGEMENT_PORT` y `REDIS_PORT`. Prometheus y Grafana también quedan limitados a `127.0.0.1` al activar el perfil `observability`. Desde otro dispositivo de la red se accede al panel y a la API por la IP del equipo que ejecuta Compose y el puerto de Nginx.
+El backend, PostgreSQL, `db-context` y `db-audit` publican puertos solo en `127.0.0.1`; `context` y `audit` se acceden a través de Nginx. RabbitMQ (AMQP y gestión) y Redis también quedan limitados a `127.0.0.1`. Prometheus y Grafana quedan en loopback con `observability`.
 
-Compose comprueba la disponibilidad del backend con `GET /actuator/health` en el puerto de gestión interno (8081 por defecto); este puerto no se publica al host. Para ejecutar Prometheus, Loki, Alloy y Grafana junto al resto de servicios, usa `docker compose --profile observability up -d --build --wait`. Prometheus se publica en `http://localhost:9090` y Grafana en `http://localhost:3000` por defecto, solo en el equipo local; Loki no publica ningún puerto. Grafana provisiona los datasources de Prometheus y Loki y los dashboards de API, saturación, PostgreSQL, k6 y logs. El acceso anónimo está desactivado; las credenciales locales predeterminadas son `admin` / `urbanpulse`, configurables con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD`. Cambia la contraseña predeterminada fuera del entorno de desarrollo. Grafana solo aplica `GF_SECURITY_ADMIN_PASSWORD` al crear la base de datos del volumen `grafana_data`; cambiar `.env` después no cambia la contraseña guardada. Para restablecerla en una instancia existente, ejecuta `docker compose exec grafana grafana cli admin reset-admin-password '<nueva-contraseña>'`. Los puertos se pueden cambiar con `MANAGEMENT_SERVER_PORT`, `PROMETHEUS_PORT` y `GRAFANA_PORT` en `.env`. Prometheus scrapea el endpoint interno de RabbitMQ en el puerto 15692. Consulta [observabilidad](observability.md) para las métricas y los dashboards.
+Compose comprueba la disponibilidad del backend y del servicio de contexto con `GET /actuator/health` en su puerto de gestión interno (8081; el del backend se puede cambiar); este puerto no se publica al host. Para ejecutar Prometheus, Loki, Alloy y Grafana junto al resto de servicios, usa `docker compose --profile observability up -d --build --wait`. Prometheus se publica en `http://localhost:9090` y Grafana en `http://localhost:3000` por defecto, solo en el equipo local; Loki no publica ningún puerto. Grafana provisiona los datasources de Prometheus y Loki y los dashboards de API, saturación, PostgreSQL, k6 y logs. El acceso anónimo está desactivado; las credenciales locales predeterminadas son `admin` / `urbanpulse`, configurables con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD`. Cambia la contraseña predeterminada fuera del entorno de desarrollo. Grafana solo aplica `GF_SECURITY_ADMIN_PASSWORD` al crear la base de datos del volumen `grafana_data`; cambiar `.env` después no cambia la contraseña guardada. Para restablecerla en una instancia existente, ejecuta `docker compose exec grafana grafana cli admin reset-admin-password '<nueva-contraseña>'`. Los puertos se pueden cambiar con `MANAGEMENT_SERVER_PORT`, `PROMETHEUS_PORT` y `GRAFANA_PORT` en `.env`. Prometheus scrapea el endpoint interno de RabbitMQ en el puerto 15692. Consulta [observabilidad](observability.md) para las métricas y los dashboards.
 
 Las migraciones V7 y V8 del listado de incidencias requieren una ventana de mantenimiento en bases de datos con información. V7 añade columnas generadas almacenadas y PostgreSQL puede reescribir toda la tabla `Incident`; V8 crea los índices de paginación. Detén las instancias del backend que aceptan escrituras mientras se aplican ambas migraciones y vuelve a iniciarlas cuando Flyway termine. La duración depende del tamaño de la tabla y del almacenamiento. V10 sustituye el índice espacial y bloquea las escrituras en `Incident` mientras lo construye: alrededor de un segundo con un millón de incidencias. V11 cambia los identificadores a UUID y **vacía las tablas `User`, `Incident`, `Attachment` y `StatusChange`**, sin conservar sus datos ([ADR-0024](adr/0024-uuidv7-como-identificador-de-entidades.md)). En local, `docker compose down -v` lo deja todo limpio.
 
 La migración V13 separa los reportes de las incidencias y borra las incidencias guardadas, con su historial y sus fotografías, que la tarea de `UnconfirmedPhoto` borra de Cloudinary; los usuarios se conservan. Se aplica sola al arrancar el backend sobre un volumen anterior.
+
+La migración V16 añade `resolved_at` a `Incident`, lo rellena y construye cuatro índices. Bloquea las escrituras en la tabla mientras dura; solo los índices tardan unos 3 segundos con un millón de incidencias.
 
 Las fotografías se guardan en Cloudinary. Define `CLOUDINARY_URL` como secreto del entorno; sin ella todo funciona salvo subir y ver fotografías, que responden 503. El backend necesita salida HTTPS a `api.cloudinary.com`, y los clientes también, porque descargan de allí las fotografías.
 
@@ -82,11 +85,11 @@ Este procedimiento describe la demostración de la issue [#211](https://github.c
 
 La referencia de la demostración es una instancia EC2 `t3.small` Ubuntu Server LTS x86-64 en `eu-north-1`, con 2 vCPU, 2 GiB de memoria y disco raíz gp3 de 20 GiB. Es una sola máquina, sin alta disponibilidad. El gasto depende del plan, el tiempo encendida, la dirección IPv4 pública y el almacenamiento. Antes de crear recursos, revisa los precios vigentes y configura una alerta de presupuesto; la alerta no detiene recursos. Al terminar, comprueba Billing y elimina los recursos que ya no uses.
 
-El backend, auditoría y el panel se construyen fuera de EC2 para `linux/amd64`, se etiquetan con el commit desplegado y se cargan desde un archivo local. `compose.aws.yaml` desactiva `build` y las descargas de esas imágenes. Docker Compose descarga PostgreSQL y PostGIS si aún no están en EC2. El stack expone solo Nginx en 80/443; las bases de datos y los servicios quedan en la red privada de Compose.
+El backend, contexto, auditoría y panel se construyen fuera de EC2 para `linux/amd64`, se etiquetan con el commit desplegado y se cargan desde un archivo local. `compose.aws.yaml` desactiva `build` y las descargas de las cuatro imágenes de aplicación. Docker Compose descarga PostgreSQL y PostGIS si aún no están en EC2. El stack expone solo Nginx en 80/443; las bases de datos y servicios quedan en la red privada de Compose.
 
 La configuración consta de `docker-compose.yml`, `deploy/aws/compose.aws.yaml`, el inicializador `deploy/postgres/audit-users.sh`, la plantilla `deploy/aws/nginx-https.conf.template`, los dos hooks `deploy/aws/certbot-*.sh` y `observability/postgres/monitor-role.sh`. Copia todos esos archivos conservando sus rutas relativas antes de arrancar Compose. Si falta un archivo montado, Docker puede crear un directorio en su lugar y el servicio no arrancará correctamente.
 
-La medición local anterior de backend, panel y base principal fue de unos **564 MiB**; RabbitMQ añadió unos **140 MiB** y Redis entre **6 y 32 MiB**. Esa línea base no incluye auditoría ni su base separada. Compose limita `audit` a 768 MiB y `db-audit` a 512 MiB; son topes, no memoria observada. La instancia de referencia tiene 2 GiB y hay que volver a medir el conjunto antes de sacar conclusiones de capacidad. Esta demo no sustituye las pruebas de rendimiento del proyecto.
+La medición local anterior de backend, panel y base principal fue de unos **564 MiB**; RabbitMQ añadió unos **140 MiB** y Redis entre **6 y 32 MiB**. En una medición del stack con contexto, el total sin auditoría fue de unos **1.070 MiB**; contexto usó 277 MiB y `db-context`, unos 75 MiB. Compose limita `audit` a 768 MiB y `db-audit` a 512 MiB; son topes, no memoria observada. La instancia de referencia tiene 2 GiB. Hay que medir el conjunto completo antes de sacar conclusiones de capacidad; esta demo no sustituye pruebas de rendimiento.
 
 ### Actualizar las imágenes desplegadas
 
@@ -112,12 +115,13 @@ Desde la raíz del repositorio, en PowerShell:
 $ImageTag = (git rev-parse --short=12 HEAD).Trim()
 docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-backend:$ImageTag" .\src\backend
 docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-audit:$ImageTag" .\src\audit-service
+docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-context:$ImageTag" .\src\context-service
 docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-panel:$ImageTag" .\src\management-panel
-docker save -o ".\urbanpulse-$ImageTag-images.tar" "urbanpulse-incident-manager-backend:$ImageTag" "urbanpulse-incident-manager-audit:$ImageTag" "urbanpulse-incident-manager-panel:$ImageTag"
+docker save -o ".\urbanpulse-$ImageTag-images.tar" "urbanpulse-incident-manager-backend:$ImageTag" "urbanpulse-incident-manager-audit:$ImageTag" "urbanpulse-incident-manager-context:$ImageTag" "urbanpulse-incident-manager-panel:$ImageTag"
 scp -i "<ruta-a-la-clave.pem>" ".\urbanpulse-$ImageTag-images.tar" ubuntu@<ELASTIC_IP>:~/urbanpulse/
 ```
 
-Antes de ejecutar cualquier comando Compose con el override actualizado, edita `~/urbanpulse/.env` y añade o sustituye `AWS_IMAGE_TAG` por el mismo SHA corto usado al construir las imágenes. Copia también los ficheros actualizados de Compose según el paso 3 de «Preparar y arrancar». Hay que definir el tag antes del respaldo: si falta, Compose falla al resolver la configuración incluso cuando solo se ejecuta `pg_dump`.
+Antes de ejecutar cualquier comando Compose con el override actualizado, edita `~/urbanpulse/.env`, comprueba que tiene todas las variables de la [tabla](#variables-privadas-de-la-ec2) y añade o sustituye `AWS_IMAGE_TAG` por el mismo SHA corto usado al construir las imágenes. Copia también los ficheros actualizados de Compose según el paso 3 de «Preparar y arrancar». Hay que definir el tag antes del respaldo: si falta, Compose falla al resolver la configuración incluso cuando solo se ejecuta `pg_dump`.
 
 En la EC2, guarda el estado actual y carga las imágenes nuevas:
 
@@ -126,15 +130,15 @@ cd ~/urbanpulse
 docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml exec -T db sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/urbanpulse/pre-v11-backup.sql
 chmod 600 ~/urbanpulse/pre-v11-backup.sql
 docker load -i ~/urbanpulse/urbanpulse-<COMMIT>-images.tar
-docker image inspect urbanpulse-incident-manager-backend:<COMMIT> urbanpulse-incident-manager-audit:<COMMIT> urbanpulse-incident-manager-panel:<COMMIT> --format '{{.RepoTags}} {{.Id}}'
+docker image inspect urbanpulse-incident-manager-backend:<COMMIT> urbanpulse-incident-manager-audit:<COMMIT> urbanpulse-incident-manager-context:<COMMIT> urbanpulse-incident-manager-panel:<COMMIT> --format '{{.RepoTags}} {{.Id}}'
 ```
 
-Recrea auditoría, su base, backend y panel; cada servicio aplica sus migraciones al arrancar:
+Recrea auditoría, contexto, sus bases, backend y panel; cada servicio aplica sus migraciones al arrancar:
 
 ```bash
-docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --force-recreate --wait db-audit audit backend panel
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --force-recreate --wait db-audit audit db-context context backend panel
 docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps
-docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml logs --tail=100 audit backend panel
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml logs --tail=100 audit context backend panel
 ```
 
 Cuando `backend` esté healthy, vuelve a crear el operador con el SQL UUIDv7 de la sección siguiente y registra de nuevo datos sintéticos. Después verifica login, API, HTTPS y las publicaciones de puertos. Borra el archivo `.tar` después de cargarlo; conserva o elimina el respaldo SQL según la política de la demo.
@@ -149,7 +153,7 @@ El Security Group debe permitir:
 | TCP 443 | Internet | Panel y API con TLS |
 | TCP 22 | Solo la IP administrativa actual con máscara `/32` | SSH; actualiza esta regla si cambia la IP. No publiques el rango en el repositorio. |
 
-No abras puertos para PostgreSQL (`5432`), backend (`8080`), gestión (`8081`), Grafana (`3000`), RabbitMQ o Redis. El Compose de AWS elimina las publicaciones host de PostgreSQL y del backend. Los contenedores se comunican por la red privada de Compose.
+No abras puertos para PostgreSQL (`5432`), backend (`8080`), gestión (`8081`), Grafana (`3000`), RabbitMQ o Redis. El Compose de AWS elimina las publicaciones host de las bases de datos y del backend. Los contenedores se comunican por la red privada de Compose.
 
 Configura un registro DNS para el hostname público elegido y apunta a la Elastic IP. Si usas Cloudflare, deja el proxy desactivado durante la primera emisión del certificado; después de configurar TLS, activa el proxy y el modo SSL/TLS **Full (strict)**. Certbot guarda los certificados bajo `/etc/letsencrypt/live/<PUBLIC_HOSTNAME>/`. Verifica que `certbot.timer` y los hooks de parada/reinicio del panel están activos para renovar con HTTP-01. Revisa el coste de IPv4 pública en Billing y libera la dirección al eliminar la demo.
 
@@ -169,13 +173,16 @@ Variables que necesita el Compose de AWS:
 | `AUDIT_POSTGRES_DB` | Base aislada de auditoría |
 | `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway del servicio de auditoría |
 | `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría, limitada a leer e insertar |
+| `CONTEXT_DB_NAME` | Nombre de la base de datos del servicio de contexto |
+| `CONTEXT_DB_USER` | Usuario de esa base de datos |
+| `CONTEXT_DB_PASSWORD` | Contraseña aleatoria exclusiva para esa base de datos |
 | `RABBITMQ_USER` | Usuario de RabbitMQ |
 | `RABBITMQ_PASSWORD` | Contraseña aleatoria exclusiva para RabbitMQ |
 | `REDIS_PASSWORD` | Contraseña aleatoria exclusiva para Redis |
 | `JWT_SECRET` | Secreto aleatorio de al menos 32 bytes para firmar tokens |
 | `CLOUDINARY_URL` | Credencial secreta `cloudinary://<api_key>:<api_secret>@<cloud_name>` |
 | `PUBLIC_HOSTNAME` | Hostname DNS público, por ejemplo `urbanpulse.example.com` |
-| `AWS_IMAGE_TAG` | SHA corto del commit usado para construir las imágenes |
+| `AWS_IMAGE_TAG` | SHA corto del commit usado para construir las imágenes de backend, contexto, auditoría y panel |
 | `MANAGEMENT_PANEL_ORIGIN` | `https://<PUBLIC_HOSTNAME>` |
 | `BACKEND_URL` | `http://backend:8080` |
 | `CONTEXT_URL` | `http://context:8080` |
@@ -191,7 +198,7 @@ Genera secretos hexadecimales para que se puedan escribir en `.env` sin caracter
 openssl rand -hex 32
 ```
 
-Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` y `JWT_SECRET`. No reutilices valores entre variables. Pega `CLOUDINARY_URL` desde el panel de Cloudinary solo en el `.env` de la EC2.
+Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASSWORD`, `CONTEXT_DB_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` y `JWT_SECRET`. No reutilices valores entre variables. Pega `CLOUDINARY_URL` desde el panel de Cloudinary solo en el `.env` de la EC2.
 
 ### Preparar y arrancar
 
@@ -266,7 +273,7 @@ Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASS
    cd ~/urbanpulse
    sudo systemctl enable --now docker
    docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml config --quiet
-   docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml pull db db-audit
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml pull db db-audit db-context
    docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --wait
    docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps
    ```
@@ -345,6 +352,9 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway y dueña de la función de particiones | `audit_migrator` / `audit_migrator_dev` |
 | `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría con permisos de lectura e inserción | `audit_service` / `audit_service_dev` |
 | `AUDIT_DB_PORT_HOST` | Puerto local de la base de auditoría | `5433` |
+| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Nombre, usuario y contraseña de la base del servicio de contexto | Valores de desarrollo en `.env.example` |
+| `CONTEXT_DB_PORT` | Puerto local (`127.0.0.1`) de la base de contexto | `5434` |
+| `CONTEXT_RADIUS_METERS`, `CONTEXT_RETRY_DELAY` | Radio de contexto y espera entre intentos de evento; consulta [development.md](development.md) | `500`, `30s` |
 | `DB_PORT` | Puerto local (`127.0.0.1`) en el que se publica PostgreSQL | `5432` |
 | `SERVER_PORT` | Puerto local (`127.0.0.1`) en el que se publica el backend | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto de gestión del backend dentro del contenedor; no se publica | `8081` |
@@ -353,13 +363,13 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `CONTEXT_URL` | URL del servicio de contexto que usa Nginx | `http://context:8080` |
 | `AUDIT_URL` | URL del servicio de auditoría que usa Nginx | `http://audit:8080` |
 | `PUBLIC_HOSTNAME` | Hostname de AWS para Nginx TLS; en `.env.example` usa `urbanpulse.example.com` | `urbanpulse.example.com` |
-| `AWS_IMAGE_TAG` | SHA corto de las imágenes de backend, auditoría y panel en el Compose de AWS | Solo AWS |
+| `AWS_IMAGE_TAG` | SHA corto de las imágenes de backend, contexto, auditoría y panel en el Compose de AWS | Solo AWS |
 | `PROMETHEUS_PORT` | Puerto local (`127.0.0.1`) de Prometheus con el perfil `observability` | `9090` |
 | `GRAFANA_PORT` | Puerto local (`127.0.0.1`) de Grafana con el perfil `observability` | `3000` |
-| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciales locales del broker; valores solo para desarrollo. Solo se aplican al crear `rabbitmq_data`; para cambiar la contraseña después, ejecuta `docker compose exec rabbitmq rabbitmqctl change_password <usuario> <nueva-contraseña>` | `urbanpulse` |
+| `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciales locales del broker, que también usan el backend y el servicio de contexto; valores solo para desarrollo. Solo se aplican al crear `rabbitmq_data`; para cambiar la contraseña después, ejecuta `docker compose exec rabbitmq rabbitmqctl change_password <usuario> <nueva-contraseña>` | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1` | `5672` |
 | `RABBITMQ_MANAGEMENT_PORT` | Puerto de la interfaz web publicado en `127.0.0.1` | `15672` |
-| `REDIS_PASSWORD` | Contraseña local de Redis; valor solo para desarrollo | `urbanpulse` |
+| `REDIS_PASSWORD` | Contraseña local de Redis, que también usa el backend; valor solo para desarrollo | `urbanpulse` |
 | `REDIS_PORT` | Puerto Redis publicado en `127.0.0.1` | `6379` |
 | `GRAFANA_ADMIN_USER` | Usuario administrador local de Grafana | `admin` |
 | `GRAFANA_ADMIN_PASSWORD` | Contraseña administrador local de Grafana; valor predeterminado solo para desarrollo | `urbanpulse` |
@@ -371,22 +381,23 @@ El fichero `.env` no se versiona. Los valores por defecto solo sirven para el en
 
 ## Comprobaciones tras el despliegue
 
-- [ ] `docker compose ps` muestra `db`, `db-audit`, `rabbitmq`, `redis`, `backend`, `audit` y `panel` saludables.
-- [ ] El panel carga en `http://localhost:8081` y puede iniciar sesión y consultar la API.
-- [ ] Los healthchecks de Compose consultan `/actuator/health` en los puertos de gestión del backend y auditoría.
-- [ ] Si se activa el perfil `observability`, Prometheus carga en `http://localhost:9090` y su objetivo del backend aparece `UP` en `/targets`.
-- [ ] Grafana carga en `http://localhost:3000`, solicita autenticación y muestra los cinco dashboards provisionados.
-- [ ] En Grafana Explore, la fuente Loki devuelve líneas con `{service="backend"}`.
-- [ ] Swagger UI de incidencias carga en `http://localhost:8081/swagger/incidents/`.
-- [ ] La Swagger UI de auditoría carga en `http://localhost:8081/swagger/audit/`; contexto depende de su servicio.
+- [ ] `docker compose ps` muestra `db`, `db-context`, `db-audit`, `rabbitmq`, `redis`, `backend`, `context`, `audit` y `panel` saludables.
+- [ ] El panel carga en `http://localhost:8081` y permite iniciar sesión y consultar la API.
+- [ ] Los healthchecks del backend, contexto y auditoría responden en sus puertos de gestión internos.
+- [ ] `docker compose logs context` muestra una recarga correcta por conjunto de datos.
+- [ ] Prometheus muestra `backend`, `context`, `audit` y RabbitMQ en `UP` en `/targets`.
+- [ ] Grafana carga en `http://localhost:3000`, solicita autenticación y muestra los dashboards provisionados.
+- [ ] En Grafana Explore, Loki devuelve líneas de backend, contexto y auditoría.
+- [ ] Swagger UI de incidencias, contexto y auditoría carga bajo `/swagger/incidents/`, `/swagger/context/` y `/swagger/audit/`.
 - [ ] `docker compose logs panel` muestra los logs de acceso de Nginx en JSON.
-- [ ] No hay errores en `docker compose logs backend`.
+- [ ] No hay errores en `docker compose logs backend context`.
 
 ## Integración continua
 
-Los tres workflows de GitHub Actions se ejecutan en cada pull request dirigido a `main`:
+Los workflows de GitHub Actions se ejecutan en los pull requests dirigidos a `main`:
 
 - `.github/workflows/backend-ci.yml` prepara Java 21 y lanza `./mvnw verify` en `src/backend`, que compila el backend y ejecuta sus pruebas contra PostgreSQL con PostGIS mediante Testcontainers.
+- `.github/workflows/context-service-ci.yml` hace lo mismo en `src/context-service`, solo si el pull request lo toca.
 - `.github/workflows/management-panel-ci.yml` instala las dependencias del panel con `npm ci` y ejecuta `npm run build`.
 - `.github/workflows/mobile-app-ci.yml` instala las dependencias de la aplicación móvil con `npm ci` y ejecuta `npm run lint` y `npm test -- --runInBand`.
 

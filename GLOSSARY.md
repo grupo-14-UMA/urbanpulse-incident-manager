@@ -54,6 +54,14 @@ Explicación obligatoria que escribe el técnico al resolver una incidencia y qu
 Instante en que se registra una incidencia con su primer reporte, el mismo en el que pasa a **Registrada**. Se refiere al mismo momento para cualquier cliente, esté donde esté.
 _Evitar_: fecha de creación, fecha de alta
 
+**Fecha de resolución** (`resolvedAt`):
+Instante en que el técnico asignado resuelve una incidencia. Las demás incidencias no la tienen.
+_Evitar_: fecha de cierre, fecha de fin
+
+**Indicadores** (`DashboardIndicators`):
+Cifras que resumen el estado del servicio, como las incidencias abiertas o el tiempo medio de resolución. El operador ve las de todas las incidencias y el técnico, las de las que tiene asignadas.
+_Evitar_: métricas (son las de la aplicación), estadísticas
+
 **Categoría** (`Category`):
 Tipo de problema al que pertenece una incidencia. El ciudadano la propone en su reporte, y es opcional.
 _Evitar_: tipo, clase
@@ -62,7 +70,31 @@ _Evitar_: tipo, clase
 Imagen que un ciudadano adjunta a su reporte, o el técnico a la incidencia que tiene asignada. La API valida el fichero, guarda su contenido en un servicio externo y conserva sus metadatos y referencia para mostrarla después.
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
+**Contexto** (`IncidentContext`):
+Elementos urbanos cercanos y tiempo que hacía cuando se registró una incidencia. Es una instantánea: no cambia aunque después cambien los datos de la ciudad.
+_Evitar_: entorno, enriquecimiento
+
+**Elemento urbano** (`DatasetFeature`):
+Objeto o suceso de la ciudad con localización, publicado en un conjunto de datos abiertos: un contenedor, un corte de tráfico.
+_Evitar_: activo, punto de interés
+
+**Conjunto de datos** (`Dataset`):
+Colección de elementos urbanos del portal de datos abiertos de Málaga que UrbanPulse copia y recarga con su propia frecuencia.
+_Evitar_: fuente, capa
+
 ### Infraestructura
+
+**Evento** (`Event`):
+Hecho que ya ocurrió sobre una incidencia o un reporte, con quién lo hizo y cuándo, que se comunica a los demás servicios. No se modifica.
+_Evitar_: mensaje, notificación, comando
+
+**Evento pendiente**:
+Evento guardado que el broker todavía no ha confirmado. Espera en la bandeja de salida hasta que se publica.
+_Evitar_: evento fallido
+
+**Bandeja de salida** (`Outbox`):
+Lugar donde se guarda cada evento junto con el cambio que describe, hasta que se publica.
+_Evitar_: cola
 
 **Broker de eventos**:
 Sistema de mensajería que recibe eventos de un publicador y los distribuye a los consumidores correspondientes.

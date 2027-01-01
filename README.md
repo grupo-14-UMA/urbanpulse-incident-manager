@@ -23,10 +23,10 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 
 | Tecnología | Uso | Decisión |
 | --- | --- | --- |
-| Java 21 + Spring Boot 4 | Backend y servicio de auditoría | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md), [ADR-0022](docs/adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) |
-| PostgreSQL + PostGIS | Persistencia relacional y geoespacial del backend; PostgreSQL separado para auditoría | [ADR-0001](docs/adr/0001-postgresql-como-base-de-datos.md), [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md), [ADR-0022](docs/adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) |
-| RabbitMQ | Broker persistente; auditoría consume el exchange de eventos mediante una cola durable y una DLQ | [ADR-0023](docs/adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
-| Redis | Caché local con memoria limitada y expulsión LRU | [ADR-0027](docs/adr/0027-contexto-como-instantanea-por-incidencia.md) |
+| Java 21 + Spring Boot 4 | Backend, servicio de contexto y servicio de auditoría | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md), [ADR-0022](docs/adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) |
+| PostgreSQL + PostGIS | Persistencia de incidencias y base separada para contexto; PostgreSQL independiente para auditoría | [ADR-0001](docs/adr/0001-postgresql-como-base-de-datos.md), [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md), [ADR-0022](docs/adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) |
+| RabbitMQ | Broker persistente: el backend publica eventos y contexto y auditoría consumen sus colas durables | [ADR-0023](docs/adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
+| Redis | Caché local con memoria limitada y expulsión LRU para los indicadores del dashboard | [ADR-0027](docs/adr/0027-contexto-como-instantanea-por-incidencia.md) |
 | Spring Security + JWT | Autenticación y permisos por rol en la API | [ADR-0016](docs/adr/0016-autenticacion-con-jwt-propio.md) |
 | Hibernate Spatial | Mapeo JPA de geometrías PostGIS | [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
 | Flyway | Migraciones del esquema de base de datos | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
@@ -34,7 +34,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 | Loki + Alloy | Recogida y consulta de los logs en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | k6 | Pruebas de carga cuyas métricas recoge Prometheus | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | springdoc-openapi | Documentación de la API y Swagger UI | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
-| Testcontainers | Pruebas de PostgreSQL/PostGIS del backend y de PostgreSQL, RabbitMQ, API, permisos y particiones de auditoría | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9), [#199](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/199) |
+| Testcontainers | Pruebas del backend y contexto con PostgreSQL/PostGIS y RabbitMQ; pruebas de auditoría con PostgreSQL, RabbitMQ, API, permisos y particiones | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9), [#199](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/199) |
 | React Native + Expo | Aplicación móvil | [ADR-0003](docs/adr/0003-react-native-con-expo-para-frontend.md) |
 | React + Vite + Leaflet | Panel de gestión web | [ADR-0014](docs/adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [ADR-0015](docs/adr/0015-react-vite-y-leaflet-para-panel-de-gestion.md) |
 | react-native-maps + OpenStreetMap | Mapa de incidencias en la aplicación móvil | [ADR-0004](docs/adr/0004-openstreetmap-como-fuente-de-mapas.md), [ADR-0005](docs/adr/0005-react-native-maps-como-renderizador.md) |
@@ -59,6 +59,7 @@ El panel web queda disponible en `http://localhost:8081`. Para desarrollarlo con
 
 ```text
 src/backend/    Backend Spring Boot (sus pruebas están en src/backend/src/test/)
+src/context-service/ Servicio de contexto urbano (Spring Boot)
 src/frontend/   Aplicación móvil React Native (Expo)
 src/management-panel/ Panel web React (Vite + Leaflet)
 scripts/        Generador del dataset sintético y scripts que preparan y ejecutan las pruebas de carga
@@ -82,6 +83,10 @@ docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, docu
 - [Material de la asignatura](docs/course/)
 - [Glosario](GLOSSARY.md)
 - [Cómo contribuir](CONTRIBUTING.md)
+
+## Licencia
+
+El código de este proyecto se distribuye bajo la [licencia MIT](LICENSE). Los datos abiertos del Ayuntamiento de Málaga se rigen por [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), y los datos cartográficos de OpenStreetMap por la [Open Database License (ODbL)](https://www.openstreetmap.org/copyright). Estas licencias de datos no están cubiertas por la licencia del proyecto.
 
 ## Equipo
 
