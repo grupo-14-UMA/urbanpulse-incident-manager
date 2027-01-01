@@ -25,6 +25,16 @@ spring:
     publisher-returns: true
     template:
       mandatory: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:urbanpulse}
+      # Requests wait less: IndicatorsCache has its own limit. These let a slow connection finish for the next ones.
+      connect-timeout: 1s
+      timeout: 1s
+      repositories:
+        enabled: false
   task:
     scheduling:
       pool:
@@ -58,6 +68,9 @@ management:
   health:
     rabbit:
       # Without the broker the events wait in the outbox and every operation works.
+      enabled: false
+    redis:
+      # Without the cache the figures are computed in each request.
       enabled: false
   metrics:
     tags:
@@ -117,6 +130,14 @@ resilience4j:
           - es.uma.urbanpulse.incident.CloudinaryFailureException$Temporary
   circuitbreaker:
     instances:
+      dashboardCache:
+        # While Redis is down, only one request every 10 s waits for it.
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 1
       photoStorage:
         # Opens when half of the last 10 calls failed, with at least 5, and tries again after 30 s.
         sliding-window-type: COUNT_BASED
