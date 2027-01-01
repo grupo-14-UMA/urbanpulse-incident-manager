@@ -136,11 +136,17 @@ class AuditPersistenceIntegrationTests {
 				UUID.randomUUID(), UUID.randomUUID(), "PartitionGap", Timestamp.from(failedMonth.withDayOfMonth(10)
 						.atStartOfDay(ZoneOffset.UTC).toInstant()));
 
-		new AuditPartitionScheduler(serviceJdbc, new SimpleMeterRegistry()).createUpcomingPartitions();
+		try {
+			new AuditPartitionScheduler(serviceJdbc, new SimpleMeterRegistry()).createUpcomingPartitions();
 
-		assertThat(serviceJdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class,
-				"public." + missingPartition)).isTrue();
-		assertThat(serviceJdbc.queryForObject("SELECT count(*) FROM audit_entry_default", Integer.class)).isEqualTo(1);
+			assertThat(serviceJdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class,
+					"public." + missingPartition)).isTrue();
+			assertThat(serviceJdbc.queryForObject("SELECT count(*) FROM audit_entry_default", Integer.class)).isEqualTo(1);
+		}
+		finally {
+			migrationJdbc.update("DELETE FROM audit_entry_default WHERE type = 'PartitionGap'");
+			new AuditPartitionScheduler(serviceJdbc, new SimpleMeterRegistry()).createUpcomingPartitions();
+		}
 	}
 
 	@Test
