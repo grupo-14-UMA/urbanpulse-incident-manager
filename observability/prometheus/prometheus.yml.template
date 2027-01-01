@@ -6,12 +6,16 @@ scrape_configs:
     metrics_path: /actuator/prometheus
     static_configs:
       - targets: [backend:__MANAGEMENT_SERVER_PORT__]
+  - job_name: urbanpulse-context
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [context:8081]
   - job_name: urbanpulse-health
     metrics_path: /probe
     params:
       module: [http_health]
     static_configs:
-      - targets: [http://backend:__MANAGEMENT_SERVER_PORT__/actuator/health]
+      - targets: [http://backend:__MANAGEMENT_SERVER_PORT__/actuator/health, http://context:8081/actuator/health]
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

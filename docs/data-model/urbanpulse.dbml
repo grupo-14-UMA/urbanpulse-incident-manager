@@ -68,11 +68,14 @@ Table Incident {
   urban_context_id integer 
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
+  resolved_at timestamptz [note: 'When it was resolved. Null in any other status.']
   indexes {
-    (created_at, id) [name: 'idx_incident_created_at_id']
+    (created_at, id) [name: 'idx_incident_created_at_id', note: 'Includes status_id, category_id and priority.']
     (status_id, created_at, id) [name: 'idx_incident_status_created_at_id']
     (category_id, created_at, id) [name: 'idx_incident_category_created_at_id']
-    (assignee_id, created_at, id) [name: 'idx_incident_assignee_created_at_id']
+    (assignee_id, created_at, id) [name: 'idx_incident_assignee_created_at_id', note: 'Includes status_id, category_id and priority.']
+    (resolved_at) [name: 'idx_incident_resolved_at', note: 'Partial index for the indicators; resolved_at IS NOT NULL. Includes created_at, category_id and priority.']
+    (assignee_id, resolved_at) [name: 'idx_incident_assignee_resolved_at', note: 'Partial index for the indicators of a technician; resolved_at IS NOT NULL. Includes created_at, category_id and priority.']
     (priority_rank_desc, created_at, id) [name: 'idx_incident_priority_rank_created_at_id']
     (priority_rank, created_at, id) [name: 'idx_incident_priority_rank_asc_created_at_id']
     (priority, created_at, id) [name: 'idx_incident_priority_created_at_id']
@@ -120,6 +123,24 @@ Table UnconfirmedPhoto {
 
   indexes {
     delete_after [name: 'idx_unconfirmed_photo_delete_after']
+  }
+}
+
+Table OutboxEvent {
+  id uuid [primary key, note: 'eventId. UUIDv7 generated in the application.']
+  type varchar(64) [not null, note: 'Event of the catalogue, and its routing key.']
+  version smallint [not null]
+  occurred_at timestamptz [not null]
+  incident_id uuid [note: 'Not a foreign key: an event is a historical fact.']
+  request_id varchar(64) [note: 'X-Request-Id. Null if the event does not come from a request.']
+  actor_id uuid [not null]
+  actor_role varchar(32) [not null]
+  payload jsonb [not null, note: 'The fields of each type of event.']
+  published_at timestamptz [note: 'When the broker confirmed it. Null while it is pending.']
+
+  indexes {
+    (occurred_at, id) [name: 'idx_outbox_event_pending', note: 'Partial: WHERE published_at IS NULL']
+    published_at [name: 'idx_outbox_event_published_at', note: 'Partial: WHERE published_at IS NOT NULL']
   }
 }
 

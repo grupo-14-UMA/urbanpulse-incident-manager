@@ -348,7 +348,7 @@ sequenceDiagram
     App->>Inc: POST /api/reports {id, título, …, incidentId?}
     Inc->>DBI: BEGIN · INSERT report (+ incident si es nueva) · INSERT outbox(ReportSubmitted) · COMMIT
     Inc-->>App: 201 {report, incident}
-    loop cada segundo
+    loop cada segundo, sin esperar entre lotes llenos
         Pub->>DBI: SELECT outbox pendientes (lote ≤ 100)
         Pub->>MQ: publish (confirmación del broker)
         Pub->>DBI: UPDATE outbox SET published_at
@@ -404,7 +404,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 **Eventos (RabbitMQ)**
 
 - Un *topic exchange* `urbanpulse.events`, con el tipo de evento como clave de enrutado.
-- La cola `audit.events` se enlaza a `#` (todos los eventos); la cola `context.reports` se enlaza a `ReportSubmitted` y a `ReportSplit`, los dos que crean incidencias. Cada cola tiene su cola de fallidos (`*.dlq`).
+- La cola `audit.events` se enlaza a `#` (todos los eventos); la cola `context.reports` se enlaza a `ReportSubmitted` y a `ReportSplit`, los dos que crean incidencias. Cada cola tiene su cola de fallidos (`*.dlq`). La de contexto tiene además una cola de reintento, `context.reports.retry`, donde un evento que falla espera antes de volver.
 - Sobre común, JSON:
 
 ```json
@@ -437,7 +437,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 - **Versionado:** un cambio incompatible crea `version: 2` y los consumidores aceptan las dos durante la transición. Añadir campos no cambia la versión.
 - **Idempotencia:** entrega al menos una vez. Auditoría descarta los duplicados por la restricción única de `event_id`; contexto, por la clave primaria `incident_id`.
 - **Correlación:** `requestId` es el identificador (`X-Request-Id`) de la petición que originó el evento; se guarda con él en el outbox. Es nulo si el evento no viene de una petición. Solo sirve para seguirla en los logs: no detecta duplicados, porque una petición puede generar varios eventos y un reintento puede llegar con otro identificador.
-- **Orden:** una única cola por consumidor con un solo consumidor activo conserva el orden de publicación. Auditoría ordena siempre por `occurredAt`, no por orden de llegada.
+- **Orden:** una única cola por consumidor con un solo consumidor activo conserva el orden de publicación, salvo en los eventos que contexto reintenta, donde el orden no importa. Auditoría ordena siempre por `occurredAt`, no por orden de llegada.
 - **Acciones administrativas (N3):** cuando existan, se añaden al catálogo con `incidentId` nulo.
 
 ### 7.3. Modelo y gestión de datos
@@ -452,7 +452,7 @@ Cada servicio es el **único dueño** de su base de datos. Ningún servicio lee 
 | `report` | `id uuid`, `incident_id`, `reporter_id`, `title`, `description`, `location`, `category_id`, `created_at`, `merged_from_incident_id` (nulo salvo que llegara por una fusión; separar lo vacía) | `(incident_id, created_at, id)`, `(reporter_id, created_at DESC, id DESC)`, `(reporter_id, incident_id)` | Uno por aviso. Es la tabla que más crece del servicio; acceso siempre por índice. |
 | `attachment` | `id uuid`, `incident_id`, `report_id` (nulo para fotos del técnico), `storage_key` (`public_id` de Cloudinary) | `(incident_id, id)`, `(report_id, id)` | Máx. 3 por reporte y 3 del técnico por incidencia |
 | `user`, `status_change` | Pasan a `uuid`. Roles nuevos `ADMINISTRATOR` y `AUDITOR`, con cuentas en `db/dev-seed`. | Sin cambios | Sin cambios |
-| `outbox` | `id uuid`, `type`, `payload jsonb`, `occurred_at`, `published_at` (nulo hasta publicarse) | Parcial `(occurred_at) WHERE published_at IS NULL`; `(published_at)` para la purga | Acotada: los publicados se borran a los 7 días (provisional) |
+| `outbox_event` | `id uuid`, `type`, `version`, `occurred_at`, `incident_id`, `request_id`, `actor_id`, `actor_role`, `payload jsonb`, `published_at` (nulo hasta publicarse) | Parcial `(occurred_at, id) WHERE published_at IS NULL`; parcial `(published_at)` cuando no es nulo, para la purga | Acotada: los publicados se borran a los 7 días (provisional) |
 
 **BD de contexto** (dueño: servicio de contexto)
 
@@ -493,7 +493,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Servicio de auditoría | No se registran cambios mientras está caído. | Los eventos esperan en la cola. Su dashboard devuelve 503 desde Nginx. Las operaciones no se ven afectadas (E8). |
 | Redis | No hay caché meteorológica. | Timeout corto (500 ms). Se trata como un fallo de caché: se llama directamente a OpenWeatherMap y se sigue calculando el contexto. La métrica `context.weather.cache{error}` y un log `WARN` lo muestran; el riesgo es gastar más cupo mientras dure (RQ09). |
 | Servicio de contexto | No se enriquece. | Los eventos esperan en la cola. El panel muestra «Contexto no disponible». |
-| Evento que siempre falla | Bloquearía la cola. | Tras 5 intentos pasa a la cola de fallidos, con una métrica y un log `ERROR`. Se reprocesa a mano. |
+| Evento que siempre falla | Bloquearía la cola. | Contexto espera 30 s entre intentos en una cola de reintento, sin parar los demás eventos. Tras 5 intentos pasa a la cola de fallidos, con una métrica y un log `ERROR`. Se reprocesa a mano. |
 | Duplicados | El broker entrega dos veces. | Restricciones únicas en los consumidores (7.2). |
 | BD de incidencias | Cae el servicio principal. | No se mitiga en esta fase porque hay una sola instancia (R-5). |
 
@@ -506,8 +506,10 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 
 **Publicador del outbox:**
 
-- Lee lotes de hasta 100 eventos pendientes cada segundo, en orden de `occurred_at`.
+- Lee cada segundo lotes de hasta 100 eventos pendientes, en orden de `(occurred_at, id)`, y no espera entre lotes llenos mientras el broker responda a todos sus eventos.
 - Marca `published_at` solo después de que el broker confirme la recepción (*publisher confirms*).
+- Un evento que el broker rechaza se reintenta en el ciclo siguiente y no detiene a los demás, aunque los rechazados llenen un lote.
+- Un evento que no recibe ninguna cola se marca como publicado y se muestra con una métrica y un `WARN`; se puede reenviar mientras se conserva.
 - Si el proceso se cae entre publicar y marcar, el evento se reenvía, y los consumidores lo descartan por ser duplicado.
 
 ### 7.5. Seguridad
@@ -543,7 +545,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 | Operación | Métricas (Micrometer) | Logs |
 |---|---|---|
 | Registro, sumarse, fusionar, separar | `reports.submitted{newIncident}`, `incidents.merged`, `reports.split` | `INFO` con los identificadores |
-| Outbox | `outbox.pending` (gauge), `outbox.published`, `outbox.publish.failures` | `WARN` cuando falla la publicación |
+| Outbox | `outbox.pending` (gauge), `outbox.published`, `outbox.publish.failures`, `outbox.unroutable` | `WARN` al empezar a fallar la publicación e `INFO` al recuperarse; `WARN` si un evento no tiene cola |
 | Consumidores | `events.consumed{type,service}`, `events.duplicates`, `events.failed`, `events.lag.seconds` (de `occurredAt` a procesado), mensajes en `*.dlq` | `ERROR` al pasar a la cola de fallidos |
 | Meteorología | `context.weather.calls{result}`, `context.weather.cache{hit\|miss\|error}` | `WARN` cuando falla el proveedor |
 | Datos abiertos | `context.dataset.age.seconds{dataset}`, `context.dataset.features{dataset}`, `context.dataset.refresh{result}` | `INFO` al recargar, `WARN` cuando falla |
@@ -634,6 +636,9 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
   - Las fotos se descargan con la URL de la API de Cloudinary, la única que caduca sin un plan de pago (6.8).
   - Se añaden el intento de despliegue en AWS, los 12 factores y la adaptación de las pruebas de carga (7.6 y 9).
   - La topología incluye Redis y conserva los nombres de los contenedores que ya existen (7.6).
+- **Ajustes al implementar el servicio de contexto (#194):**
+  - Los eventos que fallan esperan en una cola de reintento de RabbitMQ (7.2, 7.4, ADR-0023).
+  - Los conjuntos iniciales son ropa usada, aceite usado y cortes de tráfico; de los cortes se muestran todos, sin filtrar por vigencia (6.12, ADR-0027).
 - **Decisiones registradas:** [ADR-0022](../adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) a [ADR-0027](../adr/0027-contexto-como-instantanea-por-incidencia.md) (sección 8).
 - **Diferencias observadas tras implementar:**
   - La subida de fotos añade la tabla `UnconfirmedPhoto` y una tarea periódica que borra de Cloudinary las fotos que no llegan a guardarse ([ADR-0026](../adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)).
@@ -641,6 +646,7 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
   - Las incidencias cercanas indican si el ciudadano ya tiene un reporte en ellas, y sumarse otra vez devuelve 409 (7.2).
   - La incidencia copia también la descripción del primer reporte, que solo ve el personal, y `reporter_id` pasa a `report` (7.3).
   - Un reporte y los reportes de una incidencia los lee solo el técnico asignado, y no cualquier técnico (7.2).
+  - La tabla del outbox guarda en columnas los campos comunes del sobre, y los eventos que no recibe ninguna cola se detectan y se pueden reenviar (7.3, 7.4, [ADR-0023](../adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md)).
 
 ## Glosario de este diseño
 
