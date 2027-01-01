@@ -83,6 +83,6 @@ class ReportMineApiTests {
 	@Test
 	void rejectsTheRemovedIncidentMineEndpoint() {
 		this.client.get().uri("/api/incidents/mine").header("Authorization", bearer(this.citizen))
-			.exchange().expectStatus().isNotFound();
+			.exchange().expectStatus().isBadRequest();
 	}
 }

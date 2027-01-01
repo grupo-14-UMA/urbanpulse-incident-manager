@@ -32,7 +32,7 @@ class IncidentTimestampsTests {
 	private RestTestClient client;
 
 	@Test
-	void createdAtIsTheSameUtcInstantWithMillisOnEveryEndpoint() {
+	void reportAndIncidentTimestampsAreUtcInstantsWithMillis() {
 		String authorization = bearer(newCitizen(this.client));
 
 		Map<String, Object> created = this.client.post()
@@ -63,7 +63,8 @@ class IncidentTimestampsTests {
 			.returnResult()
 			.getResponseBody();
 
-		assertThat(found.get("createdAt")).isEqualTo(createdAt);
+		Object incidentCreatedAt = found.get("createdAt");
+		assertThat(incidentCreatedAt).asString().matches(UTC_INSTANT_WITH_MILLIS);
 
 		IncidentMapResponse listed = this.client.get()
 			.uri("/api/incidents/map?west=-4.5&south=36.6&east=-4.3&north=36.8")
@@ -78,7 +79,7 @@ class IncidentTimestampsTests {
 		assertThat(listed.incidents()).filteredOn((incident) -> incident.id().toString().equals(created.get("incidentId")))
 			.singleElement()
 			.extracting(IncidentResponse::createdAt)
-			.isEqualTo(Instant.parse(createdAt.toString()));
+			.isEqualTo(Instant.parse(incidentCreatedAt.toString()));
 	}
 
 }

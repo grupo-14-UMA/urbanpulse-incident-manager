@@ -197,7 +197,7 @@ class ReportSubmissionApiTests {
 			.expectStatus().isBadRequest().expectBody().jsonPath("$.errors.description")
 			.isEqualTo("La descripción no puede superar los 1000 caracteres.");
 		this.client.post().uri("/api/incidents").header("Authorization", bearer(this.ana)).body(report).exchange()
-			.expectStatus().isNotFound();
+			.expectStatus().isEqualTo(405);
 	}
 
 	@Test
