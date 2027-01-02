@@ -92,6 +92,38 @@ export async function getCategories({ signal } = {}) {
   return categories;
 }
 
+export async function getDashboardIndicators(filters = {}, { signal } = {}) {
+  const query = new URLSearchParams();
+  for (const name of ['categoryId', 'priority', 'createdAfter', 'createdBefore']) {
+    const value = filters[name];
+    if (value !== undefined && value !== null && value !== '') query.set(name, String(value));
+  }
+
+  const indicators = await apiRequest(
+    '/api/dashboard/indicators' + (query.size ? '?' + query.toString() : ''),
+    { signal },
+  );
+  const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
+  const hasValidGroups = (groups, fields) => Array.isArray(groups)
+    && groups.every((group) => group && fields.every((field) => group[field] !== undefined));
+
+  if (!indicators || !isCount(indicators.open) || !isCount(indicators.reportedToday)
+      || !isCount(indicators.resolvedInPeriod)
+      || (indicators.avgResolutionHours !== null
+        && (typeof indicators.avgResolutionHours !== 'number' || !Number.isFinite(indicators.avgResolutionHours)))
+      || !hasValidGroups(indicators.byStatus, ['status', 'count'])
+      || indicators.byStatus.some((group) => typeof group.status !== 'string' || !isCount(group.count))
+      || !hasValidGroups(indicators.byCategory, ['categoryId', 'categoryName', 'count'])
+      || indicators.byCategory.some((group) =>
+        (group.categoryId !== null && !Number.isInteger(group.categoryId))
+        || (group.categoryName !== null && typeof group.categoryName !== 'string')
+        || !isCount(group.count))
+      || typeof indicators.refreshedAt !== 'string' || Number.isNaN(Date.parse(indicators.refreshedAt))) {
+    throw new Error('La API devolvió unos indicadores no válidos.');
+  }
+  return indicators;
+}
+
 export async function getIncidentById(id, { signal } = {}) {
   return apiRequest(incidentPath(id), { signal });
 }
