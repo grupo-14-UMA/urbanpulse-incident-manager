@@ -178,7 +178,8 @@ function IncidentDetailContent({ id, session }) {
       )}
       <Text style={styles.title}>{incident.title}</Text>
 
-      <Text style={styles.label}>Descripción</Text>
+      {/* A citizen reads the title and the date of the incident, which another may have created, with their own text. */}
+      <Text style={styles.label}>{isCitizen ? 'Mi descripción' : 'Descripción'}</Text>
       <Text style={styles.value}>{incident.description}</Text>
 
       <Text style={styles.label}>Categoría</Text>
@@ -233,7 +234,7 @@ function IncidentDetailContent({ id, session }) {
       )}
       {actionError && <Text style={styles.actionError}>{actionError}</Text>}
 
-      <Text style={styles.label}>Fecha de registro</Text>
+      <Text style={styles.label}>{isCitizen ? 'Fecha de registro de la incidencia' : 'Fecha de registro'}</Text>
       <Text style={styles.value}>{new Date(incident.createdAt).toLocaleString('es-ES')}</Text>
 
       <Text style={styles.label}>Fotos ({photos.length})</Text>
