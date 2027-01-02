@@ -12,7 +12,7 @@ UrbanPulse se ejecuta en local con Docker Compose y tiene un procedimiento de de
 
 Cada entrega se publica con una etiqueta y una release de GitHub siguiendo [SemVer](https://semver.org/lang/es/): `v0.1.0` para la Entrega 1, `v0.2.0` para la siguiente, etc. La etiqueta lleva el prefijo `v`; los archivos del proyecto declaran solo la versión SemVer, por ejemplo `0.2.0`.
 
-Cuando los demás PR de la entrega ya estén fusionados en `main`, abre una PR de versionado con la versión de esa entrega. Hay cinco archivos de versión repartidos entre cuatro componentes:
+Cuando los demás PR de la entrega ya estén fusionados en `main`, abre una PR de versionado con la versión de esa entrega. Hay seis archivos de versión repartidos entre cinco componentes:
 
 - **Aplicación móvil**: `src/frontend/package.json` y `src/frontend/app.json`.
 - **Panel de gestión**: `src/management-panel/package.json`.
@@ -20,7 +20,7 @@ Cuando los demás PR de la entrega ya estén fusionados en `main`, abre una PR d
 - **Servicio de contexto**: `src/context-service/pom.xml`.
 - **Servicio de auditoría**: `src/audit-service/pom.xml`.
 
-Mantén también sincronizados `src/frontend/package-lock.json` y `src/management-panel/package-lock.json`. Desde `src/frontend` y `src/management-panel`, ejecuta `npm version 0.2.0 --no-git-tag-version` (sustituye `0.2.0` por la versión de la entrega); el comando actualiza `package.json` y su lockfile sin crear una etiqueta. Actualiza manualmente el campo `expo.version` de `src/frontend/app.json` y `<version>` de `src/backend/pom.xml` y `src/context-service/pom.xml` con la misma versión, sin el prefijo `v`.
+Mantén también sincronizados `src/frontend/package-lock.json` y `src/management-panel/package-lock.json`. Desde `src/frontend` y `src/management-panel`, ejecuta `npm version 0.2.0 --no-git-tag-version` (sustituye `0.2.0` por la versión de la entrega); el comando actualiza `package.json` y su lockfile sin crear una etiqueta. Actualiza manualmente el campo `expo.version` de `src/frontend/app.json` y `<version>` de `src/backend/pom.xml`, `src/context-service/pom.xml` y `src/audit-service/pom.xml` con la misma versión, sin el prefijo `v`.
 
 Fusiona la PR de versionado en `main` antes de crear la etiqueta. No muevas etiquetas de releases anteriores. La release la crea el Maintainer cuando todos los PR de la entrega, incluida la actualización de versiones, están fusionados en `main`. Para la Entrega 2, por ejemplo:
 
