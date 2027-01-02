@@ -53,7 +53,7 @@ El dashboard **UrbanPulse k6 Run** responde cuánta carga genera el experimento 
 
 ### Dashboard de logs
 
-El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend y del servicio de contexto), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
+El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend y de los servicios de contexto y auditoría), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
 
 ### Servicio de contexto
 
@@ -73,9 +73,25 @@ Expone Actuator igual que el backend, siempre en el puerto 8081 en Compose y con
 
 Resilience4j publica los reintentos y el estado de los *circuit breaker* con las mismas métricas que en el backend, con `name="weather"` para OpenWeatherMap y `name="weatherCache"` para Redis.
 
+### Servicio de auditoría
+
+Expone Actuator en el puerto 8081 con la etiqueta `application="urbanpulse-audit"`. Prometheus lo consulta cada 15 segundos en `audit:8081` (`job="urbanpulse-audit"`), y Blackbox Exporter, su health endpoint, que no depende de RabbitMQ: sin el broker la API sigue respondiendo. Además de las métricas HTTP, de JVM y del pool, publica:
+
+| Métrica | Etiquetas | Qué mide |
+| --- | --- | --- |
+| `audit.entries.recorded` | `type` | Entradas guardadas |
+| `audit.partitions.created` | — | Particiones mensuales creadas |
+| `audit.partitions.failed` | — | Particiones que no se pudieron crear |
+| `events.consumed` | `type`, `service` | Eventos procesados |
+| `events.duplicates` | `service` | Eventos repetidos que se ignoran |
+| `events.failed` | `service`, `result` (`retried`, `dead_lettered`) | Intentos fallidos y eventos que pasan a la cola de fallidos |
+| `events.lag.seconds` | `service` | Tiempo desde que ocurre el evento hasta que se guarda su entrada, con histograma de hasta 10 minutos para calcular el p95 |
+
+Un evento en `audit.events.dlq` no está en el registro hasta que se [devuelve a la cola](development.md#reprocesar-los-eventos-fallidos-de-auditoría).
+
 ## Logs
 
-El log del backend es el log técnico de la aplicación: lo escribe Spring Boot por la salida estándar. No es el **Historial de estados** de una incidencia, que se guarda auditado en la base de datos (`StatusChange`).
+El log del backend es el log técnico de la aplicación: lo escribe Spring Boot por la salida estándar. No es el **Historial de estados** de una incidencia, que se guarda auditado en la base de datos (`StatusChange`), ni el registro del servicio de auditoría.
 
 ### Formato
 
@@ -167,6 +183,14 @@ El servicio de contexto escribe las mismas líneas de `RequestLog` y `RequestIdF
 | WARN | `ReportEventListener`, si se pierde la conexión antes de confirmar; el broker entrega el evento otra vez | `Event not acknowledged` | `errorType` |
 | ERROR | `ReportEventListener` | `Event dead-lettered` | `attempt`, `errorType` y la excepción |
 
+El servicio de auditoría escribe las mismas líneas de `RequestLog` y `RequestIdFilter` y añade estas; las de eventos llevan `requestId`, `eventId` e `incidentId` si el evento los trae:
+
+| Nivel | Dónde | `message` | Campos |
+| --- | --- | --- | --- |
+| WARN | `AuditEventConsumer`, en los intentos 1 a 4 | `Event processing failed` | `attempt`, `errorType` |
+| ERROR | `AuditEventConsumer`, tras el quinto intento | `Event dead-lettered` | `attempt`, `errorType` y la excepción |
+| ERROR | `StartupAndDailyJobs`, por cada mes que falla; los demás se crean igualmente | `Could not create audit partition` | `month` y la excepción |
+
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
 
 Con el nivel por defecto (`INFO`), las lecturas que salen bien no dejan línea. Con `DEBUG`, cada petición deja su `Request completed`, así que ningún endpoint queda sin rastro durante el desarrollo. El volumen y duración de las lecturas se observan con las métricas descritas arriba.
@@ -205,8 +229,8 @@ El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de l
 
 Con el perfil `observability`, Alloy lee por el socket de Docker la salida de los contenedores y la envía a Loki, que Grafana tiene como fuente de datos. El backend no sabe que existen: solo escribe por la salida estándar.
 
-- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `context`, `db`, `db-context`, `panel`, `rabbitmq`, `redis`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
-- **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend y del servicio de contexto, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
+- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `context`, `audit`, `db`, `db-context`, `db-audit`, `panel`, `rabbitmq`, `redis`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
+- **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend y de los servicios de contexto y auditoría, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
 - **Retención**: 7 días (`retention_period: 168h`, que aplica el compactor) en el volumen `loki_data`. La configuración está en `observability/loki/loki.yml`.
 - **Acceso**: Loki no tiene autenticación, así que no publica ningún puerto; se consulta desde Grafana, que exige iniciar sesión. Alloy monta el socket de Docker, que da control sobre Docker aunque el montaje sea de solo lectura: este perfil es para el entorno local.
 - **Datos sensibles**: los logs de `db` y el log de errores de Nginx son texto plano con formato propio. Pueden incluir valores de una sentencia SQL fallida, IPs o *query strings*, y se tratan con el mismo cuidado que las trazas `ERROR` del backend.
@@ -257,7 +281,7 @@ docker compose logs --no-log-prefix backend | jq -R 'fromjson? | select(.log.lev
 
 El benchmark se ejecuta en una única máquina con Docker Compose y un proyecto aislado (`urbanpulse-bench`). `scripts/bench/common.sh` asigna Grafana al puerto de host `13000` para evitar la colisión con el entorno local habitual (`3000`). En ese proyecto, `backend` y `db` tienen **2 CPU y 2 GB de memoria cada uno** (`cpus: 2`, `mem_limit: 2g` en `docker-compose.benchmark.yml`). k6 corre en su propio contenedor, sin esos límites. Los resultados incluyen los límites, el commit, la operación, el tamaño de datos y la repetición. Hace falta Docker con Compose, Node.js para el generador y espacio libre para los dumps; no hace falta instalar k6.
 
-`backend` y `db` arrancan junto a RabbitMQ y Redis si la versión medida los tiene: sin el broker los eventos se acumularían en el outbox y la medición no incluiría el coste de publicarlos, y sin la caché los indicadores se calcularían en cada petición. El servicio de contexto no se arranca. Como son los servicios consumidores los que crean las colas, RabbitMQ confirma los eventos y los descarta: se mide el coste de publicarlos, no el de consumirlos. Las pruebas no llaman a servicios externos: las fotografías se guardan en el contenedor del backend (`PHOTO_STORAGE: local`) y `CLOUDINARY_URL` queda vacía aunque `.env` la defina.
+`backend` y `db` arrancan junto a RabbitMQ y Redis si la versión medida los tiene: sin el broker los eventos se acumularían en el outbox y la medición no incluiría el coste de publicarlos, y sin la caché los indicadores se calcularían en cada petición. Los servicios de contexto y auditoría no se arrancan. Como son los servicios consumidores los que crean las colas, RabbitMQ confirma los eventos y los descarta: se mide el coste de publicarlos, no el de consumirlos. Las pruebas no llaman a servicios externos: las fotografías se guardan en el contenedor del backend (`PHOTO_STORAGE: local`) y `CLOUDINARY_URL` queda vacía aunque `.env` la defina.
 
 Desde la raíz del repositorio, prepara primero los dumps:
 

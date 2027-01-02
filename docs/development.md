@@ -32,7 +32,11 @@ Variables de `.env`:
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
-| `RABBITMQ_HOST` | Host del broker de eventos para el backend y el servicio de contexto ejecutados fuera de Compose | `localhost` |
+| `AUDIT_POSTGRES_DB` | Base de datos propia de auditoría | `urbanaudit` |
+| `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway y dueña de la función limitada de particiones | `audit_migrator` / `audit_migrator_dev` |
+| `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría; solo puede leer e insertar entradas | `audit_service` / `audit_service_dev` |
+| `AUDIT_DB_PORT_HOST` | Puerto de la base de auditoría, publicado solo en `127.0.0.1` | `5433` |
+| `RABBITMQ_HOST` | Host del broker de eventos para el backend y los servicios de contexto y auditoría ejecutados fuera de Compose | `localhost` |
 | `RABBITMQ_USER` | Usuario local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1`, que también usan el backend y el servicio de contexto ejecutados fuera de Compose | `5672` |
@@ -60,7 +64,7 @@ Variables de `.env`:
 | `OPENWEATHERMAP_API_KEY` | Clave de la API de OpenWeatherMap, solo para el servicio de contexto. Es un secreto. Sin ella el servicio arranca con un aviso y los contextos no tienen tiempo | Vacío |
 | `OPENWEATHERMAP_URL` | URL del proveedor del tiempo. Cámbiala para usar uno simulado o provocar un fallo. El servicio no arranca si no es una URL `http` o `https` válida | `https://api.openweathermap.org` |
 
-El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
+El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él no arrancan ni el backend ni los servicios de contexto y auditoría. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
 ## Base de datos y backend
 
@@ -71,7 +75,7 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose inicia RabbitMQ y Redis junto con las dos bases de datos, la del backend y la del servicio de contexto. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ ni a Redis, porque los dos funcionan sin ellos. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
+Compose inicia RabbitMQ y Redis junto con las tres bases de datos: la del backend, la del servicio de contexto y la del servicio de auditoría. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ, porque los tres funcionan sin él, ni a Redis, que usan el backend y el servicio de contexto y tampoco es imprescindible. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
 
@@ -100,7 +104,7 @@ La API REST permite registrarse e iniciar sesión, enviar reportes que crean una
 
 Un servicio registra un evento con `Outbox.recordEvent(tipo, incidencia, actor, payload)` dentro de la transacción del cambio; fuera de una transacción falla. El backend lo publica en `urbanpulse.events` en el segundo siguiente. Los tipos y sus campos están en [DD-001](design-docs/DD-001-segunda-fase.md#72-interfaces-y-contratos). Nunca llevan nombres, emails ni el texto de un reporte.
 
-RabbitMQ descarta los eventos que no recibe ninguna cola, y el backend lo avisa con `Events without a queue`. El servicio de contexto solo recibe `ReportSubmitted` y `ReportSplit`; los demás tipos no tienen consumidor. Para verlos sin un consumidor, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando se conecta el servicio de contexto o, sin él, cuando el backend publica el primer evento.
+RabbitMQ descarta los eventos que no recibe ninguna cola, y el backend lo avisa con `Events without a queue`. El servicio de auditoría recibe todos los tipos y el de contexto, solo `ReportSubmitted` y `ReportSplit`. Para ver los mensajes tal como se publican, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando se conecta uno de los dos servicios o, sin ellos, cuando el backend publica el primer evento.
 
 Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se publicó. Los consumidores descartan los repetidos por su `eventId`, así que basta con elegir el periodo:
 
@@ -108,6 +112,19 @@ Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se p
 docker compose exec db psql -U urbanpulse -d urbanpulse -c \
   "UPDATE \"OutboxEvent\" SET \"published_at\" = NULL WHERE \"published_at\" >= '2027-01-02T10:00:00Z'"
 ```
+
+### Reprocesar los eventos fallidos de auditoría
+
+Un evento que falla cinco veces pasa a `audit.events.dlq` y deja un log `Event dead-lettered`. Ocurre con un evento defectuoso y también con cualquiera si `db-audit` pasa varios minutos caída. Cuando la causa esté resuelta, devuelve los mensajes a la cola con un *shovel*, que termina al mover los que había:
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues name messages   # cuántos hay en audit.events.dlq
+docker compose exec rabbitmq rabbitmq-plugins enable rabbitmq_shovel
+docker compose exec rabbitmq rabbitmqctl set_parameter shovel audit-dlq \
+  '{"src-protocol":"amqp091","src-uri":"amqp://","src-queue":"audit.events.dlq","src-delete-after":"queue-length","dest-protocol":"amqp091","dest-uri":"amqp://","dest-queue":"audit.events"}'
+```
+
+Repetirlo es seguro: un evento ya guardado no crea otra entrada, y cada entrada conserva el instante original del evento. Los que sigan siendo defectuosos vuelven a `audit.events.dlq` tras otros cinco intentos.
 
 ### Cargar incidencias sintéticas
 
@@ -178,6 +195,22 @@ SERVER_PORT=8090 MANAGEMENT_SERVER_PORT=8091 ./mvnw spring-boot:run
 Los puertos 8090 y 8091 evitan el choque con el backend y el panel. Swagger UI queda en `http://localhost:8090/swagger-ui.html`. Sin RabbitMQ funciona todo menos el cálculo de contextos nuevos.
 
 Usa un JDK 21 de Eclipse Temurin, como el de la imagen de Docker. El certificado del portal lo firma la FNMT, y algunos JDK, como el de Oracle, no incluyen esa autoridad: la recarga falla entonces con `SSLHandshakeException`.
+
+## Servicio de auditoría
+
+Docker Compose lo arranca con el resto. No publica su puerto: se usa a través de Nginx, con Swagger UI en `http://localhost:8081/swagger/audit/`, que acepta el token de un auditor o un administrador obtenido del backend. Las rutas están en la [arquitectura](architecture.md).
+
+Para ejecutarlo fuera de Docker con su base de datos y RabbitMQ en Docker:
+
+```bash
+docker compose stop audit   # si no, los dos se reparten los eventos de la cola
+docker compose up -d --wait db-audit rabbitmq
+cd src/audit-service
+export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
+./mvnw spring-boot:run -Dspring-boot.run.arguments="--server.port=8092 --management.server.port=8093"
+```
+
+Flyway aplica las migraciones con `AUDIT_MIGRATION_USER`; la aplicación se conecta con `AUDIT_DB_USER`, que puede leer e insertar entradas, pero no cambiarlas, borrarlas ni crear tablas. Las particiones las crea una función de la base de datos que pertenece al usuario de las migraciones. Si un mes falla, queda un log `ERROR` con ese mes y los demás se crean igualmente.
 
 ## Aplicación móvil
 
@@ -276,6 +309,8 @@ cd src/backend
 Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, las del outbox además contra uno de RabbitMQ y las de los indicadores contra uno de Redis, así que solo necesitan Docker en marcha, no servicios locales. En las pruebas el publicador de eventos no se ejecuta solo: así no envían eventos al RabbitMQ de un Compose local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
 
 Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS, un RabbitMQ y un Redis de Testcontainers, y un portal y un OpenWeatherMap simulados, así que no necesitan red.
+
+Las del servicio de auditoría, desde `src/audit-service`, usan un PostgreSQL y un RabbitMQ de Testcontainers.
 
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 
