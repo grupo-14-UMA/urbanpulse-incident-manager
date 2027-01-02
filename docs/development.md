@@ -323,3 +323,12 @@ La comprobación de planes del listado es optativa porque inserta un millón de 
 La prueba informa de los tiempos del SELECT del endpoint con índices ausentes y presentes, valida el plan en lugar de depender de una comparación de relojes y ejecuta `EXPLAIN (ANALYZE, BUFFERS)` sobre cursores por fecha y prioridad y filtros por estado, categoría y técnico. La prueba normal del backend cubre permisos por rol, filtros, cursores, orden y filtros del endpoint de mapa, y comprueba con el SQL real y un plan genérico que el mapa de cada rol usa su índice parcial. La decisión está documentada en el [ADR-0020](adr/0020-paginacion-filtros-e-indices-de-incidencias.md).
 
 `ReportQueryPlanTests` comprueba en cada `verify`, sobre 20 000 incidencias sintéticas y una con 2 000 reportes, que el SQL real de los reportes de un ciudadano, los de una incidencia, las incidencias cercanas, el listado de un ciudadano con un solo reporte y las fotografías que ve un ciudadano usa su índice. `DashboardQueryPlanTests` comprueba lo mismo de los indicadores del operador y del técnico, con el contador de usos de cada índice. `IndicatorsCacheTests` mide la espera con un Redis que acepta conexiones y no responde.
+
+### Prueba de resiliencia
+
+```bash
+node scripts/resilience.mjs                 # todos los casos
+node scripts/resilience.mjs audit rabbitmq  # solo algunos
+```
+
+Para cada dependencia, una a una y con carga, comprueba que el sistema se degrada como está diseñado y se recupera sin perder nada. Necesita Node.js 22 y Docker, y no se ejecuta en CI. Usa su propio proyecto de Compose (`urbanpulse-resilience`), sus puertos y los valores de `.env.example`, y simula OpenWeatherMap y Cloudinary, así que no toca los datos ni las cuentas del entorno de desarrollo. Los casos, las opciones y los resultados están en [el informe](benchmarks/resilience.md).

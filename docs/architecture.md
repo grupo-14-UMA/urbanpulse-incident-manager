@@ -300,7 +300,7 @@ Cada escenario concreta un atributo en un caso medible (estímulo, entorno, resp
 | EC01 | Rendimiento | Un ciudadano abre el mapa de la aplicación móvil. | Un millón de incidencias. | Ve las incidencias de la zona visible, no todas. | Menos de 5 s. |
 | EC02 | Rendimiento y escalabilidad | Un operador busca y filtra incidencias, o un técnico abre sus trabajos. | Un millón de incidencias. | Recibe resultados paginados y ordenados. | La medición reproducible de la cola del técnico compara `EXPLAIN (ANALYZE, BUFFERS)` con el índice parcial y con los escaneos de tabla desactivados; la línea base y el resultado quedan registrados en la PR que introduce la consulta. |
 | EC03 | Escalabilidad | Muchos ciudadanos registran incidencias a la vez. | Carga sostenida. | Todas se guardan sin errores. | La concurrencia y el percentil 95 de latencia se fijarán con la línea base. |
-| EC04 | Disponibilidad | Un ciudadano registra una incidencia. | Una fuente externa no responde. | Se guarda sin el enriquecimiento ([RF26](requirements.md)). | Ninguna incidencia perdida. |
+| EC04 | Disponibilidad | Un ciudadano registra una incidencia. | Una fuente externa, RabbitMQ, Redis o un servicio secundario no responde. | Se guarda igualmente ([RF26](requirements.md)). Sin OpenWeatherMap, el contexto puede quedar sin el tiempo; los eventos pendientes se procesan cuando el servicio o RabbitMQ vuelven. | Ninguna incidencia ni evento perdidos ([prueba de resiliencia](benchmarks/resilience.md)). |
 
 ## Decisiones de arquitectura
 

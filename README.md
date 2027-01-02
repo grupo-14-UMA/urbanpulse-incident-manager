@@ -63,7 +63,7 @@ src/backend/    Backend Spring Boot (sus pruebas están en src/backend/src/test/
 src/context-service/ Servicio de contexto urbano (Spring Boot)
 src/frontend/   Aplicación móvil React Native (Expo)
 src/management-panel/ Panel web React (Vite + Leaflet)
-scripts/        Generador del dataset sintético y scripts que preparan y ejecutan las pruebas de carga
+scripts/        Generador del dataset sintético, scripts que preparan y ejecutan las pruebas de carga y prueba de resiliencia
 load-tests/     Escenarios k6 y utilidades para pruebas de carga
 observability/  Configuración de Prometheus, Loki y Alloy, y dashboards provisionados de Grafana
 docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, documentos de diseño, requisitos y material de la asignatura
@@ -77,6 +77,7 @@ docs/           Documentación: arquitectura, desarrollo, despliegue, ADRs, docu
 - [Observabilidad: logs, métricas y pruebas de carga](docs/observability.md)
 - [Modelo de datos](docs/data-model/)
 - [Mediciones de rendimiento](docs/benchmarks/)
+- [Prueba de resiliencia con fallos inyectados](docs/benchmarks/resilience.md)
 - [Guía de despliegue](docs/deployment.md)
 - [Decisiones de arquitectura (ADRs)](docs/adr/)
 - [Documentos de diseño](docs/design-docs/)
