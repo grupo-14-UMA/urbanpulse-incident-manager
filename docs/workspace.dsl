@@ -16,10 +16,10 @@ workspace "UrbanPulse" "Modelo C4" {
             db = container "PostgreSQL" "Almacena incidencias, usuarios y auditoría" "PostgreSQL" "Database"
             audit = container "Servicio de auditoría" "Guarda un registro inmutable de los eventos y permite consultarlo" "Spring Boot"
             dbAudit = container "PostgreSQL de auditoría" "Almacena las entradas de auditoría, particionadas por mes" "PostgreSQL" "Database"
-            contexto = container "Servicio de contexto" "Guarda los elementos urbanos cercanos a cada incidencia" "Spring Boot"
+            contexto = container "Servicio de contexto" "Guarda los elementos urbanos cercanos a cada incidencia y el tiempo que hacía" "Spring Boot"
             dbContexto = container "PostgreSQL de contexto" "Almacena los datos abiertos y el contexto de las incidencias" "PostgreSQL / PostGIS" "Database"
             rabbitmq = container "RabbitMQ" "Broker de eventos, con datos persistentes" "RabbitMQ"
-            redis = container "Redis" "Caché de los indicadores del dashboard, limitada a 128 MB" "Redis"
+            redis = container "Redis" "Caché de los indicadores del dashboard y del tiempo, limitada a 128 MB" "Redis"
             prometheus = container "Prometheus" "Recoge métricas del backend, los servicios de contexto y auditoría y RabbitMQ en el perfil Compose observability" "Prometheus"
             alloy = container "Alloy" "Lee los logs de los contenedores en el perfil Compose observability" "Grafana Alloy"
             loki = container "Loki" "Almacena los logs durante 7 días en el perfil Compose observability" "Grafana Loki"
@@ -38,7 +38,8 @@ workspace "UrbanPulse" "Modelo C4" {
         analista -> web "Consulta indicadores e informes"
 
         contexto -> datosAbiertos "Recarga conjuntos de datos" "HTTPS / GeoJSON"
-        sistema -> openWeather "Consulta datos meteorológicos"
+        contexto -> openWeather "Pide el tiempo actual" "HTTPS / JSON"
+        contexto -> redis "Guarda y lee el tiempo de cada celda" "RESP"
 
         mobile -> gateway "HTTPS / JSON"
         web -> gateway "HTTPS / JSON"

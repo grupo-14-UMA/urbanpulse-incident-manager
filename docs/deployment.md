@@ -55,7 +55,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Compose construye las imágenes del backend, de los servicios de contexto y auditoría y del panel, y arranca dos PostgreSQL con PostGIS (`postgis/postgis`), el del backend (`db`) y el del servicio de contexto (`db-context`), y un PostgreSQL para el de auditoría (`db-audit`). También arranca RabbitMQ y Redis: RabbitMQ conserva sus datos en un volumen con nombre; Redis no persiste datos, limita su memoria a 128 MB y usa `allkeys-lru`. Ambos tienen healthchecks y límites de memoria. El backend espera a que la base de datos esté lista antes de arrancar, pero no a RabbitMQ: si está caído, el backend funciona y los eventos esperan en la base de datos hasta que vuelve. Tampoco espera a Redis: si está caído, el backend sigue `healthy` y calcula los indicadores del dashboard en cada petición, y vuelve a usar la caché solo, en menos de medio minuto. Si los logs muestran `Events without a queue`, ninguna cola recibió esos eventos; se pueden [reenviar](development.md#eventos-y-rabbitmq) durante 7 días. El servicio de contexto funciona igual: espera a su base de datos, pero no a RabbitMQ, y los eventos lo esperan en la cola. Necesita salida HTTPS a `datosabiertos.malaga.eu` para cargar los datos abiertos; sin ella arranca y lo intenta de nuevo cada noche. El de auditoría espera a `db-audit`, pero no a RabbitMQ: sin él se puede consultar el registro, y los eventos lo esperan en la cola. Los que agotan sus intentos se pueden [reprocesar](development.md#reprocesar-los-eventos-fallidos-de-auditoría). `context` y `audit` tienen un límite de memoria de 768 MB cada uno, y `db-context` y `db-audit`, de 512 MB. El panel se compila en una etapa Node y se sirve con Nginx en `http://localhost:8081`. Nginx es el único puerto publicado a la red: sirve React y enruta `/api/context/` al servicio de contexto, `/api/audit/` al servicio de auditoría y el resto de `/api/` al backend. Si falta un servicio, sus rutas devuelven 503 en formato `ApiErrorResponse` y el resto sigue funcionando. Las URLs upstream se configuran con `BACKEND_URL`, `CONTEXT_URL` y `AUDIT_URL`, que por defecto usan los nombres de servicio de Compose.
+Compose construye las imágenes del backend, de los servicios de contexto y auditoría y del panel, y arranca dos PostgreSQL con PostGIS (`postgis/postgis`), el del backend (`db`) y el del servicio de contexto (`db-context`), y un PostgreSQL para el de auditoría (`db-audit`). También arranca RabbitMQ y Redis: RabbitMQ conserva sus datos en un volumen con nombre; Redis no persiste datos, limita su memoria a 128 MB y usa `allkeys-lru`. Ambos tienen healthchecks y límites de memoria. El backend espera a que la base de datos esté lista antes de arrancar, pero no a RabbitMQ: si está caído, el backend funciona y los eventos esperan en la base de datos hasta que vuelve. Tampoco espera a Redis: si está caído, el backend sigue `healthy` y calcula los indicadores del dashboard en cada petición, y vuelve a usar la caché solo, en menos de medio minuto. Si los logs muestran `Events without a queue`, ninguna cola recibió esos eventos; se pueden [reenviar](development.md#eventos-y-rabbitmq) durante 7 días. El servicio de contexto funciona igual: espera a su base de datos, pero no a RabbitMQ, y los eventos lo esperan en la cola; tampoco a Redis, y si está caído pide el tiempo en cada incidencia. Necesita salida HTTPS a `datosabiertos.malaga.eu` para cargar los datos abiertos; sin ella arranca y lo intenta de nuevo cada noche. También a `api.openweathermap.org` para el tiempo; sin ella, o sin `OPENWEATHERMAP_API_KEY`, los contextos quedan sin él. El de auditoría espera a `db-audit`, pero no a RabbitMQ: sin él se puede consultar el registro, y los eventos lo esperan en la cola. Los que agotan sus intentos se pueden [reprocesar](development.md#reprocesar-los-eventos-fallidos-de-auditoría). `context` y `audit` tienen un límite de memoria de 768 MB cada uno, y `db-context` y `db-audit`, de 512 MB. El panel se compila en una etapa Node y se sirve con Nginx en `http://localhost:8081`. Nginx es el único puerto publicado a la red: sirve React y enruta `/api/context/` al servicio de contexto, `/api/audit/` al servicio de auditoría y el resto de `/api/` al backend. Si falta un servicio, sus rutas devuelven 503 en formato `ApiErrorResponse` y el resto sigue funcionando. Las URLs upstream se configuran con `BACKEND_URL`, `CONTEXT_URL` y `AUDIT_URL`, que por defecto usan los nombres de servicio de Compose.
 
 El backend, PostgreSQL y las bases de datos de contexto y auditoría publican sus puertos en `127.0.0.1` para desarrollo local; los servicios de contexto y auditoría solo son accesibles a través de Nginx. RabbitMQ (AMQP y gestión) y Redis también quedan limitados a `127.0.0.1` mediante `RABBITMQ_PORT`, `RABBITMQ_MANAGEMENT_PORT` y `REDIS_PORT`. Prometheus y Grafana también quedan limitados a `127.0.0.1` al activar el perfil `observability`. Desde otro dispositivo de la red se accede al panel y a la API por la IP del equipo que ejecuta Compose y el puerto de Nginx.
 
@@ -182,6 +182,7 @@ Variables que necesita el Compose de AWS:
 | `REDIS_PASSWORD` | Contraseña aleatoria exclusiva para Redis |
 | `JWT_SECRET` | Secreto aleatorio de al menos 32 bytes para firmar tokens |
 | `CLOUDINARY_URL` | Credencial secreta `cloudinary://<api_key>:<api_secret>@<cloud_name>` |
+| `OPENWEATHERMAP_API_KEY` | Clave secreta de OpenWeatherMap. Opcional: sin ella los contextos no tienen tiempo |
 | `PUBLIC_HOSTNAME` | Hostname DNS público, por ejemplo `urbanpulse.example.com` |
 | `AWS_IMAGE_TAG` | SHA corto del commit usado para construir las cuatro imágenes |
 | `MANAGEMENT_PANEL_ORIGIN` | `https://<PUBLIC_HOSTNAME>` |
@@ -199,7 +200,7 @@ Genera secretos hexadecimales para que se puedan escribir en `.env` sin caracter
 openssl rand -hex 32
 ```
 
-Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASSWORD`, `CONTEXT_DB_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` y `JWT_SECRET`. No reutilices valores entre variables. Pega `CLOUDINARY_URL` desde el panel de Cloudinary solo en el `.env` de la EC2.
+Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASSWORD`, `CONTEXT_DB_PASSWORD`, `RABBITMQ_PASSWORD`, `REDIS_PASSWORD` y `JWT_SECRET`. No reutilices valores entre variables. Pega `CLOUDINARY_URL`, desde el panel de Cloudinary, y `OPENWEATHERMAP_API_KEY`, desde el de OpenWeather, solo en el `.env` de la EC2.
 
 ### Preparar y arrancar
 
@@ -356,6 +357,8 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría con permisos de lectura e inserción | `audit_service` / `audit_service_dev` |
 | `AUDIT_DB_PORT_HOST` | Puerto local de la base de auditoría | `5433` |
 | `CONTEXT_RADIUS_METERS`, `CONTEXT_RETRY_DELAY` | Radio de los elementos cercanos y espera entre intentos de un evento que falla; están en [development.md](development.md) | `500`, `30s` |
+| `OPENWEATHERMAP_API_KEY` | Clave secreta de OpenWeatherMap, solo para el servicio de contexto. Sin ella los contextos no tienen tiempo | Vacío |
+| `OPENWEATHERMAP_URL` | URL del proveedor del tiempo | `https://api.openweathermap.org` |
 | `DB_PORT` | Puerto local (`127.0.0.1`) en el que se publica PostgreSQL | `5432` |
 | `SERVER_PORT` | Puerto local (`127.0.0.1`) en el que se publica el backend | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto de gestión del backend dentro del contenedor; no se publica | `8081` |
@@ -370,7 +373,7 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `RABBITMQ_USER` / `RABBITMQ_PASSWORD` | Credenciales locales del broker, que también usan el backend y el servicio de contexto; valores solo para desarrollo. Solo se aplican al crear `rabbitmq_data`; para cambiar la contraseña después, ejecuta `docker compose exec rabbitmq rabbitmqctl change_password <usuario> <nueva-contraseña>` | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1` | `5672` |
 | `RABBITMQ_MANAGEMENT_PORT` | Puerto de la interfaz web publicado en `127.0.0.1` | `15672` |
-| `REDIS_PASSWORD` | Contraseña local de Redis, que también usa el backend; valor solo para desarrollo | `urbanpulse` |
+| `REDIS_PASSWORD` | Contraseña local de Redis, que también usan el backend y el servicio de contexto; valor solo para desarrollo | `urbanpulse` |
 | `REDIS_PORT` | Puerto Redis publicado en `127.0.0.1` | `6379` |
 | `GRAFANA_ADMIN_USER` | Usuario administrador local de Grafana | `admin` |
 | `GRAFANA_ADMIN_PASSWORD` | Contraseña administrador local de Grafana; valor predeterminado solo para desarrollo | `urbanpulse` |

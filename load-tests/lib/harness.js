@@ -12,6 +12,14 @@ export const centres = [
   [36.7355, -4.4810], [36.6658, -4.4910], [36.6720, -4.5570],
   [36.7250, -4.4290],
 ];
+// How the measured version registers an incident: with a report (the final architecture) or directly (v0.3.0).
+const apis = {
+  reports: { register: '/api/reports', mine: '/api/reports/mine', mineItems: 'reports', photos: '/api/reports/{id}/photos' },
+  incidents: { register: '/api/incidents', mine: '/api/incidents/mine', mineItems: 'incidents', photos: '/api/incidents/{id}/photos' },
+};
+export const apiName = __ENV.API || 'reports';
+export const api = apis[apiName];
+if (!api) throw new Error(`Unknown API: ${apiName}; expected reports or incidents`);
 const base = __ENV.BASE_URL || 'http://backend:8080';
 const password = __ENV.BENCH_PASSWORD || 'urbanpulse-dev';
 
@@ -27,7 +35,8 @@ export function login(email) {
 export function measured(response, expected, route, extraTags = {}) {
   const tags = { ...extraTags, stage: 'measured', name: route };
   const ok = check(response, { [`${route}: ${expected}`]: r => r.status === expected }, tags);
-  duration.add(response.timings.duration, { ...extraTags, name: route });
+  // A failed request can take 0 ms, and would look like a fast one.
+  if (ok) duration.add(response.timings.duration, { ...extraTags, name: route });
   requests.add(1, { ...extraTags, name: route });
   errors.add(!ok, { ...extraTags, name: route });
 }
@@ -50,17 +59,27 @@ export function payload(vu, iteration) {
     description: 'Incidencia sintética para medir la API', latitude: lat + jitter,
     longitude: lon - jitter, categoryId: (iteration % 5) + 1 });
 }
-export function summary(data) {
+// What scripts/bench needs to know of a run. k6 also writes the summary of an interrupted one: run.sh removes
+// .partial from a finished one. With .failed it is measured again: too many requests failed, for example because
+// the backend went down. Not meeting a latency threshold is a valid result.
+export function outcome(data) {
+  // The checks also see an answer without error that is not the expected one.
+  const failedRate = Math.max(data.metrics['http_req_failed{stage:measured}']?.values.rate ?? 1,
+    1 - (data.metrics['checks{stage:measured}']?.values.rate ?? 0));
+  const thresholds = Object.values(data.metrics).flatMap(metric => Object.values(metric.thresholds ?? {}));
+  return { suffix: failedRate > 0.01 ? '.failed' : '.partial', thresholdsMet: thresholds.every(threshold => threshold.ok) };
+}
+export function summary(data, extra = {}) {
   if (__ENV.WARMUP === '1') return {};
-  const sizeDirectory = __ENV.VARIANT ? `${__ENV.SIZE}-${__ENV.VARIANT}` : __ENV.SIZE;
-  const path = `/results/${__ENV.EXPERIMENT}/${sizeDirectory}/${__ENV.REPETITION}/${__ENV.OPERATION}.json`;
+  const { suffix, thresholdsMet } = outcome(data);
+  const path = `/results/${__ENV.RESULTS}/${__ENV.OPERATION}.json${suffix}`;
   const duration = __ENV.DURATION || '2m';
   const match = duration.match(/^(\d+)(ms|s|m|h)$/);
   if (!match) throw new Error(`Unsupported DURATION: ${duration}`);
   const measurementDurationMs = Number(match[1]) * ({ ms: 1, s: 1000, m: 60000, h: 3600000 })[match[2]];
   return { [path]: JSON.stringify({ experiment: __ENV.EXPERIMENT, size: __ENV.SIZE,
-    repetition: __ENV.REPETITION, commit: __ENV.GIT_COMMIT, operation: __ENV.OPERATION,
-    measurementDurationMs,
+    repetition: __ENV.REPETITION, commit: __ENV.GIT_COMMIT, operation: __ENV.OPERATION, api: apiName,
+    measurementDurationMs, thresholdsMet,
     limits: { backend: { cpus: 2, memory: '2g' }, db: { cpus: 2, memory: '2g' } },
-    metrics: data.metrics, state: data.state }, null, 2) };
+    ...extra, metrics: data.metrics, state: data.state }, null, 2) };
 }

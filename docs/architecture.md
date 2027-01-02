@@ -4,11 +4,11 @@ Este documento describe la arquitectura de UrbanPulse siguiendo el modelo C4. Di
 
 ## Visión general
 
-UrbanPulse es una plataforma para registrar, gestionar y analizar incidencias urbanas en Málaga. Tiene dos clientes: una aplicación móvil React Native con Expo para el ciudadano y el técnico, y un panel de gestión web con React para el operador, el administrador, el auditor y el analista. Ambos usan un backend monolítico modular con Java 21 y Spring Boot 4, y PostgreSQL con PostGIS. Otros dos servicios tienen su propia base de datos: el de contexto guarda los elementos urbanos cercanos a cada incidencia, y el de auditoría, un registro inmutable de todos los eventos. Docker Compose proporciona el entorno local con las bases de datos, RabbitMQ y Redis, además del backend, los servicios de contexto y auditoría y el panel web. El backend registra un evento por cada cambio de una incidencia o un reporte y lo publica en RabbitMQ a través de un *outbox* transaccional; el servicio de contexto consume los de reportes y el de auditoría, todos. El backend guarda en Redis los indicadores del dashboard. La aplicación móvil consume la API para mostrar, consultar y registrar incidencias. El panel ofrece un mapa y una lista de incidencias conectados con la API.
+UrbanPulse es una plataforma para registrar, gestionar y analizar incidencias urbanas en Málaga. Tiene dos clientes: una aplicación móvil React Native con Expo para el ciudadano y el técnico, y un panel de gestión web con React para el operador, el administrador, el auditor y el analista. Ambos usan un backend monolítico modular con Java 21 y Spring Boot 4, y PostgreSQL con PostGIS. Otros dos servicios tienen su propia base de datos: el de contexto guarda los elementos urbanos cercanos a cada incidencia y el tiempo que hacía, y el de auditoría, un registro inmutable de todos los eventos. Docker Compose proporciona el entorno local con las bases de datos, RabbitMQ y Redis, además del backend, los servicios de contexto y auditoría y el panel web. El backend registra un evento por cada cambio de una incidencia o un reporte y lo publica en RabbitMQ a través de un *outbox* transaccional; el servicio de contexto consume los de reportes y el de auditoría, todos. Redis es la caché de los indicadores del dashboard y del tiempo. La aplicación móvil consume la API para mostrar, consultar y registrar incidencias. El panel ofrece un mapa y una lista de incidencias conectados con la API.
 
 ## Nivel 1: Contexto del sistema
 
-El sistema conecta a la ciudadanía y, en fases posteriores, al personal municipal con una plataforma central. El ciudadano y el técnico trabajan en la calle con la aplicación móvil; el operador, el administrador, el auditor y el analista trabajan desde el panel de gestión web ([ADR-0014](adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)). Los dos clientes muestran cartografía de OpenStreetMap. Las fuentes externas de contexto enriquecerán las incidencias cuando se integren, pero no deberán impedir su registro si no están disponibles.
+El sistema conecta a la ciudadanía y, en fases posteriores, al personal municipal con una plataforma central. El ciudadano y el técnico trabajan en la calle con la aplicación móvil; el operador, el administrador, el auditor y el analista trabajan desde el panel de gestión web ([ADR-0014](adr/0014-aplicacion-movil-y-panel-de-gestion-web.md)). Los dos clientes muestran cartografía de OpenStreetMap. Las fuentes externas de contexto enriquecen las incidencias después de registrarlas, así que no impiden el registro si no están disponibles.
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
     staff -->|Panel web con mapa por área visible<br/>gestión funcional prevista| urbanpulse
     urbanpulse -->|Solicita teselas| osm
     urbanpulse -->|Recarga conjuntos de datos| openData
-    urbanpulse -.->|Enriquecimiento futuro| weather
+    urbanpulse -->|Pide el tiempo actual| weather
     urbanpulse -.->|Asistencia futura| ai
 ```
 
@@ -50,7 +50,7 @@ La aplicación móvil implementada autentica al usuario, renueva su sesión al a
 | --- | --- | --- |
 | OpenStreetMap, mediante teselas de `tile.openstreetmap.de` en móvil y el servicio estándar de teselas en web | Cartografía de la aplicación móvil y del panel de gestión, con atribución a OpenStreetMap | Usado por la aplicación móvil y el panel web |
 | Datos abiertos del Ayuntamiento de Málaga | Contenedores de ropa y de aceite usados y cortes de tráfico, con licencia CC BY-SA 4.0 | Usado por el servicio de contexto ([ADR-0008](adr/0008-datos-abiertos-del-ayuntamiento-de-malaga.md), [ADR-0027](adr/0027-contexto-como-instantanea-por-incidencia.md)) |
-| OpenWeatherMap | Información meteorológica asociada a una incidencia | Aceptado ([ADR-0009](adr/0009-openweathermap-para-meteorologia.md)) |
+| OpenWeatherMap | Tiempo en la zona de una incidencia cuando se registró, con atribución a OpenWeather (licencia ODbL) | Usado por el servicio de contexto ([ADR-0009](adr/0009-openweathermap-para-meteorologia.md), [ADR-0027](adr/0027-contexto-como-instantanea-por-incidencia.md)) |
 | Gemini / ChatGPT | Asistencia inteligente y análisis | Aceptado ([ADR-0010](adr/0010-gemini-y-chatgpt-como-ia-principal.md)) |
 
 Los dos clientes deben mostrar la atribución cartográfica correspondiente. Las coordenadas de una incidencia deberán poder obtenerse del GPS o de la selección en el mapa sin depender de que el proveedor de teselas esté disponible ([ADR-0004](adr/0004-openstreetmap-como-fuente-de-mapas.md)).
@@ -80,7 +80,8 @@ flowchart LR
     photos[(Fotografías<br/>Cloudinary)]
     osm[Teselas OpenStreetMap]
     openData[Datos abiertos<br/>Ayuntamiento de Málaga]
-    data[Fuentes previstas<br/>Meteorología · IA]
+    weather[OpenWeatherMap<br/>Meteorología]
+    data[Fuentes previstas<br/>IA]
 
     citizen --> mobile
     technician -.-> mobile
@@ -102,6 +103,8 @@ flowchart LR
     broker -.->|ReportSubmitted · ReportSplit| ctx
     ctx -->|JDBC| dbctx
     ctx -->|Recarga periódica| openData
+    ctx -->|Tiempo · 30 min| cache
+    ctx -->|Tiempo actual| weather
     api -.->|Integraciones futuras| data
 ```
 
@@ -114,7 +117,7 @@ flowchart LR
 | Base de datos de auditoría | PostgreSQL | Guarda las entradas de auditoría, particionadas por mes. |
 | Base de datos | PostgreSQL con PostGIS | Docker Compose utiliza `postgis/postgis`. Flyway crea `Incident`, `Report`, `Attachment`, `UnconfirmedPhoto`, `OutboxEvent`, `Category`, `User`, `Role`, `Status` y `StatusChange`, incluida la ubicación espacial, los roles, los estados y la relación de cada reporte con su incidencia y con el ciudadano que lo envió. |
 | Broker de eventos | RabbitMQ | Docker Compose conserva sus datos en el volumen `rabbitmq_data` y habilita la interfaz de gestión y el endpoint de métricas Prometheus. El backend publica los eventos en el *topic exchange* `urbanpulse.events`, con el tipo como clave de enrutado; cada consumidor declara su cola ([ADR-0023](adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md)). Si está caído, el backend sigue `healthy` y los eventos esperan en la base de datos. |
-| Caché | Redis | Docker Compose limita su memoria y desactiva RDB y AOF porque solo guarda datos que se pueden volver a calcular. No tiene volumen. El backend guarda en él los indicadores del dashboard durante 60 segundos; si Redis falla, los calcula. |
+| Caché | Redis | Docker Compose limita su memoria y desactiva RDB y AOF porque solo guarda datos que se pueden volver a calcular. No tiene volumen. El backend guarda en él los indicadores del dashboard durante 60 segundos; si Redis falla, los calcula. El servicio de contexto guarda el tiempo de cada celda durante 30 minutos; si Redis falla, lo pide a OpenWeatherMap. |
 | Fotografías | Cloudinary (servicio externo) | Guarda los binarios de las fotografías con entrega autenticada: su URL sin firma no las muestra. El backend las sube, y los clientes las descargan directamente con una URL firmada que caduca a los 5 minutos ([ADR-0026](adr/0026-fotos-en-cloudinary-con-urls-firmadas.md)). |
 
 Para desarrollo, `scripts/generate-synthetic-incidents.mjs` carga explícitamente incidencias sintéticas en PostgreSQL por lotes, con ubicaciones de Málaga y transiciones válidas en `StatusChange`. No forma parte del arranque de la aplicación ni se ejecuta en despliegues ([ADR-0021](adr/0021-carga-sintetica-por-lotes-con-postgresql.md)); el comando y el acceso al conjunto están en la [guía de desarrollo](development.md#cargar-incidencias-sintéticas).
@@ -130,14 +133,16 @@ Los dos clientes consumen la misma API REST mediante HTTP con JSON; la app móvi
 Está en `src/context-service` ([ADR-0022](adr/0022-servicios-de-incidencias-contexto-y-auditoria.md), [ADR-0027](adr/0027-contexto-como-instantanea-por-incidencia.md)). Usa Java 21, Spring Boot 4 y SQL directo con `JdbcClient`, sin JPA, porque casi todo su trabajo son consultas espaciales. Nunca lee la base de datos del backend.
 
 - **Datos abiertos:** al arrancar y cada noche a las 04:00 (hora de Málaga) recarga los conjuntos cuya copia supera su frecuencia. Cada recarga sustituye el conjunto entero en una transacción; si falla, conserva la copia anterior, guarda el error y lo intenta de nuevo la noche siguiente. Un documento sin ningún elemento cuenta como fallo. Añadir otro conjunto GeoJSON es insertar una fila en `dataset`.
-- **Eventos:** consume `ReportSubmitted` con `newIncident: true` y `ReportSplit` de la cola `context.reports`, y guarda hasta 5 elementos por conjunto en un radio de 500 m. Un evento repetido no cambia nada. Uno que falla espera en `context.reports.retry` y, al quinto fallo, pasa a `context.reports.dlq` ([ADR-0023](adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md)).
+- **Eventos:** consume `ReportSubmitted` con `newIncident: true` y `ReportSplit` de la cola `context.reports`, y guarda el contexto con hasta 5 elementos por conjunto en un radio de 500 m y el estado `PENDING`. Después añade el tiempo sin detener los demás eventos, y solo entonces confirma el evento al broker: si el servicio se para a medias, lo recibe otra vez y termina el contexto. El *prefetch* (250) limita cuántos esperan el tiempo a la vez. Un evento repetido no cambia nada. Uno que falla espera en `context.reports.retry` y, al quinto fallo, pasa a `context.reports.dlq`; si ya había guardado los elementos cercanos, el contexto sigue `PENDING` hasta que alguien devuelve el mensaje a la cola ([ADR-0023](adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md)).
+- **Tiempo:** lo pide a OpenWeatherMap una vez por celda de 0,01° (alrededor de 1 km) y lo guarda 30 minutos en Redis; las incidencias simultáneas de una celda comparten la petición, que lleva las coordenadas de la celda y no las del reporte. Si el evento tiene más de 1 hora, por ejemplo porque el servicio ha estado parado, no lo pide: el tiempo de ahora no sería el del reporte, y el contexto queda `PARTIAL`. Cada intento dura como máximo 3 s y hay hasta 5, con esperas de unos 2, 4, 8 y 16 s (±50 %). Una clave rechazada u otro error 4xx, salvo 408 y 429, no se reintenta ni cuenta para el *circuit breaker*. Con el tiempo, el contexto queda `COMPLETE`; sin él, `PARTIAL`, y no se vuelve a calcular. Un *circuit breaker* deja de llamar durante 10 s cuando falla la mitad de las últimas 10 llamadas (con 5 como mínimo); los intentos que impide también cuentan.
+- **Sin Redis** el tiempo se pide directamente: cada operación espera como máximo 500 ms y, tras varios fallos, otro *circuit breaker* deja de intentarlo durante 10 s. **Sin `OPENWEATHERMAP_API_KEY`** los contextos quedan `PARTIAL`. En los dos casos el servicio sigue sano.
 - **Sin RabbitMQ** el servicio sigue sano y responde a la API; el consumidor se reconecta solo.
 
 | Tabla | Contenido | Índices | Crecimiento |
 | --- | --- | --- | --- |
 | `dataset` | Configuración y última recarga de cada conjunto | Clave primaria | Unas pocas filas |
 | `dataset_feature` | Elementos urbanos con su geometría | GiST sobre `geom::geography` (el radio es en metros) y `dataset_id` | El tamaño de los conjuntos |
-| `incident_context` | Contexto de cada incidencia, con una copia de los elementos cercanos | Clave primaria `incident_id` | Una por incidencia, siempre leída por clave |
+| `incident_context` | Contexto de cada incidencia, con una copia de los elementos cercanos y el tiempo | Clave primaria `incident_id` | Una por incidencia, siempre leída por clave |
 | `processed_event` | Eventos ya procesados | Clave primaria y `processed_at` | Se purga a los 7 días |
 
 ## Nivel 3: Componentes del backend
@@ -207,7 +212,7 @@ El servicio de contexto expone estas rutas:
 
 | Método | Ruta | Acceso | Descripción |
 | --- | --- | --- | --- |
-| `GET` | `/api/context/incidents/{incidentId}` | Operador, Técnico, Administrador | Contexto de la incidencia: `{ status, weather, nearby: [{ dataset, type, name, distanceMeters }], attribution, computedAt }`. `nearby` va del más próximo al más lejano, con un máximo de 5 por conjunto. `weather` es nulo y `status`, `PARTIAL`, porque todavía no se consulta el tiempo. Devuelve 404 si aún no hay contexto. |
+| `GET` | `/api/context/incidents/{incidentId}` | Operador, Técnico, Administrador | Contexto de la incidencia: `{ status, weather: { temperature, precipitation, condition, observedAt, source }, nearby: [{ dataset, type, name, distanceMeters }], attribution, computedAt }`. `nearby` va del más próximo al más lejano, con un máximo de 5 por conjunto. `status` es `PENDING` mientras se pide el tiempo o si su evento acabó en `context.reports.dlq`, `COMPLETE` si se obtuvo y `PARTIAL` si no; `weather` es nulo salvo en `COMPLETE`. La temperatura va en °C y la precipitación, lluvia y nieve, en mm/h. `attribution` incluye OpenWeather cuando hay tiempo. Devuelve 404 si aún no hay contexto. |
 | `GET` | `/api/context/datasets` | Operador, Administrador | Conjuntos configurados, con su licencia, número de elementos, última recarga y último error. |
 
 Valida los tokens que emite el backend con el mismo `JWT_SECRET`.
@@ -284,7 +289,7 @@ Los siguientes atributos orientan el diseño. Son objetivos arquitectónicos y n
 | Desplegabilidad | Reproducir el entorno local y separar la configuración del código. | Usar Docker Compose para backend y base de datos, y configurar puertos y credenciales mediante variables de entorno ([ADR-0012](adr/0012-docker-compose-para-desarrollo-local.md)). |
 | Escalabilidad | Seguir siendo fluida con millones de incidencias. | Acotar las consultas (paginación, zona visible) y respaldarlas con índices. El backend se despliega como una única unidad; escalarlo o separar módulos en servicios solo se hará cuando una medición lo justifique, mediante una decisión arquitectónica posterior. |
 | Disponibilidad cartográfica | Evitar que la disponibilidad del proveedor de mapas determine la persistencia de una incidencia. | Guardar las coordenadas independientemente de la carga de teselas; la cartografía base es una ayuda visual y tiene atribución visible ([ADR-0004](adr/0004-openstreetmap-como-fuente-de-mapas.md)). |
-| Observabilidad | Medir el comportamiento del sistema y comparar los cambios frente a una línea base. | El backend escribe logs JSON (ECS) con identificador por petición y expone métricas Micrometer/Prometheus en un puerto de gestión separado. El perfil Compose `observability` añade Prometheus con retención de 15 días, que también scrapea las métricas de RabbitMQ, Loki y Alloy, que centralizan 7 días de logs de los contenedores, y Grafana con dashboards provisionados para API, saturación, PostgreSQL, k6 y logs; el perfil de benchmark ejecuta k6 con límites de 2 CPU y 2 GB para backend y base de datos, y conserva las mediciones de caracterización de la API y de influencia del volumen de datos. El detalle está en [observabilidad](observability.md). |
+| Observabilidad | Medir el comportamiento del sistema y comparar los cambios frente a una línea base. | El backend escribe logs JSON (ECS) con identificador por petición y expone métricas Micrometer/Prometheus en un puerto de gestión separado. El perfil Compose `observability` añade Prometheus con retención de 15 días, que también scrapea las métricas de RabbitMQ, Loki y Alloy, que centralizan 7 días de logs de los contenedores, y Grafana con dashboards provisionados para API, saturación, PostgreSQL, k6 y logs; el perfil de benchmark ejecuta k6 con límites de 2 CPU y 2 GB para backend y base de datos, compara v0.3.0 con la versión actual en una misma sesión y conserva las mediciones. El detalle está en [observabilidad](observability.md). |
 
 ### Escenarios de calidad
 

@@ -4,7 +4,14 @@ urbanpulse:
     jwt-secret: test-only-jwt-secret-not-for-any-deployment
   context:
     retry-delay: 200ms
+    # Most tests run without an API key and without Redis. WeatherTests sets its own simulated provider.
+    weather:
+      url: http://localhost:1
+      api-key: ""
 
 spring:
+  data:
+    redis:
+      port: 1
   flyway:
     locations: classpath:db/migration,classpath:db/test

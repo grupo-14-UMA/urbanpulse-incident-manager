@@ -190,6 +190,13 @@ services:
       CONTEXT_DB_PASSWORD: ${CONTEXT_DB_PASSWORD:-urbanpulse_context}
       CONTEXT_RADIUS_METERS: ${CONTEXT_RADIUS_METERS:-500}
       CONTEXT_RETRY_DELAY: ${CONTEXT_RETRY_DELAY:-30s}
+      # Without it the service works, and the contexts have no weather.
+      OPENWEATHERMAP_API_KEY: ${OPENWEATHERMAP_API_KEY:-}
+      OPENWEATHERMAP_URL: ${OPENWEATHERMAP_URL:-https://api.openweathermap.org}
+      # Not in depends_on: without the cache the weather is requested for each incident.
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
       # Not in depends_on: without the broker the API answers, and the consumer connects when it is back.
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
