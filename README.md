@@ -13,7 +13,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] Trabajo del técnico en la app móvil: consulta las incidencias que tiene asignadas, las empieza y las resuelve con una nota de resolución.
 - [x] «Mi resumen» para el técnico: indicadores de sus incidencias y mapa acotado con filtros por estado y prioridad.
 - [x] Cuentas de usuario con roles (ciudadano, operador, técnico, administrador y auditor) y autenticación con token en la API.
-- [x] Servicio de auditoría con base de datos propia: registra eventos de forma inmutable y ofrece búsquedas filtradas y cronología por incidencia a auditores y administradores.
+- [x] Servicio de auditoría con base de datos propia: registra eventos de forma inmutable y ofrece búsquedas filtradas, cronología por incidencia e indicadores de actividad a auditores y administradores.
 - [x] Documentación interactiva de la API (Swagger UI).
 - [x] Observabilidad del backend y auditoría: logs estructurados en JSON (ECS), correlación por `X-Request-Id` y métricas de HTTP, JVM, consumidor y negocio en formato Prometheus.
 - [x] Dashboards provisionados en Grafana para API, saturación, PostgreSQL, logs y pruebas de carga k6.

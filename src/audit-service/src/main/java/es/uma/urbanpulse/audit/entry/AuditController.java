@@ -1,6 +1,7 @@
 package es.uma.urbanpulse.audit.entry;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -18,9 +19,11 @@ import io.swagger.v3.oas.annotations.Operation;
 public class AuditController {
 
 	private final AuditQueryService query;
+	private final AuditIndicatorsService indicators;
 
-	AuditController(AuditQueryService query) {
+	AuditController(AuditQueryService query, AuditIndicatorsService indicators) {
 		this.query = query;
+		this.indicators = indicators;
 	}
 
 	@GetMapping("/entries")
@@ -40,6 +43,16 @@ public class AuditController {
 	public AuditPage timeline(@PathVariable UUID incidentId, @RequestParam(required = false) String cursor,
 			@RequestParam(defaultValue = "50") int size) {
 		return query.page(incidentId, null, null, null, null, null, cursor, size, true);
+	}
+
+	@GetMapping("/indicators")
+	@Operation(summary = "Consulta los indicadores del registro de auditoría.",
+			description = "Los días son de Madrid y se incluyen los dos. Sin fechas cubre los últimos 30 días, y el "
+					+ "periodo tiene como máximo 90.")
+	public AuditIndicators indicators(
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+		return indicators.find(from, to);
 	}
 
 	private static Instant instant(OffsetDateTime value) {

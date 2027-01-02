@@ -314,6 +314,12 @@ Las pruebas del servicio de contexto se ejecutan igual desde `src/context-servic
 
 Las del servicio de auditoría, desde `src/audit-service`, usan un PostgreSQL y un RabbitMQ de Testcontainers.
 
+La comprobación de los planes de los indicadores de auditoría es optativa porque inserta 600.000 entradas. Desde `src/audit-service`, ejecútala con:
+
+```bash
+./mvnw -Durbanpulse.performance-tests=true -Dtest=AuditIndicatorsQueryPlanTests test
+```
+
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 
 ```bash

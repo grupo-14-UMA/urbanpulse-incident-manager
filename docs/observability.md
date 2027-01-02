@@ -80,6 +80,7 @@ Expone Actuator en el puerto 8081 con la etiqueta `application="urbanpulse-audit
 | Métrica | Etiquetas | Qué mide |
 | --- | --- | --- |
 | `audit.entries.recorded` | `type` | Entradas guardadas |
+| `audit.indicators.duration` | — | Duración del cálculo de los indicadores |
 | `audit.partitions.created` | — | Particiones mensuales creadas |
 | `audit.partitions.failed` | — | Particiones que no se pudieron crear |
 | `events.consumed` | `type`, `service` | Eventos procesados |

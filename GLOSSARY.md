@@ -103,7 +103,10 @@ Sistema de mensajería que recibe eventos de un publicador y los distribuye a lo
 Registro inmutable de un evento del sistema, con su tipo, incidencia, actor, instante de origen y valores anteriores y posteriores.
 
 **Servicio de auditoría** (`audit`):
-Servicio que consume todos los eventos del sistema y permite consultar el registro y la cronología de una incidencia.
+Servicio que consume todos los eventos del sistema y permite consultar el registro, la cronología de una incidencia y los **Indicadores de auditoría**.
+
+**Indicadores de auditoría** (`AuditIndicators`):
+Cifras de las entradas de auditoría de un periodo: cambios por día, por rol y por tipo, fusiones y tiempo medio entre estados consecutivos.
 
 **Caché**:
 Almacenamiento temporal de datos que pueden volver a obtenerse, para reducir el coste o la latencia de las lecturas repetidas.

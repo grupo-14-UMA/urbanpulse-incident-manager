@@ -36,6 +36,7 @@ class AuditApiTests extends IntegrationTest {
 
 	private static final String ENTRIES = "/api/audit/entries";
 	private static final String TIMELINE = "/api/audit/incidents/{incidentId}/timeline";
+	private static final String INDICATORS = "/api/audit/indicators";
 	private static final Instant FROM = Instant.parse("2027-01-02T10:05:00Z");
 	private static final Instant TO = Instant.parse("2027-01-02T10:06:00Z");
 
@@ -52,6 +53,7 @@ class AuditApiTests extends IntegrationTest {
 	void withoutATokenItAnswers401() throws Exception {
 		mvc.perform(get(ENTRIES)).andExpect(status().isUnauthorized());
 		mvc.perform(get(TIMELINE, UUID.randomUUID())).andExpect(status().isUnauthorized());
+		mvc.perform(get(INDICATORS)).andExpect(status().isUnauthorized());
 	}
 
 	@ParameterizedTest
@@ -59,6 +61,7 @@ class AuditApiTests extends IntegrationTest {
 	void onlyAuditorsAndAdministratorsRead(String role, int expected) throws Exception {
 		mvc.perform(as(role, get(ENTRIES))).andExpect(status().is(expected));
 		mvc.perform(as(role, get(TIMELINE, UUID.randomUUID()))).andExpect(status().is(expected));
+		mvc.perform(as(role, get(INDICATORS))).andExpect(status().is(expected));
 	}
 
 	/** Each of the other entries fails exactly one filter, so a filter that stops working lets its entry in. */
