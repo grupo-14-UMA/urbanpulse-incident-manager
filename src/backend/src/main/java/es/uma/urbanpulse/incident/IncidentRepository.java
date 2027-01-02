@@ -1,5 +1,6 @@
 package es.uma.urbanpulse.incident;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +27,11 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT incident FROM Incident incident WHERE incident.id = :id")
 	Optional<Incident> findByIdForUpdate(@Param("id") UUID id);
+
+	/** Locks the incidents one by one in the order of their ids, so that two requests never wait for each other. */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("SELECT incident FROM Incident incident WHERE incident.id IN :ids ORDER BY incident.id")
+	List<Incident> findAllByIdForUpdate(@Param("ids") Collection<UUID> ids);
 
 	/**
 	 * Map query of the operator. ST_Intersects applies an indexable bounding-box prefilter, served by
@@ -168,10 +174,10 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 	Slice<Incident> findByAssignee_IdAndStatusInOrderByCreatedAtDescIdDesc(
 			UUID assigneeId, List<IncidentStatus> statuses, Pageable pageable);
 
-	/** Adds one report to the count, with the row locked. It does not change the version of the incident. */
+	/** Changes the count, with the row locked. It does not change the version of the incident. */
 	@Modifying
-	@Query("UPDATE Incident incident SET incident.reportCount = incident.reportCount + 1 WHERE incident.id = :id")
-	void countNewReport(@Param("id") UUID id);
+	@Query("UPDATE Incident incident SET incident.reportCount = incident.reportCount + :reports WHERE incident.id = :id")
+	void addToReportCount(@Param("id") UUID id, @Param("reports") int reports);
 
 	/** Whether the incident is at most this far from the point, measured like {@link #findNearby}. */
 	@Query(value = """

@@ -37,8 +37,11 @@ public record IncidentResponse(
 		@Schema(description = "Técnico asignado. Solo lo ven operadores y técnicos: es nulo para ciudadanos y en el mapa.",
 				nullable = true)
 		TechnicianResponse assignee,
-		@Schema(description = "Número de reportes que agrupa la incidencia.", example = "1")
+		@Schema(description = "Número de reportes que agrupa la incidencia. Es 0 si está fusionada.", example = "1")
 		int reportCount,
+		@Schema(description = "Incidencia que recibió sus reportes al fusionarse. Nula si no está fusionada.",
+				nullable = true)
+		UUID mergedIntoId,
 		@Schema(description = "Fotografías incluidas al consultar el detalle. El personal recibe las 3 primeras de los "
 				+ "reportes y las del técnico; el ciudadano, las de su reporte y las del técnico.")
 		List<IncidentPhotoResponse> photos) {

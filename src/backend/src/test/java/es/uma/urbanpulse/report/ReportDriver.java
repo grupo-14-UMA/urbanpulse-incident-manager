@@ -8,11 +8,18 @@ import static es.uma.urbanpulse.TestAccounts.login;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -23,6 +30,9 @@ final class ReportDriver {
 
 	/** Metres of one degree of latitude, to place a point at a known distance. */
 	static final double METRES_PER_DEGREE = 111_000;
+
+	private static final byte[] JPEG = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 'J', 'F', 'I',
+			'F', 0x00, (byte) 0xFF, (byte) 0xD9 };
 
 	final RestTestClient client;
 	final AuthResponse operator;
@@ -89,11 +99,51 @@ final class ReportDriver {
 		act(incidentId, "resolve", this.technician, Map.of("note", "Arreglada."));
 	}
 
+	void prioritize(UUID incidentId, String priority) {
+		this.client.put().uri("/api/incidents/{id}/priority", incidentId)
+			.header("Authorization", bearer(this.operator)).body(Map.of("priority", priority)).exchange()
+			.expectStatus().isOk();
+	}
+
+	RestTestClient.ResponseSpec merge(UUID sourceId, UUID targetId) {
+		return this.client.post().uri("/api/incidents/{id}/merge", targetId)
+			.header("Authorization", bearer(this.operator)).body(Map.of("sourceIncidentId", sourceId)).exchange();
+	}
+
+	RestTestClient.ResponseSpec split(UUID reportId) {
+		return this.client.post().uri("/api/reports/{id}/split", reportId)
+			.header("Authorization", bearer(this.operator)).exchange();
+	}
+
+	RestTestClient.ResponseSpec uploadPhoto(AuthResponse as, UUID reportId) {
+		HttpHeaders headers = new HttpHeaders();
+		headers.setContentType(MediaType.IMAGE_JPEG);
+		MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+		parts.add("photos", new HttpEntity<>(new ByteArrayResource(JPEG) {
+			@Override
+			public String getFilename() {
+				return "foto.jpg";
+			}
+		}, headers));
+		return this.client.post().uri("/api/reports/{id}/photos", reportId)
+			.header("Authorization", bearer(as)).body(parts).exchange();
+	}
+
 	int reportCount(UUID incidentId) {
-		String json = get(this.operator, "/api/incidents/{id}", incidentId).expectStatus().isOk()
+		return JsonPath.read(json(this.operator, "/api/incidents/{id}", incidentId), "$.reportCount");
+	}
+
+	/** The first 50 reports of the incident, oldest first. */
+	List<UUID> reportIdsOf(UUID incidentId) {
+		String json = json(this.operator, "/api/incidents/{id}/reports?size=50", incidentId);
+		return JsonPath.<List<String>>read(json, "$.reports[*].id").stream().map(UUID::fromString).toList();
+	}
+
+	String json(AuthResponse as, String uri, Object... variables) {
+		String json = get(as, uri, variables).expectStatus().isOk()
 			.expectBody(String.class).returnResult().getResponseBody();
 		assertThat(json).isNotNull();
-		return JsonPath.read(json, "$.reportCount");
+		return json;
 	}
 
 	record Sent(UUID id, UUID incidentId) {

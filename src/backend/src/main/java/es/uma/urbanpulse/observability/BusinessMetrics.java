@@ -33,6 +33,14 @@ public class BusinessMetrics {
 		afterCommit(() -> registry.counter("incidents.status.changes", "from", from, "to", to).increment());
 	}
 
+	public void incidentsMerged() {
+		afterCommit(() -> registry.counter("incidents.merged").increment());
+	}
+
+	public void reportSplit() {
+		afterCommit(() -> registry.counter("reports.split").increment());
+	}
+
 	public void incidentPhotosUploaded(int count) {
 		afterCommit(() -> registry.counter("incidents.photos.uploaded").increment(count));
 	}

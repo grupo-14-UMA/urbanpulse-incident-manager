@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -34,6 +35,19 @@ public interface AttachmentRepository extends JpaRepository<Attachment, UUID> {
 	List<Attachment> findByReportIdInOrderByIdAsc(Collection<UUID> reportIds);
 
 	Optional<Attachment> findByIdAndIncidentId(UUID id, UUID incidentId);
+
+	/**
+	 * Moves the photos of an incident to the one it is merged into. All of them are from reports: an incident that
+	 * had a technician cannot be merged.
+	 */
+	@Modifying
+	@Query("UPDATE Attachment attachment SET attachment.incident = :target WHERE attachment.incident.id = :sourceId")
+	void moveAll(@Param("sourceId") UUID sourceId, @Param("target") Incident target);
+
+	/** Moves the photos of a report to the incident created with it, served by idx_attachment_report_id_id. */
+	@Modifying
+	@Query("UPDATE Attachment attachment SET attachment.incident = :target WHERE attachment.report.id = :reportId")
+	void moveOfReport(@Param("reportId") UUID reportId, @Param("target") Incident target);
 
 	long countByIncidentIdAndReportIsNull(UUID incidentId);
 

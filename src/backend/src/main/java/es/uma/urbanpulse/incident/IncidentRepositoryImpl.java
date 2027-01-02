@@ -25,6 +25,9 @@ public class IncidentRepositoryImpl implements IncidentCursorRepository {
 	@Override
 	public List<Incident> findNextPage(IncidentQueryFilters filters, TokenSubject caller, IncidentCursor cursor,
 			String sortBy, String sortDirection, int limit) {
+		if (filters.getStatus() == IncidentStatus.MERGED) {
+			return List.of();
+		}
 		boolean ascending = sortDirection.equals("asc");
 		String direction = ascending ? "ASC" : "DESC";
 		String rankColumn = ascending ? "priority_rank" : "priority_rank_desc";
@@ -46,6 +49,9 @@ public class IncidentRepositoryImpl implements IncidentCursorRepository {
 		}
 		if (filters.getStatus() != null) {
 			appendEquals(sql, parameters, "status_id", "statusId", filters.getStatus().getId());
+		}
+		else {
+			sql.append(" AND incident.\"status_id\" <> ").append(IncidentStatus.MERGED.getId());
 		}
 		if (filters.getCategoryId() != null) {
 			appendEquals(sql, parameters, "category_id", "categoryId", filters.getCategoryId());

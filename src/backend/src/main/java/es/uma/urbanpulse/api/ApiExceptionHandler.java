@@ -40,6 +40,7 @@ import es.uma.urbanpulse.incident.api.IncidentPhotoNotFoundException;
 import es.uma.urbanpulse.incident.api.InvalidCategoryException;
 import es.uma.urbanpulse.incident.api.InvalidIncidentPhotoException;
 import es.uma.urbanpulse.incident.api.InvalidIncidentRequestException;
+import es.uma.urbanpulse.report.GroupingConflictException;
 import es.uma.urbanpulse.report.ReportConflictException;
 import es.uma.urbanpulse.report.api.ReportNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -186,6 +187,14 @@ public class ApiExceptionHandler {
 
 	@ExceptionHandler(ReportConflictException.class)
 	public ResponseEntity<ApiErrorResponse> handleReportConflict(ReportConflictException exception,
+			HttpServletRequest request) {
+		RequestLog.rejected(request, 409, exception, context(INCIDENT_ID, exception.getIncidentId()));
+		return ResponseEntity.status(HttpStatus.CONFLICT)
+				.body(new ApiErrorResponse(exception.getMessage(), Map.of()));
+	}
+
+	@ExceptionHandler(GroupingConflictException.class)
+	public ResponseEntity<ApiErrorResponse> handleGroupingConflict(GroupingConflictException exception,
 			HttpServletRequest request) {
 		RequestLog.rejected(request, 409, exception, context(INCIDENT_ID, exception.getIncidentId()));
 		return ResponseEntity.status(HttpStatus.CONFLICT)

@@ -362,8 +362,8 @@ sequenceDiagram
 
 - **Secuencia: fusionar (E3).**
   1. `POST /api/incidents/{destino}/merge {sourceIncidentId}`.
-  2. En una transacción: bloquea las dos incidencias en orden de identificador (`SELECT … FOR UPDATE`, sin interbloqueos) y comprueba que las dos están abiertas y son distintas.
-  3. Mueve los reportes y las fotos del origen al destino, pone el origen en `MERGED` con `merged_into_id`, recalcula `report_count`, escribe `StatusChange` y guarda en el outbox `IncidentsMerged` y el `IncidentStatusChanged` del origen.
+  2. En una transacción: bloquea las dos incidencias en orden de identificador (`SELECT … FOR UPDATE`, sin interbloqueos) y comprueba que son distintas, que el destino está abierto y que el origen está en `REPORTED` o `VALIDATED`, sin técnico.
+  3. Mueve los reportes y las fotos del origen al destino, pone el origen en `MERGED` con `merged_into_id`, actualiza `report_count`, escribe `StatusChange` y guarda en el outbox `IncidentsMerged` y el `IncidentStatusChanged` del origen.
 
 ### 7.2. Interfaces y contratos
 
@@ -378,7 +378,7 @@ Todas las rutas pasan por Nginx. Los identificadores de entidades son UUIDv7 en 
 | `GET` | `/api/reports/mine?page=&size=` | Ciudadano | Sus reportes con el estado de la incidencia a la que pertenecen y `mergedFromIncidentId`: la incidencia de la que vino el reporte por una fusión, o nulo. Sustituye a `/api/incidents/mine`. | Máx. 50 por página, índice `(reporter_id, created_at DESC, id DESC)` |
 | `GET` | `/api/reports/{id}` | Ciudadano autor · Operador · Técnico asignado | Detalle del reporte. | — |
 | `GET` | `/api/incidents/{id}/reports?cursor=&size=` | Operador · Técnico asignado | Reportes de una incidencia, con texto y fotos. | Máx. 50, cursor, índice `(incident_id, created_at, id)` |
-| `POST` | `/api/incidents/{id}/merge` | Operador | `{ sourceIncidentId }`. Fusiona el origen en `{id}` (E3). 409 si alguna no está abierta o son la misma. | — |
+| `POST` | `/api/incidents/{id}/merge` | Operador | `{ sourceIncidentId }`. Fusiona el origen en `{id}` (E3). 409 si alguna no está abierta, si el origen tiene técnico o si son la misma. | — |
 | `POST` | `/api/reports/{id}/split` | Operador | Saca el reporte de su incidencia y crea una nueva en `REPORTED`. 409 si es el único reporte de la incidencia o si esta no está abierta. | — |
 | `POST` | `/api/reports/{id}/photos` | Ciudadano autor | De 1 a 3 fotos por reporte; misma validación que el [ADR-0018](../adr/0018-almacenamiento-de-fotos-en-volumen-detras-de-interfaz.md). | 3 por reporte |
 | `POST` | `/api/incidents/{id}/photos` | Técnico asignado | Fotos de la resolución, sin reporte. | 3 por incidencia |
@@ -448,7 +448,7 @@ Cada servicio es el **único dueño** de su base de datos. Ningún servicio lee 
 
 | Tabla | Cambios / columnas | Índices | Crecimiento |
 |---|---|---|---|
-| `incident` | `id uuid`; `merged_into_id uuid` (nulo); `report_count`; `resolved_at`; el título, la descripción, la localización y la categoría se copian del primer reporte; `reporter_id` pasa a `report`. Nuevo estado `MERGED` en `Status`. | Los de ADR-0020, sobre `uuid`. Parcial `(merged_into_id)` cuando no es nulo. | Uno por problema, menos que reportes |
+| `incident` | `id uuid`; `merged_into_id uuid` (nulo); `report_count`; `resolved_at`; el título, la descripción, la localización y la categoría se copian del primer reporte y no cambian al fusionar o separar; `merged_into_id` apunta al destino directo; `reporter_id` pasa a `report`. Nuevo estado `MERGED` en `Status`. | Los de ADR-0020, sobre `uuid`. Ninguno sobre `merged_into_id`: no se consulta por él. | Uno por problema, menos que reportes |
 | `report` | `id uuid`, `incident_id`, `reporter_id`, `title`, `description`, `location`, `category_id`, `created_at`, `merged_from_incident_id` (nulo salvo que llegara por una fusión; separar lo vacía) | `(incident_id, created_at, id)`, `(reporter_id, created_at DESC, id DESC)`, `(reporter_id, incident_id)` | Uno por aviso. Es la tabla que más crece del servicio; acceso siempre por índice. |
 | `attachment` | `id uuid`, `incident_id`, `report_id` (nulo para fotos del técnico), `storage_key` (`public_id` de Cloudinary) | `(incident_id, id)`, `(report_id, id)` | Máx. 3 por reporte y 3 del técnico por incidencia |
 | `user`, `status_change` | Pasan a `uuid`. Roles nuevos `ADMINISTRATOR` y `AUDITOR`, con cuentas en `db/dev-seed`. | Sin cambios | Sin cambios |
@@ -500,7 +500,7 @@ Las llamadas HTTP a proveedores externos usan **Resilience4j** (timeout, reinten
 **Concurrencia:**
 
 - Al sumarse, la incidencia se bloquea (`FOR UPDATE`) y se comprueba que sigue abierta; si no, 409 y la app ofrece crear una incidencia nueva.
-- Al fusionar, se bloquean las dos incidencias en orden de identificador.
+- Al fusionar, se bloquean las dos incidencias en orden de identificador; al separar, la original. Después se cambian los reportes y, al final, las fotos.
 - El límite de fotos se protege bloqueando el reporte (como en el ADR-0018).
 - Los cambios de estado conservan el bloqueo optimista con `version`.
 
@@ -646,6 +646,8 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
   - Las incidencias cercanas indican si el ciudadano ya tiene un reporte en ellas, y sumarse otra vez devuelve 409 (7.2).
   - La incidencia copia también la descripción del primer reporte, que solo ve el personal, y `reporter_id` pasa a `report` (7.3).
   - Un reporte y los reportes de una incidencia los lee solo el técnico asignado, y no cualquier técnico (7.2).
+  - El origen de una fusión no puede tener técnico, porque no hay reasignación; el destino puede estar en cualquier estado abierto (7.1, 7.2, [ADR-0025](../adr/0025-reporte-e-incidencia-normalizada.md)).
+  - La incidencia conserva sus datos al fusionar o separar, aunque salga el reporte con el que se creó, y `merged_into_id` apunta al destino directo, sin índice (7.3).
   - La tabla del outbox guarda en columnas los campos comunes del sobre, y los eventos que no recibe ninguna cola se detectan y se pueden reenviar (7.3, 7.4, [ADR-0023](../adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md)).
 
 ## Glosario de este diseño

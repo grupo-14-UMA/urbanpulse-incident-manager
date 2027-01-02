@@ -60,7 +60,7 @@ public class Report implements Persistable<UUID> {
 	@JoinColumn(name = "category_id", updatable = false, foreignKey = @ForeignKey(name = "fk_report_category"))
 	private Category category;
 
-	/** Null unless the report came from another incident in a merge. */
+	/** Null unless the report came from another incident in a merge. Splitting the report empties it. */
 	@Column(name = "merged_from_incident_id")
 	private UUID mergedFromIncidentId;
 
@@ -84,6 +84,12 @@ public class Report implements Persistable<UUID> {
 		this.location = Objects.requireNonNull(location, "location must not be null");
 		this.category = category;
 		this.createdAt = Instant.now(CLOCK).truncatedTo(ChronoUnit.MILLIS);
+	}
+
+	/** Moves it to the incident created with it. Where it was before no longer matters. */
+	void splitInto(Incident created) {
+		this.incident = Objects.requireNonNull(created, "created must not be null");
+		this.mergedFromIncidentId = null;
 	}
 
 	@PostLoad

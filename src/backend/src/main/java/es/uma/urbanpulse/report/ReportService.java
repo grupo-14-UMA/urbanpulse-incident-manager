@@ -133,7 +133,7 @@ public class ReportService {
 				return stored.get();
 			}
 			verifyCanJoin(incident, request, caller);
-			this.incidentRepository.countNewReport(incident.getId());
+			this.incidentRepository.addToReportCount(incident.getId(), 1);
 		}
 		Report report = this.reportRepository.saveAndFlush(
 				new Report(request.id(), incident, reporter, title, description, location, category));

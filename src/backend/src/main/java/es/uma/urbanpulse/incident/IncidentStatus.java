@@ -14,7 +14,9 @@ public enum IncidentStatus {
 	REJECTED(3, "Rechazada"),
 	ASSIGNED(4, "Asignada"),
 	IN_PROGRESS(5, "En curso"),
-	RESOLVED(6, "Resuelta");
+	RESOLVED(6, "Resuelta"),
+	/** Its reports are in another incident. No list, map or indicator includes it. */
+	MERGED(7, "Fusionada");
 
 	/** Statuses shown on the map: the incident is still open. */
 	public static final List<IncidentStatus> ACTIVE = List.of(REPORTED, VALIDATED, ASSIGNED, IN_PROGRESS);

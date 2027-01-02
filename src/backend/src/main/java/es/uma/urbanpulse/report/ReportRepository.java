@@ -12,9 +12,11 @@ import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import es.uma.urbanpulse.incident.Incident;
 import jakarta.persistence.LockModeType;
 
 public interface ReportRepository extends JpaRepository<Report, UUID> {
@@ -26,6 +28,21 @@ public interface ReportRepository extends JpaRepository<Report, UUID> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT report FROM Report report WHERE report.id = :id")
 	Optional<Report> findByIdForUpdate(@Param("id") UUID id);
+
+	/** Without loading the report, which another request can move until its incident is locked. */
+	@Query("SELECT report.incident.id FROM Report report WHERE report.id = :id")
+	Optional<UUID> findIncidentIdById(@Param("id") UUID id);
+
+	/** The ids of every report of an incident, oldest first, served by idx_report_incident_created_at_id. */
+	@Query("SELECT report.id FROM Report report WHERE report.incident.id = :incidentId "
+			+ "ORDER BY report.createdAt, report.id")
+	List<UUID> findIdsByIncident(@Param("incidentId") UUID incidentId);
+
+	/** Moves every report of an incident to the one it is merged into. Loaded entities are detached: they are stale. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query("UPDATE Report report SET report.incident = :target, report.mergedFromIncidentId = :sourceId "
+			+ "WHERE report.incident.id = :sourceId")
+	void moveAll(@Param("sourceId") UUID sourceId, @Param("target") Incident target);
 
 	/** Whether the citizen has a report in the incident, served by idx_report_reporter_incident. */
 	boolean existsByReporter_IdAndIncident_Id(UUID reporterId, UUID incidentId);

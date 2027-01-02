@@ -63,7 +63,8 @@ Table Incident {
   status_id integer [not null, note: 'References Status.']
   assignee_id uuid [note: 'Technician in charge. Null until assigned.']
   version integer [not null, default: 0, note: 'Optimistic locking counter.']
-  report_count integer [not null, default: 1, note: 'Number of reports in the incident (> 0).']
+  report_count integer [not null, default: 1, note: 'Number of reports in the incident (> 0, or 0 if it is merged).']
+  merged_into_id uuid [note: 'Incident that received its reports in a merge. Null unless the status is MERGED. Without an index: no query searches by it.']
   urban_asset_id integer 
   urban_context_id integer 
   created_at timestamptz [not null]
@@ -92,7 +93,7 @@ Table Report {
   description varchar(1000) [not null]
   location geometry(Point, 4326) [not null]
   category_id integer [note: 'Category proposed by the citizen.']
-  merged_from_incident_id uuid [note: 'Incident the report was in before a merge. Null if it never moved.']
+  merged_from_incident_id uuid [note: 'Incident the report was in before a merge. Null if it did not come from a merge; splitting it empties it.']
   created_at timestamptz [not null]
   indexes {
     (incident_id, created_at, id) [name: 'idx_report_incident_created_at_id']
@@ -206,6 +207,7 @@ Ref: Report.incident_id > Incident.id
 Ref: Report.reporter_id > User.id
 Ref: Report.category_id > Category.id
 Ref: Report.merged_from_incident_id > Incident.id
+Ref: Incident.merged_into_id > Incident.id
 Ref: Incident.urban_asset_id > UrbanAsset.id
 Ref: Incident.urban_context_id > UrbanContext.id
 Ref: Incident.status_id > Status.id
