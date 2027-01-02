@@ -1,9 +1,11 @@
-package es.uma.urbanpulse.audit;
+package es.uma.urbanpulse.audit.entry;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
+
+import es.uma.urbanpulse.audit.api.InvalidParameterException;
 
 record AuditCursor(Instant occurredAt, UUID id) {
 
@@ -22,10 +24,14 @@ record AuditCursor(Instant occurredAt, UUID id) {
 			if (parts.length != 2) {
 				throw new IllegalArgumentException();
 			}
-			return new AuditCursor(Instant.parse(parts[0]), UUID.fromString(parts[1]));
+			AuditCursor cursor = new AuditCursor(Instant.parse(parts[0]), UUID.fromString(parts[1]));
+			if (!AuditFilter.isStorable(cursor.occurredAt())) {
+				throw new IllegalArgumentException();
+			}
+			return cursor;
 		}
 		catch (RuntimeException exception) {
-			throw new IllegalArgumentException("El cursor de auditoría no es válido.");
+			throw new InvalidParameterException("cursor", "El cursor de auditoría no es válido.");
 		}
 	}
 

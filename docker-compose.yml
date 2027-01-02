@@ -99,6 +99,7 @@ services:
       AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:-audit_service_dev}
       AUDIT_MIGRATION_USER: ${AUDIT_MIGRATION_USER:-audit_migrator}
       AUDIT_MIGRATION_PASSWORD: ${AUDIT_MIGRATION_PASSWORD:-audit_migrator_dev}
+      # Not in depends_on: without the broker the log can be read, and the consumer connects when it is back.
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USER: ${RABBITMQ_USER:?RABBITMQ_USER must be set}
@@ -114,8 +115,6 @@ services:
       start_period: 30s
     depends_on:
       db-audit:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
 
   backend:

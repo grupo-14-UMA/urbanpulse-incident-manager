@@ -1,4 +1,4 @@
-package es.uma.urbanpulse.audit;
+package es.uma.urbanpulse.audit.auth;
 
 import java.nio.charset.StandardCharsets;
 
@@ -19,10 +19,10 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration(proxyBeanMethods = false)
-class AuditSecurityConfiguration {
+class SecurityConfiguration {
 
 	@Bean
-	SecurityFilterChain auditSecurity(HttpSecurity http, AuditSecurityErrorHandlers errorHandlers) throws Exception {
+	SecurityFilterChain auditSecurity(HttpSecurity http, SecurityErrorHandlers errorHandlers) throws Exception {
 		http.csrf((csrf) -> csrf.disable())
 			.sessionManagement((session) -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.cors(Customizer.withDefaults())

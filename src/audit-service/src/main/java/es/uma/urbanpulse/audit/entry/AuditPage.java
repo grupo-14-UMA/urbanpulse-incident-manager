@@ -1,4 +1,4 @@
-package es.uma.urbanpulse.audit;
+package es.uma.urbanpulse.audit.entry;
 
 import java.util.List;
 

@@ -1,4 +1,4 @@
-package es.uma.urbanpulse.audit;
+package es.uma.urbanpulse.audit.api;
 
 import java.io.IOException;
 import java.util.UUID;

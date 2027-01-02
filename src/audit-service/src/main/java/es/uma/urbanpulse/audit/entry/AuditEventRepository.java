@@ -1,4 +1,4 @@
-package es.uma.urbanpulse.audit;
+package es.uma.urbanpulse.audit.entry;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -13,7 +13,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Repository
-class AuditEventRepository {
+public class AuditEventRepository {
 
 	private final JdbcTemplate jdbc;
 	private final ObjectMapper objectMapper;
@@ -23,7 +23,7 @@ class AuditEventRepository {
 		this.objectMapper = objectMapper;
 	}
 
-	boolean insert(AuditEvent event, JsonNode before, JsonNode after) {
+	public boolean insert(AuditEvent event, JsonNode before, JsonNode after) {
 		int inserted = jdbc.update("""
 				INSERT INTO audit_entry (id, event_id, type, incident_id, actor_id, actor_role, occurred_at, before, after)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb)

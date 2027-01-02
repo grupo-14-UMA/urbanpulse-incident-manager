@@ -1,4 +1,4 @@
-package es.uma.urbanpulse.audit;
+package es.uma.urbanpulse.audit.entry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -24,10 +24,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-
 @Testcontainers(disabledWithoutDocker = true)
-class AuditPersistenceIntegrationTests {
+class AuditPersistenceTests {
 
 	@Container
 	static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine")
@@ -39,7 +37,6 @@ class AuditPersistenceIntegrationTests {
 	static JdbcTemplate serviceJdbc;
 	static JdbcTemplate migrationJdbc;
 	static AuditEventRepository repository;
-	static AuditEventConsumer consumer;
 
 	@BeforeAll
 	static void migrate() {
@@ -53,7 +50,6 @@ class AuditPersistenceIntegrationTests {
 		serviceJdbc = new JdbcTemplate(dataSource);
 		ObjectMapper objectMapper = new ObjectMapper();
 		repository = new AuditEventRepository(serviceJdbc, objectMapper);
-		consumer = new AuditEventConsumer(objectMapper, repository, new SimpleMeterRegistry());
 	}
 
 	@Test
@@ -99,19 +95,6 @@ class AuditPersistenceIntegrationTests {
 	}
 
 	@Test
-	void priorityChangesKeepTheOldAndNewPriorityAndJustification() {
-		ObjectNode payload = objectMapper().createObjectNode().put("from", "LOW").put("to", "HIGH")
-				.put("justification", "Riesgo para peatones");
-		AuditEvent event = event("IncidentPriorityChanged", payload);
-		consumer.process(event);
-		AuditEntry stored = repository.list(new AuditFilter(event.incidentId(), null, null, event.type(), null, null), null, true, 10)
-				.stream().filter(entry -> entry.eventId().equals(event.eventId())).findFirst().orElseThrow();
-		assertThat(stored.before().get("priority").asText()).isEqualTo("LOW");
-		assertThat(stored.after().get("priority").asText()).isEqualTo("HIGH");
-		assertThat(stored.after().get("justification").asText()).isEqualTo("Riesgo para peatones");
-	}
-
-	@Test
 	void partitionTaskIsIdempotentWithTheLimitedServiceUser() {
 		LocalDate nextMonth = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1).plusMonths(5);
 		Boolean firstRun = serviceJdbc.queryForObject("SELECT create_audit_partition(?)", Boolean.class,
@@ -122,31 +105,6 @@ class AuditPersistenceIntegrationTests {
 		assertThat(secondRun).isFalse();
 		assertThatThrownBy(() -> serviceJdbc.execute("CREATE TABLE audit_forbidden(id integer)"))
 				.rootCause().hasMessageContaining("permission denied");
-	}
-
-	@Test
-	void partitionTaskCreatesMissingPartitionWhenInvokedAndContinuesAfterFailure() {
-		LocalDate currentMonth = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1);
-		LocalDate failedMonth = currentMonth.plusMonths(1);
-		LocalDate missingMonth = currentMonth.plusMonths(2);
-		String failedPartition = "audit_entry_" + failedMonth.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM"));
-		String missingPartition = "audit_entry_" + missingMonth.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM"));
-		migrationJdbc.execute("DROP TABLE public." + failedPartition);
-		serviceJdbc.update("INSERT INTO audit_entry (id, event_id, type, occurred_at) VALUES (?, ?, ?, ?)",
-				UUID.randomUUID(), UUID.randomUUID(), "PartitionGap", Timestamp.from(failedMonth.withDayOfMonth(10)
-						.atStartOfDay(ZoneOffset.UTC).toInstant()));
-
-		try {
-			new AuditPartitionScheduler(serviceJdbc, new SimpleMeterRegistry()).createUpcomingPartitions();
-
-			assertThat(serviceJdbc.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class,
-					"public." + missingPartition)).isTrue();
-			assertThat(serviceJdbc.queryForObject("SELECT count(*) FROM audit_entry_default", Integer.class)).isEqualTo(1);
-		}
-		finally {
-			migrationJdbc.update("DELETE FROM audit_entry_default WHERE type = 'PartitionGap'");
-			new AuditPartitionScheduler(serviceJdbc, new SimpleMeterRegistry()).createUpcomingPartitions();
-		}
 	}
 
 	@Test

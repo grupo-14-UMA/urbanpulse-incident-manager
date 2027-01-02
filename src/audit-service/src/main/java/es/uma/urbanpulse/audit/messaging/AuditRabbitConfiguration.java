@@ -1,4 +1,4 @@
-package es.uma.urbanpulse.audit;
+package es.uma.urbanpulse.audit.messaging;
 
 import java.util.Map;
 
@@ -19,6 +19,9 @@ import org.springframework.context.annotation.Configuration;
 @Configuration(proxyBeanMethods = false)
 class AuditRabbitConfiguration {
 
+	static final String QUEUE = "audit.events";
+	static final String DEAD_LETTER_QUEUE = "audit.events.dlq";
+
 	@Bean
 	TopicExchange urbanPulseEventsExchange() {
 		return new TopicExchange("urbanpulse.events", true, false);
@@ -26,14 +29,14 @@ class AuditRabbitConfiguration {
 
 	@Bean
 	Queue auditEventsQueue() {
-		return QueueBuilder.durable("audit.events")
-				.withArguments(Map.of("x-dead-letter-exchange", "", "x-dead-letter-routing-key", "audit.events.dlq"))
+		return QueueBuilder.durable(QUEUE)
+				.withArguments(Map.of("x-dead-letter-exchange", "", "x-dead-letter-routing-key", DEAD_LETTER_QUEUE))
 				.build();
 	}
 
 	@Bean
 	Queue auditDeadLetterQueue() {
-		return QueueBuilder.durable("audit.events.dlq").build();
+		return QueueBuilder.durable(DEAD_LETTER_QUEUE).build();
 	}
 
 	@Bean
@@ -58,13 +61,15 @@ class AuditRabbitConfiguration {
 		factory.setConnectionFactory(connectionFactory);
 		factory.setMessageConverter(auditMessageConverter);
 		factory.setDefaultRequeueRejected(false);
+		// A broker that is down or still empty at startup must not stop the service.
+		factory.setMissingQueuesFatal(false);
 		factory.setAdviceChain(RetryInterceptorBuilder.stateless()
-				.maxRetries(4)
+				.maxRetries(AuditEventConsumer.MAX_ATTEMPTS - 1)
 				.backOffOptions(500, 2.0, 5_000)
 				.recoverer((message, cause) -> {
-					consumer.deadLetter(message.getBody(), cause);
+					consumer.deadLetter(message, cause);
 					throw new org.springframework.amqp.AmqpRejectAndDontRequeueException(
-							"Audit event exhausted 5 attempts", cause);
+							"Audit event exhausted its attempts", cause);
 				})
 				.build());
 		return factory;
