@@ -598,7 +598,7 @@ Los issues, su reparto y sus dependencias están en el epic de la Entrega 4 (#19
 | RQ02 | Dos escenarios k6 simultáneos: dashboard y registro | Ídem | p95 ≤ 500 ms; conexiones del pool sin espera | Informe k6, `hikaricp_connections_pending` |
 | RQ03 | Experimento 4 sobre el mapa con 1.000 a 1.000.000 de incidencias | Ídem | p95 ≤ 1 s | Informe y `EXPLAIN (ANALYZE, BUFFERS)` |
 | RQ04, RQ06 | Carga sostenida midiendo el retraso de los consumidores | Ídem | p95 ≤ 10 s (auditoría), ≤ 60 s (contexto) | Métrica `events.lag.seconds` |
-| RQ05, RQ08 | Fallo inyectado: `docker compose stop audit` (y `context`, `rabbitmq`) durante 1-2 min con carga; bloquear OpenWeatherMap y Cloudinary con una URL inválida | Compose local | 0 registros fallidos; 0 eventos sin auditar tras la recuperación (comparación del outbox con `audit_entry`) | Script de fallos inyectados e informe (#212) |
+| RQ05, RQ08 | Fallo inyectado: `docker compose stop audit` (y `context`, `rabbitmq`) durante 1-2 min con carga; parar OpenWeatherMap y Cloudinary, simulados | Compose local | 0 registros fallidos; 0 eventos sin auditar tras la recuperación (comparación del outbox con `audit_entry`) | Script de fallos inyectados e [informe](../benchmarks/resilience.md) (#212) |
 | RQ09 | Pico de 1.000 reportes en un radio de 2 km | Compose local | Llamadas a OpenWeatherMap ≪ número de reportes | Métricas `context.weather.calls` y `cache` |
 | RF29 | Pruebas de dominio e integración: sumarse a una incidencia cerrada (409), fusiones concurrentes, separar el único reporte (409) | CI | Todas pasan | Tests en CI |
 | RA01 | Revisión de cada endpoint nuevo frente a la tabla de 7.2 | — | Todos con límite e índice | Revisión del PR |
