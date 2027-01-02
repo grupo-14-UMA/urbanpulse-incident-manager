@@ -1,0 +1,45 @@
+# Always used from scripts/resilience.mjs, which sets the project, the ports and the .env.example file.
+# The two providers are simulated: each one is a container that can be stopped, and no real account is used.
+x-provider: &provider
+  image: nginx:1.27-alpine
+  configs:
+    - source: provider
+      target: /etc/nginx/nginx.conf
+
+services:
+  openweathermap:
+    <<: *provider
+  cloudinary:
+    <<: *provider
+
+  # Own image names, so that the ones of the development environment are not replaced.
+  backend:
+    image: urbanpulse-resilience-backend
+    environment:
+      CLOUDINARY_URL: cloudinary://key:secret@resilience?upload_prefix=http://cloudinary
+  context:
+    image: urbanpulse-resilience-context
+    environment:
+      OPENWEATHERMAP_URL: http://openweathermap
+      OPENWEATHERMAP_API_KEY: simulated
+  audit:
+    image: urbanpulse-resilience-audit
+
+configs:
+  provider:
+    content: |
+      events {}
+      http {
+        access_log off;
+        client_max_body_size 10m;
+        server {
+          listen 80;
+          default_type application/json;
+          location = /data/2.5/weather {
+            return 200 '{"main":{"temp":18.4},"weather":[{"description":"lluvia ligera"}],"dt":1798891200,"rain":{"1h":0.6}}';
+          }
+          location / {
+            return 200 '{}';
+          }
+        }
+      }
