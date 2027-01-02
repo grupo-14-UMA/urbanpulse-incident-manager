@@ -116,7 +116,7 @@ Estas son todas las líneas que escribe el backend.
 | --- | --- | --- | --- |
 | INFO | `ReportService.submit`, al guardar un reporte nuevo; un reintento no escribe nada | `Report submitted` | `reportId`, `incidentId`, `newIncident`, `categoryId` (puede ser `null`), `userId` |
 | INFO | `IncidentService`, cambio de estado | `Incident status changed` | `incidentId`, `from`, `to`, `role`, `userId` |
-| INFO | `IncidentService.changePriority` | `Incident priority changed` | `incidentId`, `from`, `to`, `role`, `userId` |
+| INFO | `IncidentService.changePriority`, si cambia la prioridad o su justificación | `Incident priority changed` | `incidentId`, `from`, `to`, `role`, `userId` |
 | INFO | `IncidentPhotoService`, al guardar cada fotografía | `Incident photo stored` | `incidentId`, `photoId`, `contentType`, `sizeBytes` |
 | INFO | `AuthService.register` | `Citizen registered` | `userId`, `email` |
 | WARN | `CloudinaryPhotoStorage`, al arrancar | `Photo storage not configured` | `reason` (falta `CLOUDINARY_URL` o no es válida) |
