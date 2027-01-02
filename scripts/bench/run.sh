@@ -67,6 +67,13 @@ if [[ "$experiment" == exp2 ]]; then
   fi
   results="$experiment/$size/$configuration"
   run_prefix=run-
+elif [[ "$experiment" == exp3 ]]; then
+  read_rate=${BENCH_READ_RATE:-10}
+  register_rate=${BENCH_REGISTER_RATE:-2}
+  [[ "$read_rate" =~ ^[1-9][0-9]*$ && "$register_rate" =~ ^[1-9][0-9]*$ ]] || {
+    echo 'BENCH_READ_RATE and BENCH_REGISTER_RATE must be positive integers' >&2; exit 2;
+  }
+  results="$experiment/$size/rate-$read_rate-$register_rate"
 else
   results="$experiment/$size${variant:+-$variant}"
 fi
@@ -111,7 +118,7 @@ run_k6() {
   "${COMPOSE[@]}" run --rm --no-deps \
     -e EXPERIMENT="$experiment" -e SIZE="$size" -e VARIANT="$variant" -e RATE="$rate" \
     -e REPETITION="$repetition" -e GIT_COMMIT="$commit" -e OPERATION="$operation" -e API="$BENCH_API" \
-    -e READ_RATE="${BENCH_READ_RATE:-}" -e REGISTER_RATE="${BENCH_REGISTER_RATE:-}" \
+    -e RESULTS="$results" -e READ_RATE="${read_rate:-}" -e REGISTER_RATE="${register_rate:-}" \
     -e MINUTE_SECONDS="${BENCH_MINUTE_SECONDS:-}" "$@" "/scripts/$script"
 }
 

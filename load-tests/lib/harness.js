@@ -71,9 +71,8 @@ export function outcome(data) {
 }
 export function summary(data, extra = {}) {
   if (__ENV.WARMUP === '1') return {};
-  const sizeDirectory = __ENV.VARIANT ? `${__ENV.SIZE}-${__ENV.VARIANT}` : __ENV.SIZE;
   const { suffix, thresholdsMet } = outcome(data);
-  const path = `/results/${__ENV.EXPERIMENT}/${sizeDirectory}/${__ENV.REPETITION}/${__ENV.OPERATION}.json${suffix}`;
+  const path = `/results/${__ENV.RESULTS}/${__ENV.OPERATION}.json${suffix}`;
   const duration = __ENV.DURATION || '2m';
   const match = duration.match(/^(\d+)(ms|s|m|h)$/);
   if (!match) throw new Error(`Unsupported DURATION: ${duration}`);

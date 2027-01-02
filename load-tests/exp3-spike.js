@@ -72,6 +72,7 @@ export const options = {
   setupTimeout: '3m',
   scenarios,
   tags: { experiment: 'exp3', size: __ENV.SIZE || '1m', repetition: __ENV.REPETITION || '1',
+    rate: `${readRate}-${registerRate}`,
     commit: __ENV.GIT_COMMIT || 'unknown' },
   thresholds: warmup ? {} : {
     'http_req_failed{stage:measured}': ['rate<0.01'],

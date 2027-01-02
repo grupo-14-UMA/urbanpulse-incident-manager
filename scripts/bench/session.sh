@@ -14,7 +14,7 @@ Without a version it measures both, in turns.
 BENCH_BASELINE_DIR   checkout of v0.3.0 (default: a worktree in data/bench/v0.3.0, created if missing)
 BENCH_RATES          rates of experiment 2 (default: "20 50 100"; with --short, "10")
 BENCH_REPETITIONS    default 3; with --short, 1
-BENCH_READ_RATE, BENCH_REGISTER_RATE   rates of experiment 3 (default: 10 and 2)
+BENCH_SPIKE_RATES    rates of experiment 3, as <map readings>:<registrations> (default: "10:2 40:8")
 TEXT
   exit 2
 }
@@ -29,6 +29,10 @@ for argument in "$@"; do
   esac
 done
 (( ${#versions[@]} > 0 )) || versions=(baseline final)
+spike_rates=${BENCH_SPIKE_RATES:-10:2 40:8}
+for rate in $spike_rates; do
+  [[ "$rate" =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || usage
+done
 
 if (( short )); then
   size=10k
@@ -68,7 +72,7 @@ for version in "${versions[@]}"; do
   settings="commit=$(git -C "$(app_dir "$version")" rev-parse HEAD)
 size=$size
 exp2_rates=$rates
-exp3_rates=${BENCH_READ_RATE:-10} ${BENCH_REGISTER_RATE:-2}
+exp3_rates=$spike_rates
 warmup=${BENCH_WARMUP_DURATION:-30s} without restart"
   mkdir -p "$directory"
   if [[ ! -e "$directory/session.txt" ]]; then
@@ -103,7 +107,9 @@ for (( repetition = 1; repetition <= repetitions; repetition++ )); do
   export BENCH_REPETITION=$repetition
   for version in "${versions[@]}"; do
     measure "$version" run.sh exp1 "$size"
-    measure "$version" run.sh exp3 "$size"
+    for rate in $spike_rates; do
+      BENCH_READ_RATE=${rate%:*} BENCH_REGISTER_RATE=${rate#*:} BENCH_RATE=$rate measure "$version" run.sh exp3 "$size"
+    done
     for rate in $rates; do
       BENCH_VARIANT=2b BENCH_RATE=$rate measure "$version" run.sh exp2 "$size"
     done

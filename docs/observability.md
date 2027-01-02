@@ -267,10 +267,10 @@ source scripts/bench/common.sh
 
 ### Sesión completa
 
-`scripts/bench/session.sh` mide v0.3.0 (la línea base) y la copia actual (la versión final) con un solo comando: los experimentos 1 y 3, y el 2 con las tasas 20, 50 y 100, con tres repeticiones de cada uno. En cada repetición mide primero una versión y luego la otra, para que un cambio en el equipo afecte a las dos.
+`scripts/bench/session.sh` mide v0.3.0 (la línea base) y la copia actual (la versión final) con un solo comando: el experimento 1, el 2 con las tasas 20, 50 y 100, y el 3 con dos parejas de tasas, con tres repeticiones de cada uno. En cada repetición mide primero una versión y luego la otra, para que un cambio en el equipo afecte a las dos.
 
 ```bash
-scripts/bench/session.sh --short   # comprueba el arnés: unos 6 minutos por versión
+scripts/bench/session.sh --short   # comprueba el arnés: unos 11 minutos por versión
 scripts/bench/session.sh           # la medición completa
 ```
 
@@ -279,7 +279,7 @@ scripts/bench/session.sh           # la medición completa
 - **Resultados**: quedan en `docs/benchmarks/results/baseline/` y `docs/benchmarks/results/final/`, con la misma estructura que los de `run.sh`. `session.txt` anota el commit y la configuración, y la sesión no continúa sobre resultados de otros distintos.
 - **Reanudar**: si se detiene, el mismo comando sigue por la primera medición sin terminar. k6 escribe `<operación>.json.partial`, y solo una medición terminada pierde ese sufijo. Una en la que falló más del 1 % de las peticiones queda como `.json.failed`: la sesión continúa, la lista al final, termina con el código 1 y la repite con el mismo comando.
 - **Modo corto** (`--short`): 10k incidencias, una repetición, mediciones de 10 s, el experimento 3 comprimido en 80 s, calentamientos de 5 s y con una sola restauración por ejecución. Sus resultados van a `data/bench/short/`, fuera de Git, y no sirven para publicar.
-- **Variables**: `BENCH_RATES`, `BENCH_REPETITIONS`, `BENCH_READ_RATE` y `BENCH_REGISTER_RATE`.
+- **Variables**: `BENCH_RATES` (tasas del experimento 2), `BENCH_SPIKE_RATES` (parejas `lecturas:registros` del experimento 3) y `BENCH_REPETITIONS`.
 
 Los umbrales de latencia incumplidos son un resultado válido: no detienen la sesión y se listan al final a partir de los JSON guardados, también los de antes de reanudarla. El equipo no debe suspenderse mientras mide. `node scripts/bench/report.mjs <carpeta>` y `node scripts/bench/report-exp2.mjs <carpeta>` generan las tablas de una versión, por ejemplo con `docs/benchmarks/results/final`.
 
@@ -330,7 +330,7 @@ k6 envía las métricas de la medición al receptor Prometheus remote write del 
 - **Lectores** (`readers`): tasa constante de `GET /api/incidents/map` durante los 8 minutos.
 - **Lluvia** (`rain`): registros que empiezan tras 1 minuto, suben en 30 s, se mantienen 2 minutos y bajan en 30 s, concentrados en Campanillas, Churriana y El Palo. Los lectores siguen 4 minutos más, para ver si el servicio se recupera.
 
-Las tasas son `BENCH_READ_RATE` (10 lecturas/s) y `BENCH_REGISTER_RATE` (2 registros/s). Salen del experimento 2: de las 20 peticiones/s que sostuvo sin descartar iteraciones, 12 eran del mapa y 1 de registro. El resultado, `exp3/<tamaño>/<repetición>/spike.json`, separa latencia, peticiones y errores por fase (`exp3_<fase>_<operación>_*`, con las fases `before`, `rain_up`, `rain_hold`, `rain_down` y `after`) y `dropped_iterations` por escenario. Al terminar, k6 imprime esa tabla. Los umbrales son los del [DD-001](design-docs/DD-001-segunda-fase.md): p95 de 1 s en el mapa (RQ03) y de 500 ms en el registro (RQ01).
+Las tasas son `BENCH_READ_RATE` (10 lecturas/s) y `BENCH_REGISTER_RATE` (2 registros/s). Salen del experimento 2: de las 20 peticiones/s que sostuvo sin descartar iteraciones, 12 eran del mapa y 1 de registro. La sesión completa mide además un pico de 40 lecturas/s y 8 registros/s: mantiene la proporción y suma 48 peticiones/s, algo más de la mitad de las 87 que el experimento 2 alcanzó en saturación. El resultado, `exp3/<tamaño>/rate-<lecturas>-<registros>/<repetición>/spike.json`, separa latencia, peticiones y errores por fase (`exp3_<fase>_<operación>_*`, con las fases `before`, `rain_up`, `rain_hold`, `rain_down` y `after`) y `dropped_iterations` por escenario. Al terminar, k6 imprime esa tabla. Los umbrales son los del [DD-001](design-docs/DD-001-segunda-fase.md): p95 de 1 s en el mapa (RQ03) y de 500 ms en el registro (RQ01).
 
 ### Experimento 4: volumen de datos
 
