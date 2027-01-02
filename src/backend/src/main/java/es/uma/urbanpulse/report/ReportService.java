@@ -33,6 +33,7 @@ import es.uma.urbanpulse.incident.api.IncidentPhotoResponse;
 import es.uma.urbanpulse.incident.api.InvalidCategoryException;
 import es.uma.urbanpulse.incident.api.InvalidIncidentRequestException;
 import es.uma.urbanpulse.observability.BusinessMetrics;
+import es.uma.urbanpulse.outbox.Outbox;
 import es.uma.urbanpulse.report.api.CitizenReportPageResponse;
 import es.uma.urbanpulse.report.api.IncidentReportPageResponse;
 import es.uma.urbanpulse.report.api.ReportCursor;
@@ -54,6 +55,7 @@ public class ReportService {
 	private final AttachmentRepository attachmentRepository;
 	private final CategoryRepository categoryRepository;
 	private final UserRepository userRepository;
+	private final Outbox outbox;
 	private final BusinessMetrics businessMetrics;
 	private final TransactionTemplate transaction;
 
@@ -64,6 +66,7 @@ public class ReportService {
 			AttachmentRepository attachmentRepository,
 			CategoryRepository categoryRepository,
 			UserRepository userRepository,
+			Outbox outbox,
 			BusinessMetrics businessMetrics,
 			PlatformTransactionManager transactionManager) {
 		this.reportRepository = reportRepository;
@@ -72,6 +75,7 @@ public class ReportService {
 		this.attachmentRepository = attachmentRepository;
 		this.categoryRepository = categoryRepository;
 		this.userRepository = userRepository;
+		this.outbox = outbox;
 		this.businessMetrics = businessMetrics;
 		this.transaction = new TransactionTemplate(transactionManager);
 	}
@@ -133,6 +137,9 @@ public class ReportService {
 		}
 		Report report = this.reportRepository.saveAndFlush(
 				new Report(request.id(), incident, reporter, title, description, location, category));
+		this.outbox.recordEvent("ReportSubmitted", incident.getId(), caller, new ReportSubmitted(
+				report.getId(), newIncident, request.latitude(), request.longitude(),
+				category == null ? null : category.getId()));
 
 		this.businessMetrics.reportSubmitted(newIncident);
 		log.atInfo().setMessage("Report submitted")
