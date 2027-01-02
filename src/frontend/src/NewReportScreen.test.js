@@ -94,6 +94,10 @@ describe('Nueva incidencia', () => {
   const field = (placeholder) => root.container.queryAll((node) => node.props.placeholder === placeholder)[0];
   const write = (placeholder, text) => act(async () => { field(placeholder).props.onChangeText(text); });
   const sent = () => submitReport.mock.calls.map(([report]) => report);
+  const moveMarker = () => act(async () => {
+    const [map] = root.container.queryAll((node) => node.type === 'section');
+    map.props.onClick({ nativeEvent: { coordinate: { latitude: 36.8, longitude: -4.5 } } });
+  });
 
   test('sends the report without an extra step when nothing is nearby', async () => {
     getNearbyIncidents.mockResolvedValue([]);
@@ -133,8 +137,7 @@ describe('Nueva incidencia', () => {
   test('moving the marker repeats the search', async () => {
     getNearbyIncidents.mockResolvedValueOnce([lamp]).mockResolvedValueOnce([bench]);
     await press('Enviar reporte');
-    const [map] = root.container.queryAll((node) => node.type === 'section');
-    await act(async () => map.props.onClick({ nativeEvent: { coordinate: { latitude: 36.8, longitude: -4.5 } } }));
+    await moveMarker();
     expect(screenText()).not.toContain('Farola rota');
     await press('Enviar reporte');
     expect(getNearbyIncidents).toHaveBeenLastCalledWith({ latitude: 36.8, longitude: -4.5 });
@@ -200,6 +203,34 @@ describe('Nueva incidencia', () => {
     expect(screenText()).not.toContain('Registrar un nuevo reporte');
     await press('Ya has avisado de esto · Ver incidencia');
     expect(mockPush).toHaveBeenCalledWith('/reports/mine');
+  });
+
+  test('moving the marker removes the message about the previous list', async () => {
+    getNearbyIncidents.mockResolvedValueOnce([lamp])
+      .mockResolvedValueOnce([{ ...lamp, reportedByMe: true, ownReportId: 'mine' }]);
+    submitReport.mockRejectedValueOnce(failure(409, 'Ya has enviado un reporte de esta incidencia.'));
+    await press('Enviar reporte');
+    await press(SAME);
+    expect(screenText()).toContain('Puedes abrir tu reporte desde la lista');
+
+    await moveMarker();
+    expect(screenText()).not.toContain('Farola rota');
+    expect(screenText()).not.toContain('Puedes abrir tu reporte desde la lista');
+  });
+
+  test('a 404 when joining is explained and the report can go on as a new one', async () => {
+    getNearbyIncidents.mockResolvedValue([lamp]);
+    submitReport.mockRejectedValueOnce(failure(404, 'La incidencia no existe.'));
+    await press('Enviar reporte');
+    await press(SAME);
+
+    expect(screenText()).toContain('La incidencia no existe.');
+    expect(screenText()).not.toContain('se ha cerrado');
+    expect(field('Ej.: Farola fundida').props.editable).toBe(true);
+    await press(AS_NEW);
+    expect(sent()).toHaveLength(2);
+    expect(sent()[1].incidentId).toBeUndefined();
+    expect(mockBack).toHaveBeenCalledTimes(1);
   });
 
   test('a 400 lets the citizen correct the form', async () => {

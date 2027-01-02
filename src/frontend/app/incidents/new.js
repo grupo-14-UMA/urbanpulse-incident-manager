@@ -169,6 +169,7 @@ function NewIncidentForm() {
     setNearby(null);
     setSubmitAsNew(false);
     setClosedIncident(false);
+    setSubmitError(null);
   }
 
   async function handlePickPhoto(source) {
