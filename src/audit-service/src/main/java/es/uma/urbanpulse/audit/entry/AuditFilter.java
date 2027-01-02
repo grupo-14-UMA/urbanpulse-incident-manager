@@ -32,7 +32,7 @@ record AuditFilter(UUID incidentId, UUID actorId, String role, String type, Inst
 		}
 	}
 
-	private static void requireStorable(String parameter, Instant value) {
+	static void requireStorable(String parameter, Instant value) {
 		if (value != null && !isStorable(value)) {
 			throw new InvalidParameterException(parameter, "La fecha está fuera del rango admitido.");
 		}
