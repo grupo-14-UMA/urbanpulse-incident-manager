@@ -1,12 +1,20 @@
+# Always used from scripts/bench/common.sh, which sets the BENCH_* variables. The first Compose file is the one of
+# the measured version, and relative paths belong to it: the paths of the harness are absolute.
 services:
   db:
     cpus: 2
     mem_limit: 2g
   backend:
+    image: urbanpulse-bench-backend:${BENCH_IMAGE_TAG:-latest}
     environment:
       # The load tests keep the photos in the container: they must not spend the Cloudinary plan.
       PHOTO_STORAGE: local
       PHOTOS_DIR: /tmp/urbanpulse-photos
+      CLOUDINARY_URL: ""
+    # v0.3.0 also waits for a container that prepares its photo volume, which is not used here.
+    depends_on: !override
+      db:
+        condition: service_healthy
     cpus: 2
     mem_limit: 2g
   k6:
@@ -18,5 +26,5 @@ services:
       K6_PROMETHEUS_RW_SERVER_URL: http://prometheus:9090/api/v1/write
       K6_PROMETHEUS_RW_TREND_STATS: p(50),p(95),p(99),min,max
     volumes:
-      - ./load-tests:/scripts:ro
-      - ./docs/benchmarks/results:/results
+      - ${BENCH_ROOT:-.}/load-tests:/scripts:ro
+      - ${BENCH_RESULTS:-./docs/benchmarks/results}:/results

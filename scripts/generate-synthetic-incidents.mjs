@@ -6,15 +6,21 @@ import { performance } from 'node:perf_hooks';
 
 const maximumCount = 5_000_000;
 const countArgument = process.argv[2];
+const referenceArgument = process.argv[3];
 
 if (!countArgument || !/^\d+$/.test(countArgument)) {
-  console.error('Uso: node scripts/generate-synthetic-incidents.mjs <número-de-incidencias>');
+  console.error('Uso: node scripts/generate-synthetic-incidents.mjs <número-de-incidencias> [fecha-de-referencia ISO 8601]');
   process.exit(2);
 }
 
 const incidentCount = Number(countArgument);
 if (!Number.isSafeInteger(incidentCount) || incidentCount < 1 || incidentCount > maximumCount) {
   console.error(`El número debe estar entre 1 y ${maximumCount.toLocaleString('es-ES')}.`);
+  process.exit(2);
+}
+
+if (referenceArgument && Number.isNaN(Date.parse(referenceArgument))) {
+  console.error('La fecha de referencia debe estar en ISO 8601, por ejemplo 2027-01-01T00:00:00Z.');
   process.exit(2);
 }
 
@@ -25,7 +31,8 @@ const startedAt = performance.now();
 const result = spawnSync('docker', [
   'compose', 'exec', '-T', 'db', 'sh', '-c',
   'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"',
-  'sh', '-v', `incident_count=${incidentCount}`, '-f', '-',
+  'sh', '-v', `incident_count=${incidentCount}`,
+  ...(referenceArgument ? ['-v', `reference_time=${new Date(referenceArgument).toISOString()}`] : []), '-f', '-',
 ], {
   cwd: resolve(scriptDirectory, '..'),
   input: sql,

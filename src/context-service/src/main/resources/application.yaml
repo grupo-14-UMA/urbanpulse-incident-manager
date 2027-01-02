@@ -15,6 +15,16 @@ spring:
     password: ${RABBITMQ_PASSWORD:urbanpulse}
     # The service confirms that a failed event is in the dead-letter queue before it acknowledges it.
     publisher-confirm-type: simple
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:urbanpulse}
+      # An event waits less: WeatherCache has its own limit. These let a slow connection finish for the next ones.
+      connect-timeout: 1s
+      timeout: 1s
+      repositories:
+        enabled: false
 
 logging:
   structured:
@@ -43,6 +53,9 @@ management:
     rabbit:
       # Without the broker the API still answers, and the consumer reconnects by itself.
       enabled: false
+    redis:
+      # Without the cache the weather is requested for each incident.
+      enabled: false
   metrics:
     tags:
       application: urbanpulse-context
@@ -63,3 +76,48 @@ urbanpulse:
   context:
     radius-meters: ${CONTEXT_RADIUS_METERS:500}
     retry-delay: ${CONTEXT_RETRY_DELAY:30s}
+    weather:
+      url: ${OPENWEATHERMAP_URL:https://api.openweathermap.org}
+      # Secret. Without it the service works, and the contexts have no weather.
+      api-key: ${OPENWEATHERMAP_API_KEY:}
+      # Limit of each attempt, with the connection and the body.
+      attempt-timeout: 3s
+
+resilience4j:
+  retry:
+    instances:
+      weather:
+        max-attempts: 5
+        # Waits about 2, 4, 8 and 16 s, each one 50 % shorter or longer at random.
+        wait-duration: 2s
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2
+        enable-randomized-wait: true
+        randomized-wait-factor: 0.5
+        retry-exceptions:
+          - es.uma.urbanpulse.context.weather.WeatherRequestException$Temporary
+          # The circuit may close before the last attempt.
+          - io.github.resilience4j.circuitbreaker.CallNotPermittedException
+  circuitbreaker:
+    instances:
+      weather:
+        # Opens when half of the last 10 calls failed, with at least 5, and tries again after 10 s:
+        # well before the last attempt, so that a short outage does not leave contexts without weather.
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 2
+        # Such as a rejected API key. It is not retried, so each event ends at once; with the circuit open it would
+        # wait for all the retries.
+        ignore-exceptions:
+          - es.uma.urbanpulse.context.weather.WeatherRequestException$Permanent
+      weatherCache:
+        # While Redis is down, only one event every 10 s waits for it.
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 10s
+        permitted-number-of-calls-in-half-open-state: 1
