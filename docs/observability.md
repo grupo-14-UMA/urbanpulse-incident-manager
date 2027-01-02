@@ -64,7 +64,7 @@ Expone Actuator igual que el backend, siempre en el puerto 8081 en Compose y con
 | `context.dataset.age.seconds` | `dataset` | Segundos desde la última recarga correcta; `NaN` si nunca se ha cargado |
 | `context.dataset.features` | `dataset` | Elementos cargados |
 | `context.dataset.refresh` | `dataset`, `result` (`success`, `failure`) | Recargas |
-| `context.weather.calls` | `result` (`success`, `timeout`, `connection`, `invalid_response`, `http_<estado>`) | Llamadas a OpenWeatherMap, una por intento. No cuenta las que impide el *circuit breaker* |
+| `context.weather.calls` | `result` (`success`, `timeout`, `connection`, `invalid_response`, `invalid_url`, `http_<estado>`) | Llamadas a OpenWeatherMap, una por intento. No cuenta las que impide el *circuit breaker* |
 | `context.weather.cache` | `result` (`hit`, `miss`, `error`) | Búsquedas en la caché del tiempo. Las simultáneas de una celda suman una; `error` incluye las escrituras fallidas y lo que no se envía a Redis con el circuito abierto |
 | `events.consumed` | `type`, `service` | Eventos procesados |
 | `events.duplicates` | `service` | Eventos repetidos que se ignoran |
@@ -159,6 +159,7 @@ El servicio de contexto escribe las mismas líneas de `RequestLog` y `RequestIdF
 | WARN | `OpenWeatherMap`, al arrancar | `Weather provider not configured` | `reason` (falta `OPENWEATHERMAP_API_KEY`) |
 | WARN | `OpenWeatherMap`, por cada llamada que falla; nunca incluye la URL, que lleva la clave | `Weather request failed` | `reason` (los valores de `result` en `context.weather.calls`) |
 | WARN | `WeatherCache`, si falla Redis; el tiempo se pide igualmente. No se repite mientras el circuito está abierto | `Weather cache failed` | `reason` (`connection failed`, al arrancar, `read failed` o `write failed`), `errorType` |
+| WARN | `ReportEventListener`, si el evento tiene más de 1 hora; el contexto queda sin el tiempo | `Weather not requested` | `reason` (`late event`), `delaySeconds` |
 | INFO | `ReportEventListener`, cuando el contexto termina | `Incident context stored` | `hasWeather` |
 | DEBUG | `ReportEventListener` | `Duplicate event ignored` | — |
 | WARN | `ReportEventListener` | `Event processing failed` | `attempt`, `errorType` |

@@ -58,7 +58,7 @@ Variables de `.env`:
 | `CONTEXT_RADIUS_METERS` | Radio en metros en el que un elemento urbano está cerca de una incidencia | `500` |
 | `CONTEXT_RETRY_DELAY` | Espera de un evento que falla antes de volver a intentarse. Si la cambias, borra la cola `context.reports.retry` | `30s` |
 | `OPENWEATHERMAP_API_KEY` | Clave de la API de OpenWeatherMap, solo para el servicio de contexto. Es un secreto. Sin ella el servicio arranca con un aviso y los contextos no tienen tiempo | Vacío |
-| `OPENWEATHERMAP_URL` | URL del proveedor del tiempo. Cámbiala para usar uno simulado o provocar un fallo | `https://api.openweathermap.org` |
+| `OPENWEATHERMAP_URL` | URL del proveedor del tiempo. Cámbiala para usar uno simulado o provocar un fallo. El servicio no arranca si no es una URL `http` o `https` válida | `https://api.openweathermap.org` |
 
 El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
@@ -163,7 +163,7 @@ curl -s http://localhost:8081/api/reports -H "Authorization: Bearer $TOKEN" -H '
 
 En un par de segundos, el resultado se consulta en `GET /api/context/incidents/{incidentId}` con el token de un operador.
 
-Para que los contextos tengan el tiempo, crea una cuenta gratuita en [OpenWeather](https://openweathermap.org/), copia su clave en `OPENWEATHERMAP_API_KEY` del fichero `.env` y ejecuta `docker compose up -d context`. Una clave nueva puede tardar un par de horas en activarse; hasta entonces los logs muestran `Weather request failed` con `http_401`. El plan gratuito permite 60 llamadas por minuto.
+Para que los contextos tengan el tiempo, crea una cuenta gratuita en [OpenWeather](https://openweathermap.org/), copia su clave en `OPENWEATHERMAP_API_KEY` del fichero `.env` y ejecuta `docker compose up -d context`. Una clave nueva puede tardar un par de horas en activarse; hasta entonces los logs muestran `Weather request failed` con `http_401`. El plan gratuito permite 60 llamadas por minuto. La caché agrupa los reportes de una misma celda, pero un pico repartido por muchas celdas puede agotar ese cupo: los reintentos duran unos 30 s y los contextos que no consiguen el tiempo quedan `PARTIAL` definitivamente.
 
 Para ejecutarlo fuera de Docker con su base de datos, RabbitMQ y Redis en Docker:
 

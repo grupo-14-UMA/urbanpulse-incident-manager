@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import es.uma.urbanpulse.context.config.ContextProperties;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -48,11 +49,11 @@ class OpenWeatherMap {
 	private final MeterRegistry registry;
 	private final ObjectMapper json;
 
-	OpenWeatherMap(@Value("${urbanpulse.context.weather.url}") String url,
+	OpenWeatherMap(ContextProperties properties,
 			@Value("${urbanpulse.context.weather.api-key:}") String apiKey,
 			@Value("${urbanpulse.context.weather.attempt-timeout}") Duration attemptTimeout, RetryRegistry retries,
 			CircuitBreakerRegistry circuitBreakers, MeterRegistry registry, ObjectMapper json) {
-		this.url = url;
+		this.url = properties.weather().url();
 		this.apiKey = apiKey.trim();
 		this.attemptTimeout = attemptTimeout;
 		this.retry = retries.retry(RESILIENCE_INSTANCE);
@@ -96,8 +97,7 @@ class OpenWeatherMap {
 	}
 
 	private Weather request(double latitude, double longitude) {
-		HttpResponse<String> response = send(URI.create(this.url + "/data/2.5/weather?units=metric&lang=es&lat="
-				+ latitude + "&lon=" + longitude + "&appid=" + URLEncoder.encode(this.apiKey, StandardCharsets.UTF_8)));
+		HttpResponse<String> response = send(httpRequest(latitude, longitude));
 		int status = response.statusCode();
 		if (status == 200) {
 			return read(response.body());
@@ -108,8 +108,21 @@ class OpenWeatherMap {
 		throw new WeatherRequestException.Temporary("http_" + status);
 	}
 
-	private HttpResponse<String> send(URI uri) {
-		CompletableFuture<HttpResponse<String>> call = this.http.sendAsync(HttpRequest.newBuilder(uri).GET().build(),
+	private HttpRequest httpRequest(double latitude, double longitude) {
+		try {
+			return HttpRequest.newBuilder(URI.create(this.url + "/data/2.5/weather?units=metric&lang=es&lat=" + latitude
+					+ "&lon=" + longitude + "&appid=" + URLEncoder.encode(this.apiKey, StandardCharsets.UTF_8)))
+				.GET()
+				.build();
+		}
+		catch (IllegalArgumentException exception) {
+			// Without the cause: its message contains the URL.
+			throw new WeatherRequestException.Permanent("invalid_url");
+		}
+	}
+
+	private HttpResponse<String> send(HttpRequest request) {
+		CompletableFuture<HttpResponse<String>> call = this.http.sendAsync(request,
 				HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 		try {
 			// The timeout of HttpRequest ends with the headers; this one also covers a body that stalls.
@@ -125,7 +138,8 @@ class OpenWeatherMap {
 		catch (InterruptedException exception) {
 			call.cancel(true);
 			Thread.currentThread().interrupt();
-			// Not a failure of the provider: the service is stopping, and the event will be delivered again.
+			// Not a failure of the provider, so the event is tried again. Stopping the service does not interrupt this
+			// thread: the event stays unacknowledged and the broker delivers it again.
 			throw new IllegalStateException("Weather request interrupted", exception);
 		}
 	}

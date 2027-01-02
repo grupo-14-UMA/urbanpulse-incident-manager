@@ -24,11 +24,11 @@ public class WeatherService {
 		if (!this.provider.isConfigured()) {
 			return Optional.empty();
 		}
-		return this.cache.get(cell(latitude, longitude), () -> this.provider.current(latitude, longitude));
-	}
-
-	static String cell(double latitude, double longitude) {
-		return Math.round(latitude * CELLS_PER_DEGREE) + ":" + Math.round(longitude * CELLS_PER_DEGREE);
+		long row = Math.round(latitude * CELLS_PER_DEGREE);
+		long column = Math.round(longitude * CELLS_PER_DEGREE);
+		// The provider gets the centre of the cell, not the exact place that the citizen reported.
+		return this.cache.get(row + ":" + column, () -> this.provider.current((double) row / CELLS_PER_DEGREE,
+				(double) column / CELLS_PER_DEGREE));
 	}
 
 }

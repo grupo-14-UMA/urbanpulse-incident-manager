@@ -148,7 +148,7 @@ class WeatherTests {
 		assertThat(context.weather()).isEqualTo(
 				new Weather(18.4, 0.75, "lluvia ligera", Instant.ofEpochSecond(1798884000), "OpenWeatherMap"));
 		assertThat(queries).singleElement().asString()
-			.contains("lat=36.7213", "lon=-4.4214", "units=metric", "lang=es", "appid=secret%2Bkey%2Ffor%26tests");
+			.contains("lat=36.72&", "lon=-4.42&", "units=metric", "lang=es", "appid=secret%2Bkey%2Ffor%26tests");
 	}
 
 	@Test
@@ -194,7 +194,7 @@ class WeatherTests {
 			circuitBreaker.onSuccess(0, TimeUnit.MILLISECONDS);
 		}
 		// Slower than the timeout: each attempt takes 300 ms.
-		replies = query -> query.contains("lat=36.7213") ? new Reply(200, RAIN, Duration.ofMillis(600))
+		replies = query -> query.contains("lat=36.72&") ? new Reply(200, RAIN, Duration.ofMillis(600))
 				: new Reply(200, RAIN);
 		try {
 			UUID failing = publish(LATITUDE, LONGITUDE);
@@ -211,7 +211,7 @@ class WeatherTests {
 				assertThat(context.weather()).isNull();
 				assertThat(context.nearby()).hasSize(1);
 			});
-			assertThat(queries).filteredOn(query -> query.contains("lat=36.7213")).hasSize(5);
+			assertThat(queries).filteredOn(query -> query.contains("lat=36.72&")).hasSize(5);
 			assertThat(LogLines.withMessage(output, "Weather request failed")).hasSize(5).allSatisfy(line -> {
 				assertThat(LogLines.level(line)).isEqualTo("WARN");
 				assertThat(line.path("reason").asString()).isEqualTo("timeout");
@@ -242,6 +242,37 @@ class WeatherTests {
 		assertThat(LogLines.withMessage(output, "Weather request failed")).singleElement()
 			.satisfies(line -> assertThat(line.path("reason").asString()).isEqualTo("http_401"));
 		assertThat(output.getAll()).doesNotContain(API_KEY, "secret%2Bkey", "appid");
+	}
+
+	@Test
+	void anInvalidKeyDoesNotOpenTheCircuit() {
+		replies = query -> new Reply(401, "");
+
+		for (int incident = 0; incident < 6; incident++) {
+			assertThat(awaitEnd(publish(LATITUDE, LONGITUDE)).status()).isEqualTo(ContextStatus.PARTIAL);
+		}
+
+		assertThat(queries).hasSize(6);
+		assertThat(this.circuitBreakers.circuitBreaker(OpenWeatherMap.RESILIENCE_INSTANCE).getState())
+			.isEqualTo(State.CLOSED);
+	}
+
+	@Test
+	void aLateEventDoesNotGetTheWeatherOfNow(CapturedOutput output) {
+		UUID late = UUID.randomUUID();
+		UUID recent = UUID.randomUUID();
+
+		publish(UUID.randomUUID(), late, LATITUDE, LONGITUDE, Instant.now().minus(Duration.ofMinutes(61)));
+		assertThat(awaitEnd(late)).satisfies(context -> {
+			assertThat(context.status()).isEqualTo(ContextStatus.PARTIAL);
+			assertThat(context.weather()).isNull();
+		});
+		assertThat(queries).isEmpty();
+		assertThat(LogLines.withMessage(output, "Weather not requested")).singleElement()
+			.satisfies(line -> assertThat(line.path("reason").asString()).isEqualTo("late event"));
+
+		publish(UUID.randomUUID(), recent, LATITUDE, LONGITUDE, Instant.now().minus(Duration.ofMinutes(55)));
+		assertThat(awaitEnd(recent).status()).isEqualTo(ContextStatus.COMPLETE);
 	}
 
 	@Test
@@ -318,10 +349,14 @@ class WeatherTests {
 	}
 
 	private void publish(UUID eventId, UUID incidentId, double latitude, double longitude) {
+		publish(eventId, incidentId, latitude, longitude, Instant.now());
+	}
+
+	private void publish(UUID eventId, UUID incidentId, double latitude, double longitude, Instant occurredAt) {
 		String body = """
 				{"eventId":"%s","type":"ReportSubmitted","version":1,"occurredAt":"%s","incidentId":"%s","requestId":"weather-1",
 				 "payload":{"newIncident":true,"latitude":%s,"longitude":%s}}
-				""".formatted(eventId, Instant.now(), incidentId, latitude, longitude);
+				""".formatted(eventId, occurredAt, incidentId, latitude, longitude);
 		this.rabbit.send("urbanpulse.events", "ReportSubmitted",
 				MessageBuilder.withBody(body.getBytes(StandardCharsets.UTF_8)).setContentType("application/json").build());
 	}

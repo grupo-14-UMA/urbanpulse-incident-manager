@@ -109,6 +109,10 @@ resilience4j:
         failure-rate-threshold: 50
         wait-duration-in-open-state: 10s
         permitted-number-of-calls-in-half-open-state: 2
+        # Such as a rejected API key. It is not retried, so each event ends at once; with the circuit open it would
+        # wait for all the retries.
+        ignore-exceptions:
+          - es.uma.urbanpulse.context.weather.WeatherRequestException$Permanent
       weatherCache:
         # While Redis is down, only one event every 10 s waits for it.
         sliding-window-type: COUNT_BASED

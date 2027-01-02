@@ -36,6 +36,9 @@ class ReportEventListener {
 
 	static final int MAX_ATTEMPTS = 5;
 
+	/** The provider only gives the current weather: for an older event it would not be the one of the report. */
+	static final Duration MAX_WEATHER_DELAY = Duration.ofHours(1);
+
 	private static final String SERVICE = "context";
 	private static final long CONFIRM_TIMEOUT_MILLIS = 5_000;
 
@@ -112,7 +115,7 @@ class ReportEventListener {
 	}
 
 	private void addWeather(ReportEvent event) {
-		Optional<Weather> current = this.weather.current(event.payload().latitude(), event.payload().longitude());
+		Optional<Weather> current = currentWeather(event);
 		if (!this.contexts.complete(event.createdIncidentId(), current)) {
 			duplicated();
 			return;
@@ -121,6 +124,18 @@ class ReportEventListener {
 			.record(Duration.between(event.occurredAt(), this.clock.instant()));
 		log.atInfo().setMessage("Incident context stored").addKeyValue("hasWeather", current.isPresent()).log();
 		consumed(event);
+	}
+
+	private Optional<Weather> currentWeather(ReportEvent event) {
+		Duration delay = Duration.between(event.occurredAt(), this.clock.instant());
+		if (delay.compareTo(MAX_WEATHER_DELAY) > 0) {
+			log.atWarn().setMessage("Weather not requested")
+				.addKeyValue("reason", "late event")
+				.addKeyValue("delaySeconds", delay.toSeconds())
+				.log();
+			return Optional.empty();
+		}
+		return this.weather.current(event.payload().latitude(), event.payload().longitude());
 	}
 
 	private void consumed(ReportEvent event) {
@@ -144,7 +159,8 @@ class ReportEventListener {
 				channel.basicNack(tag, false, false);
 			}
 		}
-		catch (IOException | ShutdownSignalException exception) {
+		// Spring AMQP throws IllegalStateException if the channel is already closed.
+		catch (IOException | ShutdownSignalException | IllegalStateException exception) {
 			log.atWarn().setMessage("Event not acknowledged")
 				.addKeyValue("errorType", exception.getClass().getSimpleName())
 				.log();
