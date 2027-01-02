@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.UUID;
 
@@ -77,15 +78,32 @@ class DashboardIndicatorsApiTests {
 		assertThat(indicators.reportedToday()).isZero();
 		assertThat(indicators.resolvedInPeriod()).isZero();
 		assertThat(indicators.avgResolutionHours()).isNull();
-		assertThat(indicators.byStatus()).hasSize(IncidentStatus.values().length)
+		assertThat(indicators.byStatus()).hasSize(6)
 			.allSatisfy(count -> assertThat(count.count()).isZero());
 		assertThat(indicators.byCategory()).isEmpty();
 		assertThat(indicators.refreshedAt()).isBetween(this.now.minusSeconds(1), Instant.now());
 	}
 
 	@Test
+	void mergedIncidentsCountNowhere() {
+		UUID target = insert(IncidentStatus.VALIDATED, 1, null, null, this.now, null);
+		UUID merged = insert(IncidentStatus.REPORTED, 2, null, null, this.now, null);
+		this.jdbc.update("UPDATE \"Incident\" SET status_id = 7, merged_into_id = ?, report_count = 0 WHERE id = ?",
+				target, merged);
+
+		DashboardIndicators indicators = indicators(this.operator, "");
+
+		assertThat(indicators.open()).isEqualTo(1);
+		assertThat(indicators.reportedToday()).isEqualTo(1);
+		assertThat(indicators.byStatus()).extracting(StatusCount::status)
+			.containsExactly(IncidentStatus.REPORTED, IncidentStatus.VALIDATED, IncidentStatus.REJECTED,
+					IncidentStatus.ASSIGNED, IncidentStatus.IN_PROGRESS, IncidentStatus.RESOLVED);
+		assertThat(indicators.byCategory()).containsExactly(new CategoryCount(1, "alumbrado", 1));
+	}
+
+	@Test
 	void rejectedIncidentsCountOnlyByStatusAndByCategory() {
-		for (IncidentStatus status : IncidentStatus.values()) {
+		for (IncidentStatus status : EnumSet.complementOf(EnumSet.of(IncidentStatus.MERGED))) {
 			insert(status, 1, null, null, this.now, status == IncidentStatus.RESOLVED ? this.now : null);
 		}
 		insert(IncidentStatus.REPORTED, null, null, null, this.now, null);

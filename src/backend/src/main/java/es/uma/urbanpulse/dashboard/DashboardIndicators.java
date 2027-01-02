@@ -14,7 +14,7 @@ public record DashboardIndicators(
 		@Schema(description = "Resueltas en el periodo; sin fechas, en los últimos 30 días.") long resolvedInPeriod,
 		@Schema(description = "Horas de media entre el registro y la resolución de las resueltas en el periodo. "
 				+ "Nulo si no hay ninguna.", nullable = true) Double avgResolutionHours,
-		@Schema(description = "Incidencias en cada estado, también los que no tienen ninguna.")
+		@Schema(description = "Incidencias en cada estado, también los que no tienen ninguna. Sin las fusionadas.")
 		List<StatusCount> byStatus,
 		@Schema(description = "Categorías con incidencias, de más a menos.") List<CategoryCount> byCategory,
 		@Schema(description = "Cuándo se calcularon las cifras.") Instant refreshedAt) {

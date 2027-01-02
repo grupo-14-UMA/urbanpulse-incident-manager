@@ -130,7 +130,7 @@ public class IncidentPhotoService {
 		List<String> storageKeys = photos.stream().map(NewPhoto::storageKey).toList();
 		this.unconfirmedPhotos.add(storageKeys, this.cleanupGracePeriod);
 		List<String> storedKeys = new ArrayList<>(photos.size());
-		List<IncidentPhotoResponse> saved;
+		SavedPhotos saved;
 		try {
 			storeAll(photos, storedKeys);
 			saved = this.writeTransaction.execute(status -> saveAll(findAndLock.get(), photos, caller));
@@ -140,16 +140,16 @@ public class IncidentPhotoService {
 			throw exception;
 		}
 
-		for (IncidentPhotoResponse photo : saved) {
+		for (IncidentPhotoResponse photo : saved.photos()) {
 			log.atInfo().setMessage("Incident photo stored")
-					.addKeyValue("incidentId", incidentId)
+					.addKeyValue("incidentId", saved.incidentId())
 					.addKeyValue("photoId", photo.id())
 					.addKeyValue("contentType", photo.contentType())
 					.addKeyValue("sizeBytes", photo.sizeBytes())
 					.log();
 		}
-		this.businessMetrics.incidentPhotosUploaded(saved.size());
-		return saved;
+		this.businessMetrics.incidentPhotosUploaded(saved.photos().size());
+		return saved.photos();
 	}
 
 	/** Returns a URL that shows the photo and expires in a few minutes. */
@@ -243,8 +243,9 @@ public class IncidentPhotoService {
 		}
 	}
 
-	private List<IncidentPhotoResponse> saveAll(Target target, List<NewPhoto> photos, TokenSubject caller) {
-		// Locked and verified again: the assignee or the number of photos may have changed during the upload.
+	private SavedPhotos saveAll(Target target, List<NewPhoto> photos, TokenSubject caller) {
+		// Locked and verified again: the assignee, the number of photos or the incident of the report may have changed
+		// during the upload.
 		verifyCanAttach(target, photos.size(), caller);
 		if (!this.unconfirmedPhotos.confirm(photos.stream().map(NewPhoto::storageKey).toList())) {
 			// The request took longer than the grace period and the photos are being deleted.
@@ -259,7 +260,7 @@ public class IncidentPhotoService {
 					new PhotoAttached(attachment.getId(), reportId));
 			saved.add(toResponse(attachment));
 		}
-		return saved;
+		return new SavedPhotos(target.incident().getId(), saved);
 	}
 
 	/** The photos that never reached the storage need no clean-up. If this fails, the clean-up just finds nothing. */
@@ -294,6 +295,10 @@ public class IncidentPhotoService {
 			return new Target(report.getIncident(), report);
 		}
 
+	}
+
+	/** The incident is the one that the report is in when its photos are saved. */
+	private record SavedPhotos(UUID incidentId, List<IncidentPhotoResponse> photos) {
 	}
 
 	private record NewPhoto(String storageKey, byte[] content, String contentType) {

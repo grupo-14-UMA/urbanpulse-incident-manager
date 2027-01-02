@@ -48,7 +48,7 @@ public class Incident {
 	private Category category;
 
 	/**
-	 * Number of reports in the incident. Not updatable: only {@link IncidentRepository#countNewReport} changes it,
+	 * Number of reports in the incident. Not updatable: only {@link IncidentRepository#addToReportCount} changes it,
 	 * so that saving another change never overwrites the reports that joined in the meantime.
 	 */
 	@Column(name = "report_count", nullable = false, updatable = false)
@@ -95,6 +95,10 @@ public class Incident {
 	/** When it was resolved. Null in any other status. */
 	@Column(name = "resolved_at", columnDefinition = "timestamptz")
 	private Instant resolvedAt;
+
+	/** Incident that received its reports. Null unless it is merged. A later merge of that one does not change it. */
+	@Column(name = "merged_into_id")
+	private UUID mergedIntoId;
 
 	protected Incident() {
 	}
@@ -226,6 +230,14 @@ public class Incident {
 		this.resolvedAt = now();
 	}
 
+	/** REPORTED or VALIDATED to MERGED. Terminal. With a technician it cannot: there is no reassignment. */
+	public void mergeInto(Incident target) {
+		requireStatus(IncidentStatus.REPORTED, IncidentStatus.VALIDATED);
+		target.requireOpen();
+		this.status = IncidentStatus.MERGED;
+		this.mergedIntoId = target.getId();
+	}
+
 	/** Replaces the priority and its justification on accepted, open work. The status does not change. */
 	public void changePriority(IncidentPriority priority, String justification) {
 		requireStatus(IncidentStatus.VALIDATED, IncidentStatus.ASSIGNED, IncidentStatus.IN_PROGRESS);
@@ -252,6 +264,10 @@ public class Incident {
 
 	public Instant getResolvedAt() {
 		return resolvedAt;
+	}
+
+	public UUID getMergedIntoId() {
+		return mergedIntoId;
 	}
 
 	private static Instant now() {

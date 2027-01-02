@@ -92,14 +92,32 @@ public class IncidentService {
 		this.businessMetrics = businessMetrics;
 	}
 
-	/** Creates the incident of a report that does not join another one, with its first history entry. */
+	/** Creates the incident of a report taken out of another one. The operator who does it starts its history. */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Incident register(String title, String description, Category category, Point location, User reporter) {
+	public Incident registerSplit(Report report, TokenSubject caller) {
+		Incident incident = register(report.getTitle(), report.getDescription(), report.getCategory(),
+				report.getLocation(), userRepository.getReferenceById(caller.userId()));
+		outbox.recordEvent("IncidentStatusChanged", incident.getId(), caller,
+				new IncidentStatusChanged(null, incident.getStatus(), null));
+		return incident;
+	}
+
+	/** Creates an incident with its first history entry, in the name of whoever registers it. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Incident register(String title, String description, Category category, Point location, User registeredBy) {
 		Incident incident = incidentRepository.save(new Incident(title, description, category, location));
 		statusChangeRepository.save(new StatusChange(
-				incident, null, IncidentStatus.REPORTED, reporter, incident.getCreatedAt(), null));
+				incident, null, IncidentStatus.REPORTED, registeredBy, incident.getCreatedAt(), null));
 		businessMetrics.incidentCreated(category == null ? "uncategorized" : category.getName());
 		return incident;
+	}
+
+	/** Closes the source of a merge, whose reports the caller moves to the target in the same transaction. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void closeAsMerged(Incident source, Incident target, TokenSubject caller) {
+		IncidentStatus previous = source.getStatus();
+		source.mergeInto(target);
+		recordChange(source, previous, null, caller);
 	}
 
 	/** The open incidents around the point where the citizen places a problem, so that they can join one. */
@@ -460,6 +478,7 @@ public class IncidentService {
 				incident.getPriorityJustification(),
 				assignee == null ? null : TechnicianResponse.from(assignee),
 				incident.getReportCount(),
+				incident.getMergedIntoId(),
 				photos);
 	}
 
@@ -478,6 +497,7 @@ public class IncidentService {
 				null,
 				null,
 				incident.getReportCount(),
+				null,
 				List.of());
 	}
 

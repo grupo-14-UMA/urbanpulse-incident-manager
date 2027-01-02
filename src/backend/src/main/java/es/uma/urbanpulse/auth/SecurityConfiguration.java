@@ -49,7 +49,7 @@ public class SecurityConfiguration {
 				.requestMatchers(HttpMethod.GET, "/api/incidents/assigned").hasRole(Role.TECHNICIAN.name())
 				.requestMatchers(HttpMethod.GET, "/api/incidents/mine").hasRole(Role.CITIZEN.name())
 				.requestMatchers(HttpMethod.POST, "/api/incidents/*/validate", "/api/incidents/*/reject",
-						"/api/incidents/*/assign").hasRole(Role.OPERATOR.name())
+						"/api/incidents/*/assign", "/api/incidents/*/merge", "/api/reports/*/split").hasRole(Role.OPERATOR.name())
 				.requestMatchers(HttpMethod.PUT, "/api/incidents/*/priority").hasRole(Role.OPERATOR.name())
 				.requestMatchers(HttpMethod.POST, "/api/incidents/*/start", "/api/incidents/*/resolve")
 					.hasRole(Role.TECHNICIAN.name())

@@ -4,7 +4,7 @@ status: accepted
 
 # ADR-0019: Ciclo de vida de la incidencia
 
-Modificado por [ADR-0025](0025-reporte-e-incidencia-normalizada.md), que añade el estado final `MERGED`.
+Modificado por [ADR-0025](0025-reporte-e-incidencia-normalizada.md), que añade el estado final `MERGED`, al que se llega desde `REPORTED` o `VALIDATED`.
 
 ## Contexto
 

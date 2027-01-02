@@ -21,6 +21,8 @@ import es.uma.urbanpulse.api.ApiErrorResponse;
 import es.uma.urbanpulse.auth.AuthTokens;
 import es.uma.urbanpulse.incident.IncidentPhotoService;
 import es.uma.urbanpulse.incident.api.IncidentPhotoResponse;
+import es.uma.urbanpulse.incident.api.IncidentResponse;
+import es.uma.urbanpulse.report.ReportGroupingService;
 import es.uma.urbanpulse.report.ReportService;
 import es.uma.urbanpulse.report.ReportService.Submission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -41,10 +43,13 @@ public class ReportController {
 	private static final String SIZE_MESSAGE = "El tamaño debe estar entre 1 y 50.";
 
 	private final ReportService reportService;
+	private final ReportGroupingService groupingService;
 	private final IncidentPhotoService photoService;
 
-	public ReportController(ReportService reportService, IncidentPhotoService photoService) {
+	public ReportController(ReportService reportService, ReportGroupingService groupingService,
+			IncidentPhotoService photoService) {
 		this.reportService = reportService;
+		this.groupingService = groupingService;
 		this.photoService = photoService;
 	}
 
@@ -141,6 +146,28 @@ public class ReportController {
 			@Max(value = 50, message = SIZE_MESSAGE) int size,
 			@AuthenticationPrincipal Jwt jwt) {
 		return this.reportService.findByIncident(id, cursor, size, AuthTokens.subjectOf(jwt));
+	}
+
+	@PostMapping("/api/reports/{id}/split")
+	@Operation(summary = "Separar un reporte de su incidencia (solo operadores)",
+			description = "Crea una incidencia en REPORTED con los datos, el reporte y sus fotografías. La incidencia original "
+					+ "conserva los suyos.")
+	@ApiResponses({
+			@ApiResponse(responseCode = "201", description = "Incidencia creada con el reporte."),
+			@ApiResponse(responseCode = "403", description = ApiErrorResponse.FORBIDDEN_MESSAGE,
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "404", description = "El reporte no existe.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "409",
+					description = "La incidencia no está abierta, solo tiene este reporte o el reporte acaba de salir de ella.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class)))
+	})
+	public ResponseEntity<IncidentResponse> split(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+		IncidentResponse created = this.groupingService.split(id, AuthTokens.subjectOf(jwt));
+		return ResponseEntity.created(URI.create("/api/incidents/" + created.id())).body(created);
 	}
 
 	@PostMapping(path = "/api/reports/{id}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

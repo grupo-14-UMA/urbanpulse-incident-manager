@@ -75,13 +75,21 @@ CREATE TABLE "Incident" (
   "status_id" integer NOT NULL,
   "assignee_id" uuid,
   "version" integer NOT NULL DEFAULT 0,
-  "report_count" integer NOT NULL DEFAULT 1 CHECK ("report_count" > 0),
+  "report_count" integer NOT NULL DEFAULT 1,
+  "merged_into_id" uuid,
   "urban_asset_id" integer,
   "urban_context_id" integer,
   "created_at" timestamptz NOT NULL,
   "updated_at" timestamptz NOT NULL,
-  "resolved_at" timestamptz
+  "resolved_at" timestamptz,
+  -- 7 is MERGED.
+  CONSTRAINT "ck_incident_merged_into" CHECK (("status_id" = 7) = ("merged_into_id" IS NOT NULL)),
+  CONSTRAINT "ck_incident_report_count"
+    CHECK ("report_count" > 0 OR ("report_count" = 0 AND "status_id" = 7))
 );
+
+COMMENT ON COLUMN "Incident"."merged_into_id" IS
+  'Incident that received its reports in a merge. Null unless it is merged.';
 
 COMMENT ON COLUMN "Incident"."resolved_at" IS
   'When the incident was resolved. Null in any other status.';
@@ -203,6 +211,8 @@ ALTER TABLE "Report" ADD FOREIGN KEY ("incident_id") REFERENCES "Incident" ("id"
 ALTER TABLE "Report" ADD FOREIGN KEY ("reporter_id") REFERENCES "User" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "Report" ADD FOREIGN KEY ("category_id") REFERENCES "Category" ("id") DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "Incident" ADD FOREIGN KEY ("merged_into_id") REFERENCES "Incident" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
 ALTER TABLE "Report" ADD FOREIGN KEY ("merged_from_incident_id") REFERENCES "Incident" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 

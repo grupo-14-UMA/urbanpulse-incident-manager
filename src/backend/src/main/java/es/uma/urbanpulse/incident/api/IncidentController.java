@@ -30,6 +30,7 @@ import es.uma.urbanpulse.auth.AuthTokens;
 import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.incident.IncidentPhotoService;
 import es.uma.urbanpulse.incident.IncidentService;
+import es.uma.urbanpulse.report.ReportGroupingService;
 import es.uma.urbanpulse.report.ReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -58,12 +59,14 @@ public class IncidentController {
 	private final IncidentService incidentService;
 	private final IncidentPhotoService incidentPhotoService;
 	private final ReportService reportService;
+	private final ReportGroupingService groupingService;
 
 	public IncidentController(IncidentService incidentService, IncidentPhotoService incidentPhotoService,
-			ReportService reportService) {
+			ReportService reportService, ReportGroupingService groupingService) {
 		this.incidentService = incidentService;
 		this.incidentPhotoService = incidentPhotoService;
 		this.reportService = reportService;
+		this.groupingService = groupingService;
 	}
 
 	@PostMapping
@@ -281,6 +284,30 @@ public class IncidentController {
 	public IncidentResponse assign(@PathVariable UUID id, @Valid @RequestBody AssignIncidentRequest request,
 			@AuthenticationPrincipal Jwt jwt) {
 		return incidentService.assign(id, request, AuthTokens.subjectOf(jwt));
+	}
+
+	@PostMapping("/{id}/merge")
+	@Operation(summary = "Fusionar otra incidencia en esta (solo operadores)",
+			description = "Los reportes y las fotografías de sourceIncidentId pasan a esta incidencia, que conserva sus datos. "
+					+ "La otra pasa a MERGED, un estado final. Esta puede estar en cualquier estado abierto; la otra, solo en "
+					+ "REPORTED o VALIDATED. La distancia entre ellas no importa.")
+	@ApiResponses({
+			@ApiResponse(responseCode = "200", description = "Incidencias fusionadas. Devuelve la que se conserva."),
+			@ApiResponse(responseCode = "400", description = INVALID_DATA, content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "403", description = NOT_ALLOWED, content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "404", description = "Alguna de las dos incidencias no existe.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class))),
+			@ApiResponse(responseCode = "409",
+					description = "El estado de alguna de las dos no lo admite, o son la misma incidencia.",
+					content = @Content(mediaType = "application/json",
+							schema = @Schema(implementation = ApiErrorResponse.class)))
+	})
+	public IncidentResponse merge(@PathVariable UUID id, @Valid @RequestBody MergeIncidentRequest request,
+			@AuthenticationPrincipal Jwt jwt) {
+		return groupingService.merge(id, request.sourceIncidentId(), AuthTokens.subjectOf(jwt));
 	}
 
 	@PutMapping("/{id}/priority")

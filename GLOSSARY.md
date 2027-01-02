@@ -20,6 +20,14 @@ _Evitar_: aviso, voto, incidencia (cuando se habla de lo que envió un ciudadano
 Enviar un reporte a una incidencia abierta que ya existe, en lugar de crear una nueva. Lo decide el ciudadano, que elige entre las incidencias cercanas. Solo puede tener un reporte en cada incidencia al sumarse.
 _Evitar_: votar, unirse, fusionar
 
+**Fusionar** (`merge`):
+Pasar todos los reportes de una incidencia a otra porque las dos son el mismo problema. Lo decide el operador. La que recibe los reportes conserva sus datos y su estado; la otra queda **Fusionada** y apunta a ella.
+_Evitar_: unir, combinar, sumarse
+
+**Separar** (`split`):
+Sacar un reporte de una incidencia y crear con él una nueva, porque es otro problema. Lo decide el operador. La incidencia original conserva sus datos, y su único reporte no se puede separar.
+_Evitar_: dividir, deshacer la fusión
+
 **Incidencia cercana**:
 Incidencia abierta a 200 m como máximo de la localización de un reporte. La distancia se mide desde el problema, no desde donde está el ciudadano.
 _Evitar_: duplicado, incidencia similar
@@ -29,7 +37,7 @@ Punto del mapa donde está el problema de un reporte o de una incidencia, expres
 _Evitar_: posición, ubicación, punto
 
 **Estado** (`Status`):
-Fase del ciclo de vida en la que se encuentra una incidencia ([ADR-0019](docs/adr/0019-ciclo-de-vida-de-la-incidencia.md)). Toda incidencia empieza en **Registrada** (`REPORTED`), el estado que tiene en cuanto el ciudadano la registra. Después puede ser **Validada** (`VALIDATED`, un operador comprobó que es un problema real), **Rechazada** (`REJECTED`, un operador la descartó con un motivo; es final), **Asignada** (`ASSIGNED`, un operador la encargó a un técnico), **En curso** (`IN_PROGRESS`, el técnico asignado empezó el trabajo) o **Resuelta** (`RESOLVED`, el técnico asignado la terminó con una nota; es final).
+Fase del ciclo de vida en la que se encuentra una incidencia ([ADR-0019](docs/adr/0019-ciclo-de-vida-de-la-incidencia.md)). Toda incidencia empieza en **Registrada** (`REPORTED`), el estado que tiene en cuanto el ciudadano la registra. Después puede ser **Validada** (`VALIDATED`, un operador comprobó que es un problema real), **Rechazada** (`REJECTED`, un operador la descartó con un motivo; es final), **Asignada** (`ASSIGNED`, un operador la encargó a un técnico), **En curso** (`IN_PROGRESS`, el técnico asignado empezó el trabajo), **Resuelta** (`RESOLVED`, el técnico asignado la terminó con una nota; es final) o **Fusionada** (`MERGED`, un operador pasó sus reportes a otra incidencia; es final).
 _Evitar_: situación, fase
 
 **Prioridad** (`Priority`):
@@ -41,7 +49,7 @@ Técnico responsable de una incidencia, elegido por un operador. Una incidencia 
 _Evitar_: encargo, derivación
 
 **Historial de estados** (`StatusChange`):
-Registro de cada cambio de estado de una incidencia: de qué estado a cuál, quién (por su rol, nunca por su nombre ante el ciudadano), cuándo y con qué motivo o nota. La primera entrada es el registro de la incidencia por el ciudadano que envió su primer reporte.
+Registro de cada cambio de estado de una incidencia: de qué estado a cuál, quién (por su rol, nunca por su nombre ante el ciudadano), cuándo y con qué motivo o nota. La primera entrada es el registro de la incidencia por el ciudadano que envió su primer reporte, o por el operador que lo separó de otra.
 _Evitar_: log, auditoría
 
 **Motivo de rechazo**:
@@ -51,7 +59,7 @@ Explicación obligatoria que escribe el operador al rechazar una incidencia, par
 Explicación obligatoria que escribe el técnico al resolver una incidencia y que documenta el trabajo hecho.
 
 **Fecha de registro** (`createdAt`):
-Instante en que se registra una incidencia con su primer reporte, el mismo en el que pasa a **Registrada**. Se refiere al mismo momento para cualquier cliente, esté donde esté.
+Instante en que se registra una incidencia con su primer reporte, el mismo en el que pasa a **Registrada**. Si nace al separar un reporte, es el de la separación, y el reporte conserva su propia fecha. Se refiere al mismo momento para cualquier cliente, esté donde esté.
 _Evitar_: fecha de creación, fecha de alta
 
 **Fecha de resolución** (`resolvedAt`):
@@ -123,7 +131,7 @@ Persona que envía reportes y sigue el estado de sus incidencias.
 _Evitar_: vecino, cliente, usuario (sin más)
 
 **Operador** (`Operator`):
-Personal municipal que valida, rechaza, prioriza y asigna incidencias.
+Personal municipal que valida, rechaza, prioriza, asigna y fusiona incidencias, y separa sus reportes.
 _Evitar_: gestor, moderador
 
 **Técnico** (`Technician`):

@@ -243,6 +243,63 @@ class EventCatalogueTests {
 		assertThat(events()).containsExactly(photoAttached(photos, 0, id, null));
 	}
 
+	/** Each incident gets an event of its own, so that both timelines are complete. */
+	@Test
+	void aMergeIsAnEventOfEachIncident() {
+		Response target = send(HttpMethod.POST, "/api/reports", this.citizen, draft(), 201);
+		Response source = send(HttpMethod.POST, "/api/reports", newCitizen(this.client), draft(), 201);
+		Map<String, Object> joining = draft();
+		joining.put("incidentId", source.uuid("incidentId"));
+		Response joined = send(HttpMethod.POST, "/api/reports", this.citizen, joining, 201);
+		events();
+
+		Response merged = act(target.uuid("incidentId"), "merge", this.operator,
+				Map.of("sourceIncidentId", source.uuid("incidentId")));
+
+		assertThat(events()).containsExactlyInAnyOrder(
+				merged.event("IncidentsMerged", target.uuid("incidentId"), """
+						{ "sourceIncidentId": "%s", "targetIncidentId": "%s", "movedReportIds": ["%s", "%s"] }
+						""".formatted(source.uuid("incidentId"), target.uuid("incidentId"), source.uuid("id"),
+						joined.uuid("id"))),
+				merged.event("IncidentStatusChanged", source.uuid("incidentId"), """
+						{ "from": "REPORTED", "to": "MERGED", "note": null }
+						"""));
+	}
+
+	/** The context service needs the coordinates, and the audit one, the start of the new incident. */
+	@Test
+	void aSplitIsAnEventOfEachIncident() {
+		UUID original = reported();
+		Map<String, Object> joining = draft();
+		joining.put("incidentId", original);
+		joining.put("latitude", 36.7197);
+		UUID reportId = send(HttpMethod.POST, "/api/reports", newCitizen(this.client), joining, 201).uuid("id");
+		events();
+
+		Response split = send(HttpMethod.POST, "/api/reports/" + reportId + "/split", this.operator, null, 201);
+
+		assertThat(events()).containsExactlyInAnyOrder(
+				split.event("ReportSplit", original, """
+						{ "reportId": "%s", "fromIncidentId": "%s", "newIncidentId": "%s", "latitude": 36.7197,
+						  "longitude": -4.4216 }
+						""".formatted(reportId, original, split.uuid("id"))),
+				split.event("IncidentStatusChanged", split.uuid("id"), """
+						{ "from": null, "to": "REPORTED", "note": null }
+						"""));
+	}
+
+	@Test
+	void aRejectedMergeOrSplitRecordsNothing() {
+		Response only = send(HttpMethod.POST, "/api/reports", this.citizen, draft(), 201);
+		events();
+
+		send(HttpMethod.POST, "/api/reports/" + only.uuid("id") + "/split", this.operator, null, 409);
+		send(HttpMethod.POST, "/api/incidents/" + only.uuid("incidentId") + "/merge", this.operator,
+				Map.of("sourceIncidentId", only.uuid("incidentId")), 409);
+
+		assertThat(events()).isEmpty();
+	}
+
 	@Test
 	void anInvalidTransitionRecordsNothing() {
 		UUID id = reported();

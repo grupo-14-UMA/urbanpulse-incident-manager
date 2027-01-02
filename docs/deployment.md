@@ -67,6 +67,8 @@ La migración V13 separa los reportes de las incidencias y borra las incidencias
 
 La migración V16 añade `resolved_at` a `Incident`, lo rellena y construye cuatro índices. Bloquea las escrituras en la tabla mientras dura; solo los índices tardan unos 3 segundos con un millón de incidencias.
 
+La migración V17 añade el estado `MERGED` y `merged_into_id` a `Incident`. Bloquea las escrituras en la tabla mientras comprueba las filas existentes contra sus restricciones nuevas.
+
 Las fotografías se guardan en Cloudinary. Define `CLOUDINARY_URL` como secreto del entorno; sin ella todo funciona salvo subir y ver fotografías, que responden 503. El backend necesita salida HTTPS a `api.cloudinary.com`, y los clientes también, porque descargan de allí las fotografías.
 
 El panel también puede ejecutarse en modo desarrollo con Vite en `http://localhost:5173`. Para ese modo, establece `MANAGEMENT_PANEL_ORIGIN=http://localhost:5173` en `.env` y recrea el backend; el valor predeterminado autoriza el origen del panel servido por Compose (`http://localhost:8081`).

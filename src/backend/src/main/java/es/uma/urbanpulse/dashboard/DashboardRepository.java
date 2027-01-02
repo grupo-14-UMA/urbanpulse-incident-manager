@@ -39,6 +39,7 @@ class DashboardRepository {
 				resolution.count(),
 				resolution.avgHours(),
 				Stream.of(IncidentStatus.values())
+						.filter(status -> status != IncidentStatus.MERGED)
 						.map(status -> new StatusCount(status, sum(groups, group -> group.status() == status)))
 						.toList(),
 				byCategory(groups),
@@ -47,6 +48,7 @@ class DashboardRepository {
 
 	private List<Group> countByStatusAndCategory(DashboardQueryParameters filters, UUID assigneeId, Instant today) {
 		Conditions conditions = new Conditions(filters, assigneeId);
+		conditions.sql.append(" AND \"status_id\" <> ").append(IncidentStatus.MERGED.getId());
 		conditions.between("created_at", filters.getCreatedAfter(), filters.getCreatedBefore());
 		conditions.parameters.put("today", today.atOffset(ZoneOffset.UTC));
 		return jdbc.sql("""
