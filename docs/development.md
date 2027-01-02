@@ -98,7 +98,7 @@ La API REST permite registrarse e iniciar sesión, enviar reportes que crean una
 
 Un servicio registra un evento con `Outbox.recordEvent(tipo, incidencia, actor, payload)` dentro de la transacción del cambio; fuera de una transacción falla. El backend lo publica en `urbanpulse.events` en el segundo siguiente. Los tipos y sus campos están en [DD-001](design-docs/DD-001-segunda-fase.md#72-interfaces-y-contratos). Nunca llevan nombres, emails ni el texto de un reporte.
 
-RabbitMQ descarta los eventos que no recibe ninguna cola. Para verlos sin un consumidor, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando el backend se conecta por primera vez, al publicar el primer evento.
+RabbitMQ descarta los eventos que no recibe ninguna cola, y el backend lo avisa con `Events without a queue`. El servicio de contexto solo recibe `ReportSubmitted` y `ReportSplit`; los demás tipos no tienen consumidor. Para verlos sin un consumidor, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando se conecta el servicio de contexto o, sin él, cuando el backend publica el primer evento.
 
 Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se publicó. Los consumidores descartan los repetidos por su `eventId`, así que basta con elegir el periodo:
 
@@ -150,18 +150,16 @@ curl -s -X POST http://localhost:8080/api/auth/login \
 
 Docker Compose lo arranca con el resto. No publica su puerto: se usa a través de Nginx, con Swagger UI en `http://localhost:8081/swagger/context/`, que acepta el token de un operador obtenido del backend. Al arrancar descarga los conjuntos del portal de datos abiertos; sin conexión queda `healthy`, pero sin datos hasta la recarga de la noche o el siguiente reinicio.
 
-Mientras ninguna operación del backend registre eventos, se puede probar con uno insertado a mano en el *outbox*. Cada ejecución crea el contexto de una incidencia ficticia en el centro de Málaga y muestra su identificador:
+Para probarlo, registra una incidencia como ciudadano. El comando crea una cuenta, envía un reporte en el centro de Málaga y muestra el `incidentId`:
 
 ```bash
-docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
-INSERT INTO "OutboxEvent" ("id", "type", "version", "occurred_at", "incident_id", "actor_id", "actor_role", "payload")
-VALUES (gen_random_uuid(), 'ReportSubmitted', 1, now(), gen_random_uuid(), gen_random_uuid(), 'CITIZEN',
-        '{"newIncident": true, "latitude": 36.7213, "longitude": -4.4214}')
-RETURNING "incident_id";
-SQL
+TOKEN=$(curl -s http://localhost:8081/api/auth/register -H 'Content-Type: application/json' \
+  -d "{\"name\":\"Prueba\",\"email\":\"prueba-$(date +%s)@urbanpulse.test\",\"password\":\"urbanpulse-dev\"}" | jq -r .token)
+curl -s http://localhost:8081/api/reports -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"title":"Farola fundida","description":"No se enciende.","latitude":36.7213,"longitude":-4.4214}' | jq -r .incidentId
 ```
 
-El resultado se consulta en `GET /api/context/incidents/{incidentId}`.
+En un par de segundos, el resultado se consulta en `GET /api/context/incidents/{incidentId}` con el token de un operador.
 
 Para ejecutarlo fuera de Docker con su base de datos y RabbitMQ en Docker:
 

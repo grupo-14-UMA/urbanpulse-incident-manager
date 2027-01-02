@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.locationtech.jts.geom.Point;
@@ -22,6 +23,7 @@ import org.springframework.data.domain.Slice;
 import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.category.Category;
 import es.uma.urbanpulse.observability.BusinessMetrics;
+import es.uma.urbanpulse.outbox.Outbox;
 import es.uma.urbanpulse.report.Report;
 import es.uma.urbanpulse.report.ReportRepository;
 import es.uma.urbanpulse.incident.api.AssignIncidentRequest;
@@ -68,6 +70,7 @@ public class IncidentService {
 	private final ReportRepository reportRepository;
 	private final UserRepository userRepository;
 	private final StatusChangeRepository statusChangeRepository;
+	private final Outbox outbox;
 	private final BusinessMetrics businessMetrics;
 
 	public IncidentService(
@@ -76,12 +79,14 @@ public class IncidentService {
 			ReportRepository reportRepository,
 			UserRepository userRepository,
 			StatusChangeRepository statusChangeRepository,
+			Outbox outbox,
 			BusinessMetrics businessMetrics) {
 		this.incidentRepository = incidentRepository;
 		this.attachmentRepository = attachmentRepository;
 		this.reportRepository = reportRepository;
 		this.userRepository = userRepository;
 		this.statusChangeRepository = statusChangeRepository;
+		this.outbox = outbox;
 		this.businessMetrics = businessMetrics;
 	}
 
@@ -264,7 +269,11 @@ public class IncidentService {
 		Incident incident = load(id);
 		IncidentStatus previous = incident.getStatus();
 		incident.validate(request.priority(), justification);
-		return recordChange(incident, previous, null, caller);
+		IncidentResponse response = recordChange(incident, previous, null, caller);
+		if (request.priority() != null) {
+			recordPriorityChange(incident, null, caller);
+		}
+		return response;
 	}
 
 	@Transactional
@@ -284,7 +293,9 @@ public class IncidentService {
 				.orElseThrow(() -> new InvalidIncidentRequestException("technicianId", "El técnico elegido no existe."));
 		IncidentStatus previous = incident.getStatus();
 		incident.assign(technician);
-		return recordChange(incident, previous, null, caller);
+		IncidentResponse response = recordChange(incident, previous, null, caller);
+		outbox.recordEvent("IncidentAssigned", id, caller, new IncidentAssigned(technician.getId()));
+		return response;
 	}
 
 	@Transactional
@@ -305,19 +316,24 @@ public class IncidentService {
 		return recordChange(incident, previous, request.note().trim(), caller);
 	}
 
-	/** Changes the priority of accepted, open work. Only status changes are audited, so no history entry. */
+	/** Changes the priority of accepted, open work. The history has only status changes, so it gets no entry. */
 	@Transactional
 	public IncidentResponse changePriority(UUID id, ChangePriorityRequest request, TokenSubject caller) {
 		Incident incident = load(id);
 		IncidentPriority previous = incident.getPriority();
+		String previousJustification = incident.getPriorityJustification();
 		incident.changePriority(request.priority(), blankToNull(request.justification()));
-		log.atInfo().setMessage("Incident priority changed")
-				.addKeyValue("incidentId", incident.getId())
-				.addKeyValue("from", previous)
-				.addKeyValue("to", incident.getPriority())
-				.addKeyValue("role", caller.role())
-				.addKeyValue("userId", caller.userId())
-				.log();
+		if (previous != incident.getPriority()
+				|| !Objects.equals(previousJustification, incident.getPriorityJustification())) {
+			recordPriorityChange(incident, previous, caller);
+			log.atInfo().setMessage("Incident priority changed")
+					.addKeyValue("incidentId", incident.getId())
+					.addKeyValue("from", previous)
+					.addKeyValue("to", incident.getPriority())
+					.addKeyValue("role", caller.role())
+					.addKeyValue("userId", caller.userId())
+					.log();
+		}
 		return toResponse(incident, caller);
 	}
 
@@ -382,6 +398,8 @@ public class IncidentService {
 		// Flushed here, so that a rejected write is never counted or logged as a change.
 		statusChangeRepository.saveAndFlush(new StatusChange(incident, previous, incident.getStatus(),
 				userRepository.getReferenceById(caller.userId()), Instant.now().truncatedTo(ChronoUnit.MILLIS), note));
+		outbox.recordEvent("IncidentStatusChanged", incident.getId(), caller,
+				new IncidentStatusChanged(previous, incident.getStatus(), note));
 		businessMetrics.incidentStatusChanged(previous.name(), incident.getStatus().name());
 		log.atInfo().setMessage("Incident status changed")
 				.addKeyValue("incidentId", incident.getId())
@@ -391,6 +409,11 @@ public class IncidentService {
 				.addKeyValue("userId", caller.userId())
 				.log();
 		return toResponse(incident, caller);
+	}
+
+	private void recordPriorityChange(Incident incident, IncidentPriority previous, TokenSubject caller) {
+		outbox.recordEvent("IncidentPriorityChanged", incident.getId(), caller, new IncidentPriorityChanged(
+				previous, incident.getPriority(), incident.getPriorityJustification()));
 	}
 
 	/** For staff, the only ones who act on an incident. */
