@@ -14,15 +14,17 @@ fi
 for size in "${sizes[@]}"; do
   count=$(size_count "$size")
   echo "Preparing $size ($count incidents)"
-  "${COMPOSE[@]}" up -d --build --wait db backend prometheus
+  "${COMPOSE[@]}" build backend
+  # The database may hold the schema of another version, where this backend does not start: replace it first.
+  start_services
   "${COMPOSE[@]}" stop backend >/dev/null
   pause_exporters
-  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --force --if-exists -U "$POSTGRES_USER" "${POSTGRES_DB}_bench_template_$1"' sh "$size"
+  "${COMPOSE[@]}" exec -T db sh -c 'dropdb --force --if-exists -U "$POSTGRES_USER" "${POSTGRES_DB}_bench_template_$1"' sh "v${BENCH_SCHEMA}_$size"
   "${COMPOSE[@]}" exec -T db sh -c 'dropdb --force --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
   "${COMPOSE[@]}" up -d backend >/dev/null
   wait_backend
   resume_exporters
-  "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < scripts/bench/seed-benchmark-actors.sql
+  "${COMPOSE[@]}" exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BENCH_APP_DIR/scripts/bench/seed-benchmark-actors.sql"
   node_command=node
   if ! command -v "$node_command" >/dev/null 2>&1; then
     for candidate in "/c/Program Files/nodejs/node.exe" "/c/Program Files (x86)/nodejs/node.exe" "/mnt/c/Program Files/nodejs/node.exe" "/mnt/c/Program Files (x86)/nodejs/node.exe"; do
@@ -38,8 +40,8 @@ for size in "${sizes[@]}"; do
       fi
     fi
   fi
-  "$node_command" scripts/generate-synthetic-incidents.mjs "$count"
-  "${COMPOSE[@]}" exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$BENCH_DATA/$size.dump.tmp"
-  mv "$BENCH_DATA/$size.dump.tmp" "$BENCH_DATA/$size.dump"
-  echo "Saved $BENCH_DATA/$size.dump"
+  "$node_command" "$BENCH_APP_DIR/scripts/generate-synthetic-incidents.mjs" "$count"
+  "${COMPOSE[@]}" exec -T db sh -c 'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$(dump_file "$size").tmp"
+  mv "$(dump_file "$size").tmp" "$(dump_file "$size")"
+  echo "Saved $(dump_file "$size")"
 done

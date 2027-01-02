@@ -1,15 +1,17 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getAssignedIncidents, getIncidentsWithinBounds } from '../src/api';
+import { getAssignedIncidents } from '../src/api';
 import { IncidentCard } from '../src/IncidentCard';
 import { MALAGA_REGION, OSM_MAP_PROPS, OsmAttribution, OsmTiles } from '../src/map';
 import { COLORS } from '../src/theme';
 import { AuthenticationScreen } from '../src/AuthenticationScreen';
 import { useAuth } from '../src/AuthContext';
+import { useTransparentHeaderHeight } from '../src/useTransparentHeaderHeight';
+import { TRUNCATED_NOTICE, useVisibleIncidents } from '../src/useVisibleIncidents';
 
 // Distance from the bottom safe area to the bottom action buttons.
 const BUTTON_BOTTOM = 32;
@@ -42,97 +44,105 @@ export default function HomeScreen() {
   return <CitizenMapScreen />;
 }
 
+function TechnicianHome() {
+  const router = useRouter();
+  const headerHeight = useTransparentHeaderHeight();
+  const { signOut } = useAuth();
+  const [incidents, setIncidents] = useState([]);
+  const [state, setState] = useState('loading');
+  const [error, setError] = useState(null);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const loadAssignedIncidents = useCallback(async ({ nextPage = 0, append = false } = {}) => {
+    if (append) setLoadingMore(true);
+    else setState('loading');
+    setError(null);
+    try {
+      const result = await getAssignedIncidents({ page: nextPage });
+      setIncidents((current) => append ? [...current, ...result.incidents] : result.incidents);
+      setPage(result.page);
+      setHasMore(result.hasMore);
+      setState('loaded');
+    } catch (loadError) {
+      setError(loadError?.message || 'No se pudieron cargar tus trabajos.');
+      if (!append) setState('error');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void loadAssignedIncidents();
+  }, [loadAssignedIncidents]));
+
+  return (
+    <View style={[styles.technicianScreen, { paddingTop: headerHeight + 24 }]}>
+      <Text style={styles.roleTitle}>Mis trabajos</Text>
+      {state === 'loading' && <ActivityIndicator color={COLORS.primary} />}
+      {state === 'error' && (
+        <View style={styles.roleNotice}>
+          <Text style={styles.roleMessage}>{error}</Text>
+          <Pressable onPress={() => { void loadAssignedIncidents(); }} accessibilityRole="button">
+            <Text style={styles.retryText}>Reintentar</Text>
+          </Pressable>
+        </View>
+      )}
+      {state === 'loaded' && incidents.length === 0 && (
+        <Text style={styles.roleMessage}>Todavía no tienes trabajos pendientes asignados.</Text>
+      )}
+      {state === 'loaded' && incidents.length > 0 && (
+        <ScrollView style={styles.technicianList} contentContainerStyle={styles.assignedList}>
+          {incidents.map((incident) => (
+            <IncidentCard
+              key={incident.id}
+              incident={incident}
+              onOpen={() => router.push(`/incidents/${incident.id}`)}
+              onClose={() => {}}
+            />
+          ))}
+          {hasMore && (
+            <Pressable
+              style={({ pressed }) => [styles.loadMoreButton, pressed && styles.buttonPressed]}
+              onPress={() => { void loadAssignedIncidents({ nextPage: page + 1, append: true }); }}
+              disabled={loadingMore}
+              accessibilityRole="button"
+            >
+              {loadingMore
+                ? <ActivityIndicator color={COLORS.onPrimary} />
+                : <Text style={styles.loadMoreButtonText}>Cargar más trabajos</Text>}
+            </Pressable>
+          )}
+        </ScrollView>
+      )}
+      <Pressable
+        style={styles.roleSignOutButton}
+        onPress={() => router.push('/technician-summary')}
+        accessibilityRole="button"
+      >
+        <Text style={styles.roleSignOutButtonText}>Mi resumen</Text>
+      </Pressable>
+      <Pressable style={styles.secondaryButton} onPress={signOut} accessibilityRole="button">
+        <Text style={styles.secondaryButtonText}>Cerrar sesión</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function CitizenMapScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { signOut } = useAuth();
-  const [incidents, setIncidents] = useState([]);
-  const [mapTruncated, setMapTruncated] = useState(false);
-  const [loadError, setLoadError] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
-  const mapRef = useRef(null);
-  const mapReadyRef = useRef(false);
-  const focusedRef = useRef(false);
-  const regionTimeoutRef = useRef(null);
-  const requestControllerRef = useRef(null);
-  // Bumped when the viewport changes and on blur, so stale responses are ignored.
-  const loadIdRef = useRef(0);
-
-  const loadVisibleIncidents = useCallback(async () => {
-    const map = mapRef.current;
-    if (!map || !mapReadyRef.current || !focusedRef.current) {
-      return;
-    }
-
-    requestControllerRef.current?.abort();
-    const controller = new AbortController();
-    requestControllerRef.current = controller;
-    const loadId = ++loadIdRef.current;
-
-    try {
-      const { northEast, southWest } = await map.getMapBoundaries();
-      if (loadId !== loadIdRef.current || controller.signal.aborted) {
-        return;
-      }
-
-      const result = await getIncidentsWithinBounds(
-        {
-          west: southWest.longitude,
-          south: southWest.latitude,
-          east: northEast.longitude,
-          north: northEast.latitude,
-        },
-        { signal: controller.signal },
-      );
-      if (loadId === loadIdRef.current && !controller.signal.aborted) {
-        setIncidents(result.incidents);
-        setMapTruncated(result.truncated);
-        setLoadError(null);
-      }
-    } catch (error) {
-      if (loadId === loadIdRef.current && !controller.signal.aborted) {
-        setLoadError(error?.message || 'No se pudieron cargar las incidencias.');
-      }
-    }
-  }, []);
-
-  const scheduleVisibleLoad = useCallback(() => {
-    if (!focusedRef.current || !mapReadyRef.current) {
-      return;
-    }
-    clearTimeout(regionTimeoutRef.current);
-    requestControllerRef.current?.abort();
-    loadIdRef.current++;
-    regionTimeoutRef.current = setTimeout(loadVisibleIncidents, 250);
-  }, [loadVisibleIncidents]);
-
-  const handleMapReady = useCallback(() => {
-    mapReadyRef.current = true;
-    if (focusedRef.current) {
-      scheduleVisibleLoad();
-    }
-  }, [scheduleVisibleLoad]);
-
-  // Going back from a pushed screen does not remount the map, so load on every focus.
-  useFocusEffect(
-    useCallback(() => {
-      focusedRef.current = true;
-      if (mapReadyRef.current) {
-        loadVisibleIncidents();
-      }
-      return () => {
-        focusedRef.current = false;
-        loadIdRef.current++;
-        requestControllerRef.current?.abort();
-        clearTimeout(regionTimeoutRef.current);
-      };
-    }, [loadVisibleIncidents]),
-  );
+  const { mapRef, onMapReady, onRegionChangeComplete, incidents, truncated, error, reload } =
+    useVisibleIncidents();
 
   // Derived from the latest load, so the card shows current data and disappears
   // if the incident is no longer there.
   const selectedIncident = incidents.find((incident) => incident.id === selectedId) ?? null;
-  const notice = loadError || (mapTruncated ? 'Acerca el mapa para ver más incidencias de esta zona.' : null);
+  const loadError = error && (error.message || 'No se pudieron cargar las incidencias.');
+  const notice = loadError || (truncated ? TRUNCATED_NOTICE : null);
 
   return (
     <View style={styles.container}>
@@ -140,8 +150,8 @@ function CitizenMapScreen() {
         ref={mapRef}
         style={StyleSheet.absoluteFill}
         initialRegion={MALAGA_REGION}
-        onMapReady={handleMapReady}
-        onRegionChangeComplete={scheduleVisibleLoad}
+        onMapReady={onMapReady}
+        onRegionChangeComplete={onRegionChangeComplete}
         onPress={() => setSelectedId(null)}
         {...OSM_MAP_PROPS}
       >
@@ -177,7 +187,7 @@ function CitizenMapScreen() {
             {notice}
           </Text>
           {loadError && (
-            <Pressable onPress={loadVisibleIncidents} accessibilityRole="button">
+            <Pressable onPress={reload} accessibilityRole="button">
               <Text style={styles.retryText}>Reintentar</Text>
             </Pressable>
           )}
@@ -215,87 +225,6 @@ function CitizenMapScreen() {
           <Text style={styles.newIncidentButtonText} numberOfLines={1}>+ Nueva incidencia</Text>
         </Pressable>
       </View>
-    </View>
-  );
-}
-
-function TechnicianHome() {
-  const router = useRouter();
-  const { signOut } = useAuth();
-  const [incidents, setIncidents] = useState([]);
-  const [state, setState] = useState('loading');
-  const [error, setError] = useState(null);
-  const [page, setPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-
-  const loadAssignedIncidents = useCallback(async ({ nextPage = 0, append = false } = {}) => {
-    if (append) {
-      setLoadingMore(true);
-    } else {
-      setState('loading');
-    }
-    setError(null);
-    try {
-      const result = await getAssignedIncidents({ page: nextPage });
-      setIncidents((current) => append ? [...current, ...result.incidents] : result.incidents);
-      setPage(result.page);
-      setHasMore(result.hasMore);
-      setState('ready');
-    } catch (loadError) {
-      setError(loadError?.message || 'No se pudieron cargar tus trabajos.');
-      if (!append) setState('error');
-    } finally {
-      setLoadingMore(false);
-    }
-  }, []);
-
-  useFocusEffect(useCallback(() => {
-    loadAssignedIncidents();
-  }, [loadAssignedIncidents]));
-
-  return (
-    <View style={styles.roleScreen}>
-      <Pressable style={styles.roleSignOutButton} onPress={signOut} accessibilityRole="button">
-        <Text style={styles.roleSignOutButtonText}>Cerrar sesión</Text>
-      </Pressable>
-      <Text style={styles.roleTitle}>Mis trabajos</Text>
-      {state === 'loading' && <ActivityIndicator color={COLORS.primary} />}
-      {state === 'error' && (
-        <View style={styles.roleNotice}>
-          <Text style={styles.roleMessage}>{error}</Text>
-          <Pressable onPress={loadAssignedIncidents} accessibilityRole="button">
-            <Text style={styles.retryText}>Reintentar</Text>
-          </Pressable>
-        </View>
-      )}
-      {state === 'ready' && incidents.length === 0 && (
-        <Text style={styles.roleMessage}>Todavía no tienes trabajos asignados.</Text>
-      )}
-      {state === 'ready' && incidents.length > 0 && (
-        <ScrollView contentContainerStyle={styles.assignedList}>
-          {incidents.map((incident) => (
-            <IncidentCard
-              key={incident.id}
-              incident={incident}
-              onOpen={() => router.push(`/incidents/${incident.id}`)}
-              onClose={() => {}}
-            />
-          ))}
-          {hasMore && (
-            <Pressable
-              style={({ pressed }) => [styles.loadMoreButton, pressed && styles.buttonPressed]}
-              onPress={() => loadAssignedIncidents({ nextPage: page + 1, append: true })}
-              disabled={loadingMore}
-              accessibilityRole="button"
-            >
-              {loadingMore
-                ? <ActivityIndicator color={COLORS.onPrimary} />
-                : <Text style={styles.loadMoreButtonText}>Cargar más trabajos</Text>}
-            </Pressable>
-          )}
-        </ScrollView>
-      )}
     </View>
   );
 }
@@ -437,6 +366,15 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: COLORS.surface,
   },
+  technicianScreen: {
+    flex: 1,
+    padding: 24,
+    backgroundColor: COLORS.surface,
+  },
+  technicianList: {
+    maxHeight: '60%',
+    marginTop: 16,
+  },
   roleTitle: {
     color: COLORS.text,
     fontSize: 24,
@@ -467,6 +405,20 @@ const styles = StyleSheet.create({
   },
   loadMoreButtonText: {
     color: COLORS.onPrimary,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    alignSelf: 'center',
+    marginTop: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  secondaryButtonText: {
+    color: COLORS.primary,
+    fontSize: 16,
     fontWeight: '600',
   },
   roleSignOutButton: {

@@ -32,7 +32,11 @@ Variables de `.env`:
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos (compartida con la imagen de Postgres) | `urbanpulse` |
 | `POSTGRES_MONITOR_USER` | Usuario de solo lectura para el exporter de PostgreSQL, miembro de `pg_monitor` | `urbanpulse_monitor` |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña del exporter de PostgreSQL | `urbanpulse_monitor` |
-| `RABBITMQ_HOST` | Host del broker de eventos para el backend y el servicio de contexto ejecutados fuera de Compose | `localhost` |
+| `AUDIT_POSTGRES_DB` | Base de datos propia de auditoría | `urbanaudit` |
+| `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway y dueña de la función limitada de particiones | `audit_migrator` / `audit_migrator_dev` |
+| `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría; solo puede leer e insertar entradas | `audit_service` / `audit_service_dev` |
+| `AUDIT_DB_PORT_HOST` | Puerto de la base de auditoría, publicado solo en `127.0.0.1` | `5433` |
+| `RABBITMQ_HOST` | Host del broker de eventos para el backend y los servicios de contexto y auditoría ejecutados fuera de Compose | `localhost` |
 | `RABBITMQ_USER` | Usuario local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1`, que también usan el backend y el servicio de contexto ejecutados fuera de Compose | `5672` |
@@ -60,7 +64,7 @@ Variables de `.env`:
 | `OPENWEATHERMAP_API_KEY` | Clave de la API de OpenWeatherMap, solo para el servicio de contexto. Es un secreto. Sin ella el servicio arranca con un aviso y los contextos no tienen tiempo | Vacío |
 | `OPENWEATHERMAP_URL` | URL del proveedor del tiempo. Cámbiala para usar uno simulado o provocar un fallo. El servicio no arranca si no es una URL `http` o `https` válida | `https://api.openweathermap.org` |
 
-El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él el backend no arranca. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
+El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él no arrancan ni el backend ni los servicios de contexto y auditoría. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
 ## Base de datos y backend
 
@@ -71,7 +75,7 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose inicia RabbitMQ y Redis junto con las dos bases de datos, la del backend y la del servicio de contexto. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ ni a Redis, porque los dos funcionan sin ellos. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
+Compose inicia RabbitMQ y Redis junto con las tres bases de datos: la del backend, la del servicio de contexto y la del servicio de auditoría. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ, porque los tres funcionan sin él, ni a Redis, que usan el backend y el servicio de contexto y tampoco es imprescindible. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
 
@@ -100,7 +104,7 @@ La API REST permite registrarse e iniciar sesión, enviar reportes que crean una
 
 Un servicio registra un evento con `Outbox.recordEvent(tipo, incidencia, actor, payload)` dentro de la transacción del cambio; fuera de una transacción falla. El backend lo publica en `urbanpulse.events` en el segundo siguiente. Los tipos y sus campos están en [DD-001](design-docs/DD-001-segunda-fase.md#72-interfaces-y-contratos). Nunca llevan nombres, emails ni el texto de un reporte.
 
-RabbitMQ descarta los eventos que no recibe ninguna cola, y el backend lo avisa con `Events without a queue`. El servicio de contexto solo recibe `ReportSubmitted` y `ReportSplit`; los demás tipos no tienen consumidor. Para verlos sin un consumidor, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando se conecta el servicio de contexto o, sin él, cuando el backend publica el primer evento.
+RabbitMQ descarta los eventos que no recibe ninguna cola, y el backend lo avisa con `Events without a queue`. El servicio de auditoría recibe todos los tipos y el de contexto, solo `ReportSubmitted` y `ReportSplit`. Para ver los mensajes tal como se publican, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando se conecta uno de los dos servicios o, sin ellos, cuando el backend publica el primer evento.
 
 Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se publicó. Los consumidores descartan los repetidos por su `eventId`, así que basta con elegir el periodo:
 
@@ -108,6 +112,19 @@ Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se p
 docker compose exec db psql -U urbanpulse -d urbanpulse -c \
   "UPDATE \"OutboxEvent\" SET \"published_at\" = NULL WHERE \"published_at\" >= '2027-01-02T10:00:00Z'"
 ```
+
+### Reprocesar los eventos fallidos de auditoría
+
+Un evento que falla cinco veces pasa a `audit.events.dlq` y deja un log `Event dead-lettered`. Ocurre con un evento defectuoso y también con cualquiera si `db-audit` pasa varios minutos caída. Cuando la causa esté resuelta, devuelve los mensajes a la cola con un *shovel*, que termina al mover los que había:
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues name messages   # cuántos hay en audit.events.dlq
+docker compose exec rabbitmq rabbitmq-plugins enable rabbitmq_shovel
+docker compose exec rabbitmq rabbitmqctl set_parameter shovel audit-dlq \
+  '{"src-protocol":"amqp091","src-uri":"amqp://","src-queue":"audit.events.dlq","src-delete-after":"queue-length","dest-protocol":"amqp091","dest-uri":"amqp://","dest-queue":"audit.events"}'
+```
+
+Repetirlo es seguro: un evento ya guardado no crea otra entrada, y cada entrada conserva el instante original del evento. Los que sigan siendo defectuosos vuelven a `audit.events.dlq` tras otros cinco intentos.
 
 ### Cargar incidencias sintéticas
 
@@ -120,7 +137,7 @@ node scripts/generate-synthetic-incidents.mjs 1000000
 
 El primer comando arranca también el panel y espera a que PostgreSQL acepte conexiones TCP, a que el backend esté saludable y a que el panel arranque. La comprobación HTTP del backend solo responde después de que Spring Boot termine de aplicar las migraciones; si Compose agota el tiempo o informa de un servicio no saludable, revisa `docker compose ps` y `docker compose logs db backend` y no ejecutes la carga todavía.
 
-El número se puede cambiar entre 1 y 5.000.000 por ejecución. El comando informa el tiempo total de la carga en segundos. Inserta incidencias en barrios de Málaga, categorías opcionales, fechas, prioridades, cuentas ciudadanas sintéticas, un reporte por incidencia, técnicos asignados y el historial coherente de transiciones. Los títulos se eligen según la categoría; las incidencias sin categoría usan un título genérico. Los lotes de cada ciudadano recorren los distintos estados del ciclo de vida, así que la cuenta recomendada sirve para comprobar incidencias más allá de `REPORTED`. No genera fotografías. Puedes iniciar sesión como el primer ciudadano sintético con `ciudadano.sintetico.000001@urbanpulse.test` y la contraseña `urbanpulse-dev` para consultar sus incidencias desde la aplicación móvil. Las cuentas sintéticas usan el mismo hash de contraseña que las cuentas locales de desarrollo.
+El número se puede cambiar entre 1 y 5.000.000 por ejecución. Las fechas son relativas al momento de la carga; un segundo argumento opcional fija otro instante de referencia (por ejemplo `2027-01-01T00:00:00Z`), y con el mismo número, el mismo instante y las mismas cuentas de partida se obtienen los mismos datos. El comando informa el tiempo total de la carga en segundos. Inserta incidencias en barrios de Málaga, categorías opcionales, fechas, prioridades, cuentas ciudadanas sintéticas, un reporte por incidencia y entre uno y cuatro más, de otros vecinos, en una de cada once, el instante de resolución de las resueltas, técnicos asignados y el historial coherente de transiciones. Los títulos se eligen según la categoría; las incidencias sin categoría usan un título genérico. Los lotes de cada ciudadano recorren los distintos estados del ciclo de vida, así que la cuenta recomendada sirve para comprobar incidencias más allá de `REPORTED`. No genera fotografías. Puedes iniciar sesión como el primer ciudadano sintético con `ciudadano.sintetico.000001@urbanpulse.test` y la contraseña `urbanpulse-dev` para consultar sus incidencias desde la aplicación móvil. Las cuentas sintéticas usan el mismo hash de contraseña que las cuentas locales de desarrollo.
 
 Para comprobar los clientes con el conjunto cargado, abre el panel en `http://localhost:8081`, inicia sesión como `operador@urbanpulse.test` / `urbanpulse-dev` y revisa el mapa y la lista de incidencias, incluida la navegación a la página siguiente. En la aplicación móvil, inicia sesión con el ciudadano sintético indicado arriba y comprueba el mapa, una incidencia propia y su detalle. La carga es acumulativa; ambos clientes consultan las mismas incidencias mediante los endpoints acotados de mapa y listado.
 
@@ -179,6 +196,22 @@ Los puertos 8090 y 8091 evitan el choque con el backend y el panel. Swagger UI q
 
 Usa un JDK 21 de Eclipse Temurin, como el de la imagen de Docker. El certificado del portal lo firma la FNMT, y algunos JDK, como el de Oracle, no incluyen esa autoridad: la recarga falla entonces con `SSLHandshakeException`.
 
+## Servicio de auditoría
+
+Docker Compose lo arranca con el resto. No publica su puerto: se usa a través de Nginx, con Swagger UI en `http://localhost:8081/swagger/audit/`, que acepta el token de un auditor o un administrador obtenido del backend. Las rutas están en la [arquitectura](architecture.md).
+
+Para ejecutarlo fuera de Docker con su base de datos y RabbitMQ en Docker:
+
+```bash
+docker compose stop audit   # si no, los dos se reparten los eventos de la cola
+docker compose up -d --wait db-audit rabbitmq
+cd src/audit-service
+export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
+./mvnw spring-boot:run -Dspring-boot.run.arguments="--server.port=8092 --management.server.port=8093"
+```
+
+Flyway aplica las migraciones con `AUDIT_MIGRATION_USER`; la aplicación se conecta con `AUDIT_DB_USER`, que puede leer e insertar entradas, pero no cambiarlas, borrarlas ni crear tablas. Las particiones las crea una función de la base de datos que pertenece al usuario de las migraciones. Si un mes falla, queda un log `ERROR` con ese mes y los demás se crean igualmente.
+
 ## Aplicación móvil
 
 La app es un proyecto Expo (JavaScript, expo-router) en `src/frontend`. Se abre en el móvil con Expo Go, sin compilar código nativo.
@@ -196,7 +229,9 @@ Desde el mapa, «Mis incidencias» abre los reportes del ciudadano, incluidas la
 
 La app consume el backend para cargar las incidencias propias y categorías, consultar detalles y registrar incidencias. Arranca Docker Compose antes de iniciar Expo y configura `EXPO_PUBLIC_API_URL` en `src/frontend/.env` con una dirección alcanzable desde el móvil. Las lecturas pasan por `src/frontend/src/api.js`, que clasifica los errores, registra solo información técnica en consola y reintenta los fallos transitorios según `docs/error-handling.md`. La app reduce y convierte las fotos con `expo-image-manipulator`, comprueba que no superen 5 MB y las envía como archivos multipart con `File` de Expo FileSystem y `fetch` de `expo/fetch`; el cliente descarga las fotografías guardadas con la sesión autenticada, las copia temporalmente a la caché del teléfono y el componente `Image` nativo de React Native las muestra desde ese archivo local. Si una subida falla, conserva la selección para reintentar. La pantalla del mapa consulta solo el área visible, conserva los marcadores durante una recarga fallida y ofrece «Reintentar»; el detalle y las categorías del formulario comparten el mismo comportamiento. El formulario avisa si no puede obtener la localización y permite marcarla en el mapa.
 
-Al abrirla, la aplicación muestra el inicio de sesión. Desde «Crear cuenta» se registra un ciudadano y se entra directamente al mapa. También se pueden usar las cuentas de desarrollo indicadas arriba: un técnico ve «Mis trabajos» paginados, abre sus incidencias abiertas asignadas, puede empezar el trabajo y resolverlo con una nota y fotografías opcionales; un operador recibe el aviso de que debe usar el panel de gestión desde un ordenador. El botón «Cerrar sesión» borra la sesión del teléfono.
+Al abrirla, la aplicación muestra el inicio de sesión. Desde «Crear cuenta» se registra un ciudadano y se entra directamente al mapa. También se pueden usar las cuentas de desarrollo indicadas arriba: el técnico ve primero «Mis trabajos», con trabajos abiertos asignados o un mensaje si no tiene ninguno; debajo están «Mi resumen» y «Cerrar sesión». Desde el detalle puede empezar un trabajo o resolverlo con una nota y fotografías opcionales; un operador recibe el aviso de que debe usar el panel de gestión desde un ordenador. «Cerrar sesión» borra la sesión del teléfono.
+
+En «Mi resumen», las incidencias asignadas, en curso, resueltas este mes y el tiempo medio de resolución se consultan en la API con la identidad del técnico autenticado. El filtro de estado afecta solo a los marcadores del mapa; el de prioridad filtra el mapa y las cifras. Si no tiene trabajos, los recuentos muestran cero, la media de resolución muestra «—» y el mapa queda vacío. Si hay más trabajos de los que devuelve la API para el área visible, la pantalla pide acercar el mapa. Si falla una recarga, se conservan las cifras y los marcadores anteriores del mismo filtro y, si el error se puede reintentar, aparece «Reintentar». Para probar la pantalla, registra una incidencia y asígnala a `tecnico1@urbanpulse.test`.
 
 El token y los datos básicos del usuario se guardan con el almacenamiento seguro del dispositivo. Cada reapertura intenta renovarlo con `POST /api/auth/refresh`; si ya no es válido, se borra y se muestra «Tu sesión ha caducado. Vuelve a iniciar sesión.». La aplicación nunca escribe tokens, contraseñas ni datos personales en la consola. Para ciudadanos, el backend limita el mapa, el detalle y la descarga de fotos a las incidencias que hayan registrado. El mapa del técnico muestra únicamente las incidencias abiertas que tiene asignadas; el detalle y la descarga de fotos se limitan a las que tiene asignadas, también una vez resueltas.
 
@@ -276,6 +311,8 @@ cd src/backend
 Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, las del outbox además contra uno de RabbitMQ y las de los indicadores contra uno de Redis, así que solo necesitan Docker en marcha, no servicios locales. En las pruebas el publicador de eventos no se ejecuta solo: así no envían eventos al RabbitMQ de un Compose local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
 
 Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS, un RabbitMQ y un Redis de Testcontainers, y un portal y un OpenWeatherMap simulados, así que no necesitan red.
+
+Las del servicio de auditoría, desde `src/audit-service`, usan un PostgreSQL y un RabbitMQ de Testcontainers.
 
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 
