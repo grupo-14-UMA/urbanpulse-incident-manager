@@ -12,12 +12,11 @@ size_count "$size" >/dev/null
 cd "$BENCH_ROOT"
 label=$size
 [[ -z "$variant" ]] || label="$size-$variant"
-out="$BENCH_ROOT/docs/benchmarks/results/exp4/$label/explain"
+out="$BENCH_RESULTS/exp4/$label/explain"
 mkdir -p "$out"
 
-"${COMPOSE[@]}" up -d --wait db
+start_services
 restore_dump "$size"
-analyze_db
 reset_db_stats
 
 # Map query of IncidentRepository.findWithinBounds, as an operator, without optional filters.

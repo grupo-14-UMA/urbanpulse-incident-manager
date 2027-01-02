@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const root = resolve('docs/benchmarks/results/exp2/1m');
+// Usage: node scripts/bench/report-exp2.mjs [results directory], for example docs/benchmarks/results/final
+const root = resolve(process.argv[2] ?? 'docs/benchmarks/results', 'exp2/1m');
 const configurations = readdirSync(root, { withFileTypes: true })
   .filter(entry => entry.isDirectory())
   .map(entry => entry.name)
@@ -123,6 +124,7 @@ const output = `# Experimento 2: escalabilidad y saturación\n\n` +
   `## Resultados\n\n${allConfigurations.join('\n\n')}\n\n`;
 
 const outputFile = resolve(root, '..', 'README.md');
-const analysis = readFileSync(resolve(root, '..', 'analysis.md'), 'utf8');
+const analysisFile = resolve(root, '..', 'analysis.md');
+const analysis = existsSync(analysisFile) ? readFileSync(analysisFile, 'utf8') : '';
 writeFileSync(outputFile, output + analysis);
 console.log(`Wrote ${outputFile}`);
