@@ -3,6 +3,7 @@ package es.uma.urbanpulse.context.incident;
 import java.time.Instant;
 import java.util.List;
 
+import es.uma.urbanpulse.context.weather.Weather;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @Schema(description = "Contexto de una incidencia en el momento en que se registró.")
@@ -15,9 +16,4 @@ public record IncidentContextResponse(
 				example = "[\"Datos abiertos del Ayuntamiento de Málaga (CC BY-SA 4.0)\"]")
 		List<String> attribution,
 		Instant computedAt) {
-
-	public record Weather(double temperature, double precipitation, String condition, Instant observedAt,
-			String source) {
-	}
-
 }
