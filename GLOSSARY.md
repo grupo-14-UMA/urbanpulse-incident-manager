@@ -71,7 +71,7 @@ Imagen que un ciudadano adjunta a su reporte, o el técnico a la incidencia que 
 _Evitar_: archivo (sin más), imagen (sin contexto)
 
 **Contexto** (`IncidentContext`):
-Elementos urbanos cercanos y tiempo que hacía cuando se registró una incidencia. Es una instantánea: no cambia aunque después cambien los datos de la ciudad.
+Elementos urbanos cercanos y tiempo que hacía cuando se registró una incidencia. Es una instantánea: no cambia aunque después cambien los datos de la ciudad. Está pendiente (`PENDING`) mientras se pide el tiempo, completo (`COMPLETE`) cuando lo tiene y parcial (`PARTIAL`) si no se pudo obtener.
 _Evitar_: entorno, enriquecimiento
 
 **Elemento urbano** (`DatasetFeature`):
@@ -98,6 +98,12 @@ _Evitar_: cola
 
 **Broker de eventos**:
 Sistema de mensajería que recibe eventos de un publicador y los distribuye a los consumidores correspondientes.
+
+**Entrada de auditoría** (`AuditEntry`):
+Registro inmutable de un evento del sistema, con su tipo, incidencia, actor, instante de origen y valores anteriores y posteriores.
+
+**Servicio de auditoría** (`audit`):
+Servicio que consume todos los eventos del sistema y permite consultar el registro y la cronología de una incidencia.
 
 **Caché**:
 Almacenamiento temporal de datos que pueden volver a obtenerse, para reducir el coste o la latencia de las lecturas repetidas.

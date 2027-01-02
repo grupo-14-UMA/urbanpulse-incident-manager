@@ -2,9 +2,9 @@ package es.uma.urbanpulse.context.incident;
 
 public enum ContextStatus {
 
-	/** Nothing is computed yet. */
+	/** The nearby elements are there and the weather is being requested. */
 	PENDING,
-	/** The nearby elements are there but the weather is missing. */
+	/** The nearby elements are there, and the weather could not be obtained. */
 	PARTIAL,
 	COMPLETE
 

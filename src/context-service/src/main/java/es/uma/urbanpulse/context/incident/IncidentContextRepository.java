@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,6 +13,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
+import es.uma.urbanpulse.context.weather.Weather;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -23,7 +25,7 @@ class IncidentContextRepository {
 	/** The cast to geography matches the expression of the GiST index. */
 	private static final String INSERT_SNAPSHOT = """
 			INSERT INTO incident_context (incident_id, status, latitude, longitude, nearby, computed_at)
-			SELECT :incidentId, 'PARTIAL', :latitude, :longitude,
+			SELECT :incidentId, 'PENDING', :latitude, :longitude,
 			       COALESCE(jsonb_agg(jsonb_build_object('dataset', d.name, 'type', n.type, 'name', n.name,
 			                                             'distanceMeters', round(n.distance)::int)
 			                          ORDER BY n.distance, n.id), '[]'),
@@ -76,8 +78,48 @@ class IncidentContextRepository {
 			.update() == 1;
 	}
 
+	boolean isPending(UUID incidentId) {
+		return this.jdbc.sql("""
+				SELECT EXISTS (SELECT 1 FROM incident_context WHERE incident_id = :id AND status = 'PENDING')
+				""")
+			.param("id", incidentId)
+			.query(Boolean.class)
+			.single();
+	}
+
+	/** Returns false if the context was not pending. */
+	boolean complete(UUID incidentId, Weather weather) {
+		return this.jdbc.sql("""
+				UPDATE incident_context
+				SET status = 'COMPLETE', temperature = :temperature, precipitation = :precipitation,
+				    condition = :condition, weather_observed_at = :observedAt, weather_source = :source
+				WHERE incident_id = :id AND status = 'PENDING'
+				""")
+			.param("id", incidentId)
+			.param("temperature", weather.temperature())
+			.param("precipitation", weather.precipitation())
+			.param("condition", weather.condition())
+			.param("observedAt", utc(weather.observedAt()))
+			.param("source", weather.source())
+			.update() == 1;
+	}
+
+	/** Returns false if the context was not pending. */
+	boolean completeWithoutWeather(UUID incidentId) {
+		return this.jdbc.sql("""
+				UPDATE incident_context SET status = 'PARTIAL' WHERE incident_id = :id AND status = 'PENDING'
+				""")
+			.param("id", incidentId)
+			.update() == 1;
+	}
+
 	Optional<IncidentContextResponse> find(UUID incidentId) {
-		return this.jdbc.sql("SELECT status, nearby, computed_at FROM incident_context WHERE incident_id = :id")
+		return this.jdbc.sql("""
+				SELECT status, nearby, computed_at, temperature, precipitation, condition, weather_observed_at,
+				       weather_source
+				FROM incident_context
+				WHERE incident_id = :id
+				""")
 			.param("id", incidentId)
 			.query((row, number) -> toResponse(row))
 			.optional();
@@ -86,8 +128,19 @@ class IncidentContextRepository {
 	private IncidentContextResponse toResponse(ResultSet row) throws SQLException {
 		List<NearbyElement> nearby = this.json.readValue(row.getString("nearby"), new TypeReference<>() {
 		});
-		return new IncidentContextResponse(ContextStatus.valueOf(row.getString("status")), null, nearby, attribution(),
+		ContextStatus status = ContextStatus.valueOf(row.getString("status"));
+		Weather weather = status == ContextStatus.COMPLETE ? toWeather(row) : null;
+		List<String> attribution = new ArrayList<>(attribution());
+		if (weather != null) {
+			attribution.add(Weather.ATTRIBUTION);
+		}
+		return new IncidentContextResponse(status, weather, nearby, attribution,
 				row.getObject("computed_at", OffsetDateTime.class).toInstant());
+	}
+
+	private static Weather toWeather(ResultSet row) throws SQLException {
+		return new Weather(row.getDouble("temperature"), row.getDouble("precipitation"), row.getString("condition"),
+				row.getObject("weather_observed_at", OffsetDateTime.class).toInstant(), row.getString("weather_source"));
 	}
 
 	private List<String> attribution() {

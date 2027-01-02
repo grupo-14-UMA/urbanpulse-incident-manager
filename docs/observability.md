@@ -53,7 +53,7 @@ El dashboard **UrbanPulse k6 Run** responde cuánta carga genera el experimento 
 
 ### Dashboard de logs
 
-El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend y del servicio de contexto), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
+El dashboard **UrbanPulse Logs** responde qué está fallando y qué líneas dejó una petición, sin escribir LogQL. Se filtra por servicio, nivel (solo lo tienen las líneas del backend y de los servicios de contexto y auditoría), `requestId` y texto libre, que se busca en la línea completa sin distinguir mayúsculas. Muestra los avisos y errores del backend y el volumen de líneas por servicio a lo largo del tiempo, y debajo las líneas, resumidas para leerlas de un vistazo y limitadas a las 500 más recientes. Al abrir una línea aparecen todos sus campos; si tiene `requestId`, **View request** abre el mismo dashboard con todas las líneas de esa petición y el mismo intervalo. El enlace también aparece en Explore: se define como *derived field* en `observability/grafana/provisioning/datasources/loki.yml`.
 
 ### Servicio de contexto
 
@@ -64,14 +64,34 @@ Expone Actuator igual que el backend, siempre en el puerto 8081 en Compose y con
 | `context.dataset.age.seconds` | `dataset` | Segundos desde la última recarga correcta; `NaN` si nunca se ha cargado |
 | `context.dataset.features` | `dataset` | Elementos cargados |
 | `context.dataset.refresh` | `dataset`, `result` (`success`, `failure`) | Recargas |
+| `context.weather.calls` | `result` (`success`, `timeout`, `connection`, `invalid_response`, `invalid_url`, `http_<estado>`) | Llamadas a OpenWeatherMap, una por intento. No cuenta las que impide el *circuit breaker* |
+| `context.weather.cache` | `result` (`hit`, `miss`, `error`) | Búsquedas en la caché del tiempo. Las simultáneas de una celda suman una; `error` incluye las escrituras fallidas y lo que no se envía a Redis con el circuito abierto |
 | `events.consumed` | `type`, `service` | Eventos procesados |
 | `events.duplicates` | `service` | Eventos repetidos que se ignoran |
 | `events.failed` | `service`, `result` (`retried`, `dead_lettered`) | Intentos fallidos y eventos que pasan a la cola de fallidos |
-| `events.lag` | `service` | Tiempo desde que ocurre el evento hasta que se guarda el contexto |
+| `events.lag` | `service` | Tiempo desde que ocurre el evento hasta que el contexto termina, con el tiempo o sin él |
+
+Resilience4j publica los reintentos y el estado de los *circuit breaker* con las mismas métricas que en el backend, con `name="weather"` para OpenWeatherMap y `name="weatherCache"` para Redis.
+
+### Servicio de auditoría
+
+Expone Actuator en el puerto 8081 con la etiqueta `application="urbanpulse-audit"`. Prometheus lo consulta cada 15 segundos en `audit:8081` (`job="urbanpulse-audit"`), y Blackbox Exporter, su health endpoint, que no depende de RabbitMQ: sin el broker la API sigue respondiendo. Además de las métricas HTTP, de JVM y del pool, publica:
+
+| Métrica | Etiquetas | Qué mide |
+| --- | --- | --- |
+| `audit.entries.recorded` | `type` | Entradas guardadas |
+| `audit.partitions.created` | — | Particiones mensuales creadas |
+| `audit.partitions.failed` | — | Particiones que no se pudieron crear |
+| `events.consumed` | `type`, `service` | Eventos procesados |
+| `events.duplicates` | `service` | Eventos repetidos que se ignoran |
+| `events.failed` | `service`, `result` (`retried`, `dead_lettered`) | Intentos fallidos y eventos que pasan a la cola de fallidos |
+| `events.lag.seconds` | `service` | Tiempo desde que ocurre el evento hasta que se guarda su entrada, con histograma de hasta 10 minutos para calcular el p95 |
+
+Un evento en `audit.events.dlq` no está en el registro hasta que se [devuelve a la cola](development.md#reprocesar-los-eventos-fallidos-de-auditoría).
 
 ## Logs
 
-El log del backend es el log técnico de la aplicación: lo escribe Spring Boot por la salida estándar. No es el **Historial de estados** de una incidencia, que se guarda auditado en la base de datos (`StatusChange`).
+El log del backend es el log técnico de la aplicación: lo escribe Spring Boot por la salida estándar. No es el **Historial de estados** de una incidencia, que se guarda auditado en la base de datos (`StatusChange`), ni el registro del servicio de auditoría.
 
 ### Formato
 
@@ -152,11 +172,24 @@ El servicio de contexto escribe las mismas líneas de `RequestLog` y `RequestIdF
 | WARN | `DatasetService` | `Dataset refresh failed` | `dataset`, `reason`, `errorType` |
 | WARN | `StartupAndNightlyJobs` | `Initial dataset load failed` | `errorType` |
 | INFO | `StartupAndNightlyJobs` | `Processed events purged` | `count` |
-| INFO | `ReportEventListener` | `Incident context stored` | — |
+| WARN | `OpenWeatherMap`, al arrancar | `Weather provider not configured` | `reason` (falta `OPENWEATHERMAP_API_KEY`) |
+| WARN | `OpenWeatherMap`, por cada llamada que falla; nunca incluye la URL, que lleva la clave | `Weather request failed` | `reason` (los valores de `result` en `context.weather.calls`) |
+| WARN | `WeatherCache`, si falla Redis; el tiempo se pide igualmente. No se repite mientras el circuito está abierto | `Weather cache failed` | `reason` (`connection failed`, al arrancar, `read failed` o `write failed`), `errorType` |
+| WARN | `ReportEventListener`, si el evento tiene más de 1 hora; el contexto queda sin el tiempo | `Weather not requested` | `reason` (`late event`), `delaySeconds` |
+| INFO | `ReportEventListener`, cuando el contexto termina | `Incident context stored` | `hasWeather` |
 | DEBUG | `ReportEventListener` | `Duplicate event ignored` | — |
 | WARN | `ReportEventListener` | `Event processing failed` | `attempt`, `errorType` |
 | WARN | `ReportEventListener` | `Event could not be dead-lettered` | `attempt`, `errorType` |
+| WARN | `ReportEventListener`, si se pierde la conexión antes de confirmar; el broker entrega el evento otra vez | `Event not acknowledged` | `errorType` |
 | ERROR | `ReportEventListener` | `Event dead-lettered` | `attempt`, `errorType` y la excepción |
+
+El servicio de auditoría escribe las mismas líneas de `RequestLog` y `RequestIdFilter` y añade estas; las de eventos llevan `requestId`, `eventId` e `incidentId` si el evento los trae:
+
+| Nivel | Dónde | `message` | Campos |
+| --- | --- | --- | --- |
+| WARN | `AuditEventConsumer`, en los intentos 1 a 4 | `Event processing failed` | `attempt`, `errorType` |
+| ERROR | `AuditEventConsumer`, tras el quinto intento | `Event dead-lettered` | `attempt`, `errorType` y la excepción |
+| ERROR | `StartupAndDailyJobs`, por cada mes que falla; los demás se crean igualmente | `Could not create audit partition` | `month` y la excepción |
 
 Un inicio de sesión fallido produce un `Request rejected` con estado 401, el email enmascarado y el motivo (`unknown email`, `wrong password` o `password too long`); la respuesta no dice cuál. Un cliente que se desconecta antes de recibir la respuesta no es un error: deja solo un `Request aborted` en `DEBUG`.
 
@@ -196,8 +229,8 @@ El Nginx del contenedor `panel` escribe un objeto JSON por petición, tanto de l
 
 Con el perfil `observability`, Alloy lee por el socket de Docker la salida de los contenedores y la envía a Loki, que Grafana tiene como fuente de datos. El backend no sabe que existen: solo escribe por la salida estándar.
 
-- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `context`, `db`, `db-context`, `panel`, `rabbitmq`, `redis`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
-- **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend y del servicio de contexto, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
+- **Qué se recoge**: todos los servicios del proyecto de Compose (`backend`, `context`, `audit`, `db`, `db-context`, `db-audit`, `panel`, `rabbitmq`, `redis`) salvo los del propio stack de observabilidad y k6, excluidos por nombre en `observability/alloy/config.alloy`. Un servicio nuevo se recoge sin cambiar nada; uno nuevo de observabilidad hay que añadirlo a esa exclusión. No se recogen los contenedores de otros proyectos de Compose del mismo equipo.
+- **Etiquetas**: `service` (nombre del servicio en Compose) y `level` (solo en las líneas del backend y de los servicios de contexto y auditoría, las únicas con `log.level`). El `requestId` no es una etiqueta porque sus valores no están acotados y cada uno crearía un *stream* nuevo; se filtra con `| json`.
 - **Retención**: 7 días (`retention_period: 168h`, que aplica el compactor) en el volumen `loki_data`. La configuración está en `observability/loki/loki.yml`.
 - **Acceso**: Loki no tiene autenticación, así que no publica ningún puerto; se consulta desde Grafana, que exige iniciar sesión. Alloy monta el socket de Docker, que da control sobre Docker aunque el montaje sea de solo lectura: este perfil es para el entorno local.
 - **Datos sensibles**: los logs de `db` y el log de errores de Nginx son texto plano con formato propio. Pueden incluir valores de una sentencia SQL fallida, IPs o *query strings*, y se tratan con el mismo cuidado que las trazas `ERROR` del backend.
@@ -246,7 +279,9 @@ docker compose logs --no-log-prefix backend | jq -R 'fromjson? | select(.log.lev
 
 ## Pruebas de carga
 
-El benchmark se ejecuta en una única máquina con Docker Compose y un proyecto aislado (`urbanpulse-bench`). `scripts/bench/common.sh` asigna Grafana al puerto de host `13000` para evitar la colisión con el entorno local habitual (`3000`). En ese proyecto, `backend` y `db` tienen **2 CPU y 2 GB de memoria cada uno** (`cpus: 2`, `mem_limit: 2g` en `docker-compose.benchmark.yml`). k6 corre en su propio contenedor, sin esos límites. Los resultados incluyen los límites, el commit, la operación, el tamaño de datos y la repetición. Hace falta Docker con Compose, Node.js para el generador y espacio libre para cuatro dumps; no hace falta instalar k6.
+El benchmark se ejecuta en una única máquina con Docker Compose y un proyecto aislado (`urbanpulse-bench`). `scripts/bench/common.sh` asigna Grafana al puerto de host `13000` para evitar la colisión con el entorno local habitual (`3000`). En ese proyecto, `backend` y `db` tienen **2 CPU y 2 GB de memoria cada uno** (`cpus: 2`, `mem_limit: 2g` en `docker-compose.benchmark.yml`). k6 corre en su propio contenedor, sin esos límites. Los resultados incluyen los límites, el commit, la operación, el tamaño de datos y la repetición. Hace falta Docker con Compose, Node.js para el generador y espacio libre para los dumps; no hace falta instalar k6.
+
+`backend` y `db` arrancan junto a RabbitMQ y Redis si la versión medida los tiene: sin el broker los eventos se acumularían en el outbox y la medición no incluiría el coste de publicarlos, y sin la caché los indicadores se calcularían en cada petición. Los servicios de contexto y auditoría no se arrancan. Como son los servicios consumidores los que crean las colas, RabbitMQ confirma los eventos y los descarta: se mide el coste de publicarlos, no el de consumirlos. Las pruebas no llaman a servicios externos: las fotografías se guardan en el contenedor del backend (`PHOTO_STORAGE: local`) y `CLOUDINARY_URL` queda vacía aunque `.env` la defina.
 
 Desde la raíz del repositorio, prepara primero los dumps:
 
@@ -254,7 +289,7 @@ Desde la raíz del repositorio, prepara primero los dumps:
 scripts/bench/prepare.sh
 ```
 
-`prepare.sh` crea una base vacía para cada tamaño (1k, 10k, 100k y 1M incidencias), aplica las migraciones, añade usuarios de benchmark, ejecuta el generador sintético y guarda un `pg_dump -Fc` en `data/bench/`. Se pueden pasar tamaños concretos, por ejemplo `scripts/bench/prepare.sh 1m` para preparar solo el conjunto requerido por exp2. Un dump solo sirve para el esquema con el que se creó. Si es anterior a la tabla `Report`, no sirve: la migración V13 borra las incidencias de la base restaurada y de la plantilla que los scripts guardan a partir de él, y uno anterior a los identificadores UUID ni siquiera se puede restaurar. En ese caso, vuelve a ejecutar `prepare.sh`, que regenera el dump y borra la plantilla. Esa carpeta está ignorada por Git. Los scripts usan los puertos 15432, 18080, 18081, 19090 y 13000, además de RabbitMQ AMQP `25672`, RabbitMQ Management `25673` y Redis `26379`, para no interferir con el entorno habitual. Solo se debe ejecutar sobre el proyecto Docker aislado `urbanpulse-bench`. Al terminar, detén y elimina sus contenedores con `docker compose -f docker-compose.yml -f docker-compose.benchmark.yml -p urbanpulse-bench down`.
+`prepare.sh` crea una base vacía para cada tamaño (1k, 10k, 100k y 1M incidencias), aplica las migraciones, añade usuarios de benchmark, ejecuta el generador sintético y guarda un `pg_dump -Fc` en `data/bench/<tamaño>-v<migración>.dump`. Se pueden pasar tamaños concretos, por ejemplo `scripts/bench/prepare.sh 1m`. Un dump solo sirve para el esquema con el que se creó, y por eso su nombre y el de la plantilla que los scripts guardan a partir de él llevan el número de la última migración: tras añadir una hay que volver a ejecutar `prepare.sh`. También hay que hacerlo si cambia el generador. Esa carpeta está ignorada por Git. Los scripts usan los puertos 15432, 18080, 18081, 19090 y 13000, además de RabbitMQ AMQP `25672`, RabbitMQ Management `25673` y Redis `26379`, para no interferir con el entorno habitual. Solo se debe ejecutar sobre el proyecto Docker aislado `urbanpulse-bench`. Al terminar, detén y elimina sus contenedores con `docker compose -f docker-compose.yml -f docker-compose.benchmark.yml -p urbanpulse-bench down`.
 
 Después de preparar los dumps, levanta la observabilidad dentro del mismo proyecto Compose del benchmark. Así Grafana consulta el Prometheus que recibe el remote write de k6 y cAdvisor observa los contenedores de ese mismo proyecto:
 
@@ -263,7 +298,27 @@ source scripts/bench/common.sh
 "${COMPOSE[@]}" --profile observability up -d --build --wait grafana postgres-exporter postgres-exporter-statements cadvisor
 ```
 
-Después ejecuta las repeticiones y genera el informe:
+### Sesión completa
+
+`scripts/bench/session.sh` mide v0.3.0 (la línea base) y la copia actual (la versión final) con un solo comando: el experimento 1, el 2 con las tasas 20, 50 y 100, y el 3 con dos parejas de tasas, con tres repeticiones de cada uno. En cada repetición mide primero una versión y luego la otra, para que un cambio en el equipo afecte a las dos.
+
+```bash
+scripts/bench/session.sh --short   # comprueba el arnés: unos 11 minutos por versión
+scripts/bench/session.sh           # la medición completa
+```
+
+- **Versiones**: con `baseline` o `final` como argumento mide solo una. La línea base es un *worktree* de la etiqueta `v0.3.0` en `data/bench/v0.3.0`, que se crea si no existe; `BENCH_BASELINE_DIR` indica otro. De cada versión se usan el backend, el `docker-compose.yml` y el generador de datos; los scripts, las pruebas de k6 y los límites son siempre los de la copia actual.
+- **Dumps**: prepara los que falten.
+- **Resultados**: quedan en `docs/benchmarks/results/baseline/` y `docs/benchmarks/results/final/`, con la misma estructura que los de `run.sh`. `session.txt` anota el commit y la configuración, y la sesión no continúa sobre resultados de otros distintos.
+- **Reanudar**: si se detiene, el mismo comando sigue por la primera medición sin terminar. k6 escribe `<operación>.json.partial`, y solo una medición terminada pierde ese sufijo. Una en la que falló más del 1 % de las peticiones queda como `.json.failed`: la sesión continúa, la lista al final, termina con el código 1 y la repite con el mismo comando.
+- **Modo corto** (`--short`): 10k incidencias, una repetición, mediciones de 10 s, el experimento 3 comprimido en 80 s, calentamientos de 5 s y con una sola restauración por ejecución. Sus resultados van a `data/bench/short/`, fuera de Git, y no sirven para publicar.
+- **Variables**: `BENCH_RATES` (tasas del experimento 2), `BENCH_SPIKE_RATES` (parejas `lecturas:registros` del experimento 3) y `BENCH_REPETITIONS`.
+
+Los umbrales de latencia incumplidos son un resultado válido: no detienen la sesión y se listan al final a partir de los JSON guardados, también los de antes de reanudarla. El equipo no debe suspenderse mientras mide. `node scripts/bench/report.mjs <carpeta>` y `node scripts/bench/report-exp2.mjs <carpeta>` generan las tablas de una versión, por ejemplo con `docs/benchmarks/results/final`.
+
+### Experimento 1: caracterización
+
+`run.sh` ejecuta un solo experimento sobre la copia actual; `BENCH_APP_DIR` y `BENCH_RESULTS` eligen otra versión y otra carpeta de resultados, y `scripts/bench/run.sh` sin argumentos lista todas las variables. Para las tres repeticiones y el informe:
 
 ```bash
 scripts/bench/run.sh exp1 1m
@@ -272,9 +327,15 @@ scripts/bench/run.sh exp1 1m
 node scripts/bench/report.mjs
 ```
 
-Abre Grafana en `http://localhost:13000` y selecciona el experimento en **UrbanPulse k6 Run**. El datasource apunta al Prometheus de `urbanpulse-bench`; la instancia de Grafana del entorno habitual usa otro proyecto y no ve esas series. `run.sh` elige automáticamente la siguiente repetición y construye las imágenes actuales. Cada operación se mide sola: restaura el dump, espera a `/actuator/health`, calienta durante 30 s, restaura de nuevo y mide con 10 VUs durante 2 min, con una pausa de 1 s por iteración. La restauración migra una base vacía y restaura solo los datos de aplicación, conservando el historial Flyway de la base recién migrada para que un dump antiguo no intente revertir el estado de migraciones. También detiene los exporters de PostgreSQL mientras recrea la base y los vuelve a arrancar al terminar, ejecuta `VACUUM ANALYZE` porque `pg_restore` no recupera las estadísticas del planificador y elimina las fotos del contenedor del backend. Las nueve operaciones de exp1 se ejecutan secuencialmente. Los JSON y los informes HTML se generan en `docs/benchmarks/results/exp1/<tamaño>/<repetición>/`; solo se versionan los JSON. El JSON contiene métricas de la operación medida (`bench_duration`, `bench_requests`, `bench_errors`); la autenticación y las consultas de preparación se etiquetan como `stage=setup` y no se usan en la tabla. El script `report.mjs` calcula la media y el intervalo mínimo–máximo de las tres repeticiones de 1M.
+Abre Grafana en `http://localhost:13000` y selecciona el experimento en **UrbanPulse k6 Run**. El datasource apunta al Prometheus de `urbanpulse-bench`; la instancia de Grafana del entorno habitual usa otro proyecto y no ve esas series. `run.sh` elige automáticamente la siguiente repetición y construye las imágenes actuales. Cada operación se mide sola: restaura el dump, espera a `/actuator/health`, calienta durante 30 s con la misma operación y, sin reiniciar el backend, mide con 10 VUs durante 2 min, con una pausa de 1 s por iteración. La primera restauración de un dump migra una base vacía, carga en ella solo los datos de aplicación, conservando el historial Flyway recién creado, y guarda el resultado como plantilla; las siguientes copian la plantilla. También detiene los exporters de PostgreSQL mientras recrea la base y los vuelve a arrancar al terminar, ejecuta `VACUUM ANALYZE` porque `pg_restore` no recupera las estadísticas del planificador, elimina las fotos del contenedor del backend y vacía la caché de indicadores, que también se vacía después del calentamiento. Lo que escribe el calentamiento (registros, validaciones y fotografías) se queda en la base y es la misma carga en todas las versiones. Las operaciones de exp1 se ejecutan secuencialmente: mapa, lista, trabajos asignados, reportes propios, detalle, registro, validación, fotografías, inicio de sesión e indicadores. Los indicadores se piden sin filtros, como al abrir el dashboard: casi todas las respuestas salen de la caché y el máximo refleja el cálculo.
 
-El experimento 2 usa el dump de 1M, sin pausa entre iteraciones y con esta mezcla propuesta por el equipo (no es tráfico observado): mapa 60 %, lista filtrada 15 %, detalle 10 %, incidencias propias 5 %, trabajos asignados 5 % y creación 5 %. Cada configuración restaura la base antes del calentamiento y de la medición. La repetición se incrementa automáticamente por configuración; ejecuta cada comando tres veces:
+La API de la versión medida se detecta por sus migraciones y se puede forzar con `BENCH_API`. Con `reports` se registra con `POST /api/reports`, se consulta `GET /api/reports/mine` y las fotografías van a `POST /api/reports/{id}/photos`; con `incidents` (v0.3.0) se usan `POST /api/incidents`, `GET /api/incidents/mine` y `POST /api/incidents/{id}/photos`, y no hay indicadores.
+
+Los JSON y los informes HTML se generan en `docs/benchmarks/results/exp1/<tamaño>/<repetición>/`; solo se versionan los JSON. El JSON contiene métricas de la operación medida (`bench_duration`, `bench_requests`, `bench_errors`). La latencia es solo la de las respuestas esperadas y los errores se cuentan aparte; la autenticación y las consultas de preparación se etiquetan como `stage=setup` y no se usan en la tabla. El script `report.mjs` calcula la media y el intervalo mínimo–máximo de las tres repeticiones de 1M. `run.sh` termina con el código 99 si guardó los resultados pero se incumple algún umbral de k6; con el 98 si en alguna operación falló más del 1 % de las peticiones, por ejemplo porque se cayó el backend: su resultado queda en `<operación>.json.failed` y la operación se repite al volver a ejecutar la misma repetición (`BENCH_REPETITION`). Cualquier otro código distinto de 0 es un fallo, también el del calentamiento.
+
+### Experimento 2: saturación
+
+El experimento 2 usa el dump de 1M, sin pausa entre iteraciones y con esta mezcla propuesta por el equipo (no es tráfico observado): mapa 60 %, lista filtrada 15 %, detalle 10 %, reportes propios 5 %, trabajos asignados 5 % y creación 5 %. Cada configuración restaura la base una vez, antes del calentamiento. La repetición se incrementa automáticamente por configuración; ejecuta cada comando tres veces:
 
 ```bash
 BENCH_VARIANT=2a scripts/bench/run.sh exp2 1m
@@ -289,14 +350,23 @@ BENCH_VARIANT=2c scripts/bench/run.sh exp2 1m
 node scripts/bench/report-exp2.mjs
 ```
 
-En PowerShell, establece las variables de entorno antes de cada ejecución, por ejemplo `$env:BENCH_VARIANT='2b'; $env:BENCH_RATE='25'; bash scripts/bench/run.sh exp2 1m`. La variante 2a mantiene 10, 25, 50 y 100 VUs durante 2 minutos cada una y tarda 30 s en cambiar entre niveles; no introduce `sleep`. La 2b acepta tasas enteras de 10 a 200 iteraciones/s durante 2 minutos, con `preAllocatedVUs` igual a la tasa (mínimo 10) y `maxVUs` hasta el doble, limitado a 200 actores sembrados. Se empezó con 25, 50, 100 y 200; para afinar el umbral también se probaron 20, 23 y 24. La 2c explora 10→50→150→300 iteraciones/s, durante un minuto por tramo, con 100 VUs preasignados y un máximo de 200. Cada iteración emite exactamente una petición, por lo que las iteraciones/s son también la tasa ofrecida de peticiones/s. Los resultados incluyen p50/p95/p99, peticiones/s, errores y `dropped_iterations`, y se guardan en `docs/benchmarks/results/exp2/1m/<configuración>/run-<n>/`. Un código de salida k6 99 por umbral de saturación no descarta la ejecución si se guardaron los tres artefactos; los demás códigos distintos de 0 abortan la ejecución.
+En PowerShell, establece las variables de entorno antes de cada ejecución, por ejemplo `$env:BENCH_VARIANT='2b'; $env:BENCH_RATE='25'; bash scripts/bench/run.sh exp2 1m`. La variante 2a mantiene 10, 25, 50 y 100 VUs durante 2 minutos cada una y tarda 30 s en cambiar entre niveles; no introduce `sleep`. La 2b acepta tasas enteras de 10 a 200 iteraciones/s durante 2 minutos, con `preAllocatedVUs` igual a la tasa (mínimo 10) y `maxVUs` hasta el doble, limitado a 200 actores sembrados. Se empezó con 25, 50, 100 y 200; para afinar el umbral también se probaron 20, 23 y 24. La 2c explora 10→50→150→300 iteraciones/s, durante un minuto por tramo, con 100 VUs preasignados y un máximo de 200. Cada iteración emite exactamente una petición, por lo que las iteraciones/s son también la tasa ofrecida de peticiones/s. Los resultados incluyen p50/p95/p99, peticiones/s, errores y `dropped_iterations`, y se guardan en `docs/benchmarks/results/exp2/1m/<configuración>/run-<n>/`. El código 99 es normal al buscar la saturación y no descarta la ejecución.
 
 El script genera el informe HTML local y envía métricas a Prometheus. La correlación visual de saturación con PostgreSQL y el contenedor db debe completarse con los dashboards **UrbanPulse Saturation** y **UrbanPulse PostgreSQL**; no atribuyas el cuello de botella a una capa usando solo k6. `report-exp2.mjs` requiere tres repeticiones completas por configuración, selecciona las tres más recientes y regenera el README tabular desde los JSON y `docs/benchmarks/results/exp2/analysis.md`; añade las capturas de Grafana y el diagnóstico en `analysis.md`, no en el README generado.
 
 k6 envía las métricas de la medición al receptor Prometheus remote write del perfil `observability`, con p50, p95 y p99. El receptor de Prometheus está habilitado por Compose. Prometheus conserva esas series junto a las métricas del backend; el dashboard de Grafana **UrbanPulse k6 Run** permite seguir cada ejecución en ese mismo proyecto. Los informes HTML se generan para inspección local, pero Git los ignora; solo se versionan los resúmenes JSON. Los dumps y los datos de fotos tampoco se versionan.
 
+### Experimento 3: pico de incidencias urbanas
+
+`scripts/bench/run.sh exp3 1m` simula con `load-tests/exp3-spike.js` unas lluvias intensas: muchos ciudadanos registran incidencias mientras los operadores consultan el mapa. Son dos escenarios simultáneos durante 8 minutos:
+
+- **Lectores** (`readers`): tasa constante de `GET /api/incidents/map` durante los 8 minutos.
+- **Lluvia** (`rain`): registros que empiezan tras 1 minuto, suben en 30 s, se mantienen 2 minutos y bajan en 30 s, concentrados en Campanillas, Churriana y El Palo. Los lectores siguen 4 minutos más, para ver si el servicio se recupera.
+
+Las tasas son `BENCH_READ_RATE` (10 lecturas/s) y `BENCH_REGISTER_RATE` (2 registros/s). Salen del experimento 2: de las 20 peticiones/s que sostuvo sin descartar iteraciones, 12 eran del mapa y 1 de registro. La sesión completa mide además un pico de 40 lecturas/s y 8 registros/s: mantiene la proporción y suma 48 peticiones/s, algo más de la mitad de las 87 que el experimento 2 alcanzó en saturación. El resultado, `exp3/<tamaño>/rate-<lecturas>-<registros>/<repetición>/spike.json`, separa latencia, peticiones y errores por fase (`exp3_<fase>_<operación>_*`, con las fases `before`, `rain_up`, `rain_hold`, `rain_down` y `after`) y `dropped_iterations` por escenario. Al terminar, k6 imprime esa tabla. Los umbrales son los del [DD-001](design-docs/DD-001-segunda-fase.md): p95 de 1 s en el mapa (RQ03) y de 500 ms en el registro (RQ01).
+
 ### Experimento 4: volumen de datos
 
 `scripts/bench/run.sh exp4 <1k|10k|100k|1m> [etiqueta]` mide con `load-tests/exp4-data-volume.js` tres operaciones sobre el mismo dump: el mapa con visores aleatorios en tres niveles de zoom (`map`), la lista filtrada por estado, **Categoría** y rango de fechas, primera página (`list`), y la lista recorrida siguiendo `nextCursor` durante 25 páginas (`cursor`). También puede medir la creación de incidencias (`create`), para conocer el coste de un índice en las escrituras; `BENCH_OPERATIONS="map create"` elige las operaciones. Para comparar dos versiones del código, ejecuta cada una desde su propia copia del repositorio, alternándolas, con una etiqueta distinta. Se hacen tres repeticiones por tamaño y etiqueta, y los resultados se guardan en `docs/benchmarks/results/exp4/<tamaño>[-etiqueta]/<repetición>/`. Tras restaurar el dump se ejecuta `VACUUM ANALYZE`: `pg_restore` no recupera las estadísticas del planificador y, sin ellas, los planes no son comparables. El equipo no debe suspenderse durante la medición; el informe rechaza las repeticiones que duran mucho más de lo configurado, y hay que borrarlas y repetirlas.
 
-Junto a cada JSON se guarda `<operación>.index-usage.txt` (`pg_stat_user_indexes` de `Incident`) y `<operación>.pg-stat-statements.txt` (solo con la extensión `pg_stat_statements` instalada). `scripts/bench/explain.sh <tamaño> [etiqueta]` guarda en `<tamaño>[-etiqueta]/explain/` el `EXPLAIN (ANALYZE, BUFFERS)` de cada consulta con los parámetros del script de k6, y `run.sh` lo ejecuta una vez por tamaño y etiqueta. El plan del cursor corresponde a la página 21, o a la última si el tamaño tiene menos. `node scripts/bench/report-exp4.mjs` genera el `README.md` y las gráficas del experimento a partir de los JSON; la respuesta a la pregunta de la práctica se escribe en `answer.md` de esa carpeta. No se miden estadísticas agregadas porque el endpoint todavía no existe.
+Junto a cada JSON se guarda `<operación>.index-usage.txt` (`pg_stat_user_indexes` de `Incident`) y `<operación>.pg-stat-statements.txt` (solo con la extensión `pg_stat_statements` instalada). `scripts/bench/explain.sh <tamaño> [etiqueta]` guarda en `<tamaño>[-etiqueta]/explain/` el `EXPLAIN (ANALYZE, BUFFERS)` de cada consulta con los parámetros del script de k6, y `run.sh` lo ejecuta una vez por tamaño y etiqueta. El plan del cursor corresponde a la página 21, o a la última si el tamaño tiene menos. `node scripts/bench/report-exp4.mjs` genera el `README.md` y las gráficas del experimento a partir de los JSON; la respuesta a la pregunta de la práctica se escribe en `answer.md` de esa carpeta. Las estadísticas agregadas no se miden en este experimento.

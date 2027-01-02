@@ -13,8 +13,9 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] Trabajo del técnico en la app móvil: consulta las incidencias que tiene asignadas, las empieza y las resuelve con una nota de resolución.
 - [x] «Mi resumen» para el técnico: indicadores de sus incidencias y mapa acotado con filtros por estado y prioridad.
 - [x] Cuentas de usuario con roles (ciudadano, operador, técnico, administrador y auditor) y autenticación con token en la API.
+- [x] Servicio de auditoría con base de datos propia: registra eventos de forma inmutable y ofrece búsquedas filtradas y cronología por incidencia a auditores y administradores.
 - [x] Documentación interactiva de la API (Swagger UI).
-- [x] Observabilidad del backend: logs estructurados en JSON (ECS) con `X-Request-Id` por petición y métricas de HTTP, JVM, pool de conexiones y negocio en formato Prometheus.
+- [x] Observabilidad del backend y auditoría: logs estructurados en JSON (ECS), correlación por `X-Request-Id` y métricas de HTTP, JVM, consumidor y negocio en formato Prometheus.
 - [x] Dashboards provisionados en Grafana para API, saturación, PostgreSQL, logs y pruebas de carga k6.
 - [x] Logs de los contenedores centralizados en Loki y consultables en un dashboard de Grafana por servicio, nivel, texto e id de petición.
 - [x] Generador de un dataset sintético de millones de incidencias y pruebas de carga reproducibles con k6 sobre 1k, 10k, 100k y 1M incidencias.
@@ -23,30 +24,30 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 
 | Tecnología | Uso | Decisión |
 | --- | --- | --- |
-| Java 21 + Spring Boot 4 | Backend y API REST | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
-| PostgreSQL + PostGIS | Persistencia relacional y geoespacial | [ADR-0001](docs/adr/0001-postgresql-como-base-de-datos.md), [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
-| RabbitMQ | Broker de los eventos que publica el backend, con persistencia en volumen | [ADR-0023](docs/adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
-| Redis | Caché de los indicadores del dashboard, con memoria limitada y expulsión LRU | [ADR-0027](docs/adr/0027-contexto-como-instantanea-por-incidencia.md) |
+| Java 21 + Spring Boot 4 | Backend, servicio de contexto y servicio de auditoría | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md), [ADR-0022](docs/adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) |
+| PostgreSQL + PostGIS | Persistencia de incidencias y base separada para contexto; PostgreSQL independiente para auditoría | [ADR-0001](docs/adr/0001-postgresql-como-base-de-datos.md), [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md), [ADR-0022](docs/adr/0022-servicios-de-incidencias-contexto-y-auditoria.md) |
+| RabbitMQ | Broker persistente: el backend publica eventos y contexto y auditoría consumen sus colas durables | [ADR-0023](docs/adr/0023-eventos-con-rabbitmq-y-outbox-transaccional.md) |
+| Redis | Caché de los indicadores del dashboard y del tiempo, con memoria limitada y expulsión LRU | [ADR-0027](docs/adr/0027-contexto-como-instantanea-por-incidencia.md) |
 | Spring Security + JWT | Autenticación y permisos por rol en la API | [ADR-0016](docs/adr/0016-autenticacion-con-jwt-propio.md) |
 | Hibernate Spatial | Mapeo JPA de geometrías PostGIS | [ADR-0007](docs/adr/0007-postgis-para-datos-geoespaciales.md) |
 | Flyway | Migraciones del esquema de base de datos | [ADR-0013](docs/adr/0013-spring-boot-4-para-backend.md) |
-| Spring Boot Actuator + Micrometer + Prometheus | Métricas del backend y su recogida en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
+| Spring Boot Actuator + Micrometer + Prometheus | Métricas del backend y auditoría y su recogida en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | Loki + Alloy | Recogida y consulta de los logs en local | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | k6 | Pruebas de carga cuyas métricas recoge Prometheus | [ADR-0028](docs/adr/0028-metricas-del-backend-con-prometheus.md) |
 | springdoc-openapi | Documentación de la API y Swagger UI | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
-| Testcontainers | Pruebas del backend y del servicio de contexto contra PostgreSQL con PostGIS y RabbitMQ | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9) |
+| Testcontainers | Pruebas del backend y contexto con PostgreSQL/PostGIS, RabbitMQ y Redis; pruebas de auditoría con PostgreSQL, RabbitMQ, API, permisos y particiones | [#9](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/9), [#199](https://github.com/grupo-14-UMA/urbanpulse-incident-manager/issues/199) |
 | React Native + Expo | Aplicación móvil | [ADR-0003](docs/adr/0003-react-native-con-expo-para-frontend.md) |
 | React + Vite + Leaflet | Panel de gestión web | [ADR-0014](docs/adr/0014-aplicacion-movil-y-panel-de-gestion-web.md), [ADR-0015](docs/adr/0015-react-vite-y-leaflet-para-panel-de-gestion.md) |
 | react-native-maps + OpenStreetMap | Mapa de incidencias en la aplicación móvil | [ADR-0004](docs/adr/0004-openstreetmap-como-fuente-de-mapas.md), [ADR-0005](docs/adr/0005-react-native-maps-como-renderizador.md) |
 | Docker Compose | Entorno local | [ADR-0012](docs/adr/0012-docker-compose-para-desarrollo-local.md) |
 | Cloudinary | Almacenamiento de las fotografías | [ADR-0026](docs/adr/0026-fotos-en-cloudinary-con-urls-firmadas.md) |
-| Resilience4j | Reintentos y *circuit breaker* de las llamadas a Cloudinary | [ADR-0026](docs/adr/0026-fotos-en-cloudinary-con-urls-firmadas.md) |
+| Resilience4j | Reintentos y *circuit breaker* de las llamadas a Cloudinary y a OpenWeatherMap | [ADR-0026](docs/adr/0026-fotos-en-cloudinary-con-urls-firmadas.md), [ADR-0027](docs/adr/0027-contexto-como-instantanea-por-incidencia.md) |
 
 ## Puesta en marcha rápida
 
 ```bash
 cp .env.example .env
-docker compose up -d --build  # PostgreSQL, RabbitMQ, Redis, backend y panel web
+docker compose up -d --build  # bases de datos, RabbitMQ, Redis, backend, auditoría y panel web
 cd src/frontend && npx expo start
 ```
 

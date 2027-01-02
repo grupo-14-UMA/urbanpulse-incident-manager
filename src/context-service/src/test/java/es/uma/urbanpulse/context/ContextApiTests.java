@@ -3,6 +3,8 @@ package es.uma.urbanpulse.context;
 import static es.uma.urbanpulse.context.TestTokens.bearer;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 import es.uma.urbanpulse.context.api.RequestIdFilter;
 import es.uma.urbanpulse.context.incident.IncidentContextService;
+import es.uma.urbanpulse.context.weather.Weather;
 
 @IntegrationTest
 class ContextApiTests {
@@ -60,6 +63,9 @@ class ContextApiTests {
 	void returnsTheContextWithoutWeather() {
 		UUID incidentId = UUID.randomUUID();
 		this.contexts.register(UUID.randomUUID(), incidentId, 36.72, -4.42);
+		this.client.get().uri(CONTEXT, incidentId).header("Authorization", bearer("OPERATOR")).exchange()
+			.expectBody().jsonPath("$.status").isEqualTo("PENDING");
+		this.contexts.complete(incidentId, Optional.empty());
 
 		this.client.get().uri(CONTEXT, incidentId).header("Authorization", bearer("OPERATOR"))
 			.header(RequestIdFilter.HEADER, "context-1").exchange()
@@ -70,7 +76,27 @@ class ContextApiTests {
 			.jsonPath("$.weather").isEmpty()
 			.jsonPath("$.nearby").isArray()
 			.jsonPath("$.attribution[0]").isEqualTo("Datos abiertos del Ayuntamiento de Málaga (CC BY-SA 4.0)")
+			.jsonPath("$.attribution.length()").isEqualTo(1)
 			.jsonPath("$.computedAt").exists();
+	}
+
+	@Test
+	void returnsTheContextWithItsWeather() {
+		UUID incidentId = UUID.randomUUID();
+		this.contexts.register(UUID.randomUUID(), incidentId, 36.72, -4.42);
+		this.contexts.complete(incidentId, Optional.of(
+				new Weather(18.4, 0.6, "lluvia ligera", Instant.parse("2027-01-02T10:00:00Z"), "OpenWeatherMap")));
+
+		this.client.get().uri(CONTEXT, incidentId).header("Authorization", bearer("OPERATOR")).exchange()
+			.expectStatus().isOk()
+			.expectBody()
+			.jsonPath("$.status").isEqualTo("COMPLETE")
+			.jsonPath("$.weather.temperature").isEqualTo(18.4)
+			.jsonPath("$.weather.precipitation").isEqualTo(0.6)
+			.jsonPath("$.weather.condition").isEqualTo("lluvia ligera")
+			.jsonPath("$.weather.observedAt").isEqualTo("2027-01-02T10:00:00Z")
+			.jsonPath("$.weather.source").isEqualTo("OpenWeatherMap")
+			.jsonPath("$.attribution[1]").isEqualTo("Weather data provided by OpenWeather (ODbL)");
 	}
 
 	@Test
