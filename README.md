@@ -11,6 +11,7 @@ Plataforma cloud para comunicar, gestionar y analizar incidencias urbanas en Má
 - [x] "Mis incidencias" en la app móvil: el ciudadano consulta en páginas acotadas todas las incidencias que ha registrado, incluidas las rechazadas y resueltas, y en su detalle ve el historial completo de cambios de estado, con el motivo del rechazo y la nota de resolución.
 - [x] Lista de incidencias en el panel con filtros por estado, categoría, prioridad y fechas, orden por fecha o prioridad y paginación por cursor (máximo 100 por página).
 - [x] Trabajo del técnico en la app móvil: consulta las incidencias que tiene asignadas, las empieza y las resuelve con una nota de resolución.
+- [x] «Mi resumen» para el técnico: indicadores de sus incidencias y mapa acotado con filtros por estado y prioridad.
 - [x] Cuentas de usuario con roles (ciudadano, operador, técnico, administrador y auditor) y autenticación con token en la API.
 - [x] Servicio de auditoría con base de datos propia: registra eventos de forma inmutable y ofrece búsquedas filtradas y cronología por incidencia a auditores y administradores.
 - [x] Documentación interactiva de la API (Swagger UI).

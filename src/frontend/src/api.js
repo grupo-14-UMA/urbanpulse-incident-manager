@@ -266,12 +266,14 @@ export async function getCategories() {
   return expectArray(await request('/api/categories'));
 }
 
-export async function getIncidentsWithinBounds(bounds, { signal } = {}) {
+export async function getIncidentsWithinBounds(bounds, { signal, status, priority } = {}) {
   const query = [
     ['west', bounds.west],
     ['south', bounds.south],
     ['east', bounds.east],
     ['north', bounds.north],
+    ...(status ? [['status', status]] : []),
+    ...(priority ? [['priority', priority]] : []),
   ]
     .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
     .join('&');
@@ -283,6 +285,19 @@ export async function getIncidentsWithinBounds(bounds, { signal } = {}) {
     incidents: payload.incidents.map(expectIncident),
     truncated: payload.truncated,
   };
+}
+
+export async function getDashboardIndicators(filters = {}, { signal } = {}) {
+  const query = Object.entries(filters)
+    .filter(([, value]) => value !== undefined && value !== null && value !== '')
+    .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}`)
+    .join('&');
+  const payload = await request(`/api/dashboard/indicators${query ? '?' + query : ''}`, { signal });
+  if (!payload || !Array.isArray(payload.byStatus) || typeof payload.resolvedInPeriod !== 'number' ||
+      !Array.isArray(payload.byCategory)) {
+    throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
+  }
+  return payload;
 }
 
 export async function getIncident(id) {
