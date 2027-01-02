@@ -27,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Records the events through the consumer, so that the entries are the real ones. The tests share the database:
+ * Records the events through the consumer, so that the entries are the real ones; that is why it is in its package. The tests share the database:
  * each uses its own dates, far from those of the other classes.
  */
 class AuditIndicatorsApiTests extends IntegrationTest {

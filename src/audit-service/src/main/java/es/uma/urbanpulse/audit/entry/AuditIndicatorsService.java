@@ -3,7 +3,6 @@ package es.uma.urbanpulse.audit.entry;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -39,8 +38,8 @@ class AuditIndicatorsService {
 
 	/** Both days are included. Without the last one the period ends today, and without the first it has 30 days. */
 	AuditIndicators find(LocalDate from, LocalDate to) {
-		requireStorable("from", from);
-		requireStorable("to", to);
+		AuditFilter.requireStorable("from", from == null ? null : startOf(from));
+		AuditFilter.requireStorable("to", to == null ? null : startOf(to));
 		LocalDate last = to == null ? LocalDate.now(MADRID) : to;
 		LocalDate first = from == null ? last.minusDays(DEFAULT_DAYS - 1) : from;
 		if (first.isAfter(last)) {
@@ -71,12 +70,6 @@ class AuditIndicatorsService {
 						.toList(),
 				byType.getOrDefault("IncidentsMerged", 0L),
 				repository.averageTimes(start, end));
-	}
-
-	private static void requireStorable(String parameter, LocalDate day) {
-		if (day != null && !AuditFilter.isStorable(day.atStartOfDay(ZoneOffset.UTC).toInstant())) {
-			throw new InvalidParameterException(parameter, "La fecha está fuera del rango admitido.");
-		}
 	}
 
 	private static Instant startOf(LocalDate day) {
