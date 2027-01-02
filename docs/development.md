@@ -36,9 +36,7 @@ Variables de `.env`:
 | `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway y dueña de la función limitada de particiones | `audit_migrator` / `audit_migrator_dev` |
 | `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría; solo puede leer e insertar entradas | `audit_service` / `audit_service_dev` |
 | `AUDIT_DB_PORT_HOST` | Puerto de la base de auditoría, publicado solo en `127.0.0.1` | `5433` |
-| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Base y credenciales del servicio de contexto | `urbanpulse_context` / valores locales de `.env.example` |
-| `CONTEXT_DB_PORT` | Puerto local de la base de contexto, publicado solo en `127.0.0.1` | `5434` |
-| `RABBITMQ_HOST` | Host del broker para backend, contexto y auditoría ejecutados fuera de Compose | `localhost` |
+| `RABBITMQ_HOST` | Host del broker de eventos para el backend y los servicios de contexto y auditoría ejecutados fuera de Compose | `localhost` |
 | `RABBITMQ_USER` | Usuario local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PASSWORD` | Contraseña local del broker de eventos | `urbanpulse` |
 | `RABBITMQ_PORT` | Puerto AMQP publicado en `127.0.0.1`, que también usan el backend y el servicio de contexto ejecutados fuera de Compose | `5672` |
@@ -64,7 +62,7 @@ Variables de `.env`:
 | `CONTEXT_RADIUS_METERS` | Radio en metros en el que un elemento urbano está cerca de una incidencia | `500` |
 | `CONTEXT_RETRY_DELAY` | Espera de un evento que falla antes de volver a intentarse. Si la cambias, borra la cola `context.reports.retry` | `30s` |
 
-El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, cada servicio usa los valores por defecto de su configuración o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto ni en el backend ni en auditoría: sin él no arrancan. Compose local lo proporciona desde `.env`; AWS lo exige en su `.env`. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
+El fichero `.env` no se versiona. `./mvnw spring-boot:run` no lo lee: fuera de Docker, el backend usa estos valores por defecto o las variables de entorno de la shell. `JWT_SECRET` no tiene valor por defecto en la aplicación: sin él no arrancan ni el backend ni los servicios de contexto y auditoría. Un despliegue real usa un secreto propio y aleatorio, por ejemplo el resultado de `openssl rand -base64 48`.
 
 ## Base de datos y backend
 
@@ -75,11 +73,9 @@ docker compose logs -f    # logs
 docker compose down       # detener (los datos se conservan en el volumen)
 ```
 
-Compose inicia RabbitMQ y Redis junto con PostgreSQL y las bases aisladas de contexto y auditoría. Cada base tiene su healthcheck; RabbitMQ y Redis también tienen healthchecks. RabbitMQ conserva los datos en `rabbitmq_data`; Redis no persiste y aplica `allkeys-lru` al alcanzar 128 MB. Backend y contexto no esperan a RabbitMQ; sus eventos quedan en el outbox o en la cola mientras el broker se recupera. Auditoría sí espera a RabbitMQ y a su base. Flyway de auditoría usa `audit_migrator`; la aplicación usa `audit_service`, que no puede actualizar ni borrar entradas. Nginx arranca independientemente del backend y de los servicios opcionales.
+Compose inicia RabbitMQ y Redis junto con las tres bases de datos: la del backend, la del servicio de contexto y la del servicio de auditoría. Sus healthchecks comprueban RabbitMQ y la autenticación de Redis; RabbitMQ conserva los datos en `rabbitmq_data`, y Redis no persiste datos y expulsa claves con `allkeys-lru` al alcanzar 128 MB. Compose espera a que cada base de datos acepte conexiones antes de iniciar su servicio; no espera a RabbitMQ, porque los tres funcionan sin él, ni a Redis, que solo usa el backend y tampoco es imprescindible. Nginx inicia independientemente del estado del backend y de los servicios opcionales; así el panel carga aunque una API no esté disponible.
 
 El panel queda disponible en `http://localhost:8081` (o en el puerto indicado por `MANAGEMENT_PANEL_PORT`). Nginx sirve la aplicación y enruta las peticiones `/api/` al backend, al servicio de contexto o al de auditoría dentro de Compose. Las rutas de servicios que aún no estén desplegados responden 503 sin impedir que Nginx arranque. Los logs de acceso, en JSON, se consultan con `docker compose logs -f panel`.
-
-El servicio de auditoría tiene su healthcheck y métricas en su puerto interno `8081`. La API pública pasa por Nginx: `GET /api/audit/entries` filtra por incidencia, actor, rol, tipo e intervalo; `GET /api/audit/incidents/{incidentId}/timeline` devuelve la cronología. Ambas rutas usan cursor y un máximo de 100 registros, y solo aceptan los roles `AUDITOR` y `ADMINISTRATOR`. Las particiones del mes actual y los tres siguientes se crean al arrancar y se mantienen con una tarea diaria. Cada mes se intenta por separado; si falla, queda un log `ERROR` con el mes y la tarea continúa con los demás. El consumidor hace cinco intentos en total; si todos fallan, RabbitMQ mueve el evento a `audit.events.dlq` para reprocesarlo manualmente. Una caída de la base de auditoría puede llevar eventos a esa cola tras los reintentos.
 
 Para iniciar Prometheus, Grafana, Loki, Alloy, el exporter de PostgreSQL y cAdvisor, ejecuta `docker compose --profile observability up -d --build --wait`. En ese perfil Prometheus también scrapea las métricas internas de RabbitMQ en el puerto 15692. Prometheus queda en `http://localhost:9090` y Grafana en `http://localhost:3000` (puertos configurables con `PROMETHEUS_PORT` y `GRAFANA_PORT`). Inicia sesión en Grafana con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD` (por defecto `admin` / `urbanpulse`, solo para desarrollo). Grafana carga los datasources Prometheus y Loki y los dashboards versionados de API, saturación, PostgreSQL, k6 y logs. Loki no publica ningún puerto: los logs se miran en el dashboard [UrbanPulse Logs](observability.md#dashboard-de-logs). El backend expone health, info y métricas en su puerto interno 8081 (configurable con `MANAGEMENT_SERVER_PORT`); Compose no publica ese puerto. En el primer inicio de la base, Compose crea el rol de monitorización (miembro de `pg_monitor`) y Flyway crea la extensión `pg_stat_statements` con la migración V9. Si la extensión no está disponible o no hay permiso, la migración continúa y las métricas de consultas no se publican. En Windows, cAdvisor requiere Docker Desktop con WSL2 y puede exponer métricas distintas a Linux. Consulta [observabilidad](observability.md) para las métricas, consultas, dashboards y pruebas de carga reproducibles.
 
@@ -92,17 +88,6 @@ export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
 export SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/dev-seed   # cuentas de desarrollo
 ./mvnw spring-boot:run
 ```
-
-Para ejecutar auditoría fuera de Docker, deja `db-audit` y `rabbitmq` activos y usa sus puertos locales:
-
-```bash
-docker compose up -d db-audit rabbitmq
-cd src/audit-service
-export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
-./mvnw spring-boot:run
-```
-
-Flyway aplica `src/audit-service/src/main/resources/db/migration/` con `AUDIT_MIGRATION_USER`; la aplicación usa `AUDIT_DB_USER`, también como rol destinatario de los permisos de las particiones. Su tabla mensual usa `occurred_at`, conserva una partición por defecto y crea el mes actual y los tres siguientes al arrancar y cada día. La cuenta de ejecución no puede actualizar ni borrar entradas ni crear tablas directamente.
 
 - Swagger UI del backend ejecutado fuera de Compose: `http://localhost:8080/swagger-ui.html`
 - Documento OpenAPI del backend ejecutado fuera de Compose: `http://localhost:8080/v3/api-docs`
@@ -117,7 +102,7 @@ La API REST permite registrarse e iniciar sesión, enviar reportes que crean una
 
 Un servicio registra un evento con `Outbox.recordEvent(tipo, incidencia, actor, payload)` dentro de la transacción del cambio; fuera de una transacción falla. El backend lo publica en `urbanpulse.events` en el segundo siguiente. Los tipos y sus campos están en [DD-001](design-docs/DD-001-segunda-fase.md#72-interfaces-y-contratos). Nunca llevan nombres, emails ni el texto de un reporte.
 
-RabbitMQ descarta los eventos que no recibe ninguna cola, y el backend lo avisa con `Events without a queue`. El servicio de contexto solo recibe `ReportSubmitted` y `ReportSplit`; los demás tipos no tienen consumidor. Para verlos sin un consumidor, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando se conecta el servicio de contexto o, sin él, cuando el backend publica el primer evento.
+RabbitMQ descarta los eventos que no recibe ninguna cola, y el backend lo avisa con `Events without a queue`. El servicio de auditoría recibe todos los tipos y el de contexto, solo `ReportSubmitted` y `ReportSplit`. Para ver los mensajes tal como se publican, abre `http://localhost:15672`, crea una cola y enlázala a `urbanpulse.events` con la clave `#`. El exchange aparece cuando se conecta uno de los dos servicios o, sin ellos, cuando el backend publica el primer evento.
 
 Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se publicó. Los consumidores descartan los repetidos por su `eventId`, así que basta con elegir el periodo:
 
@@ -125,6 +110,19 @@ Un evento se puede reenviar mientras se conserva su fila, 7 días desde que se p
 docker compose exec db psql -U urbanpulse -d urbanpulse -c \
   "UPDATE \"OutboxEvent\" SET \"published_at\" = NULL WHERE \"published_at\" >= '2027-01-02T10:00:00Z'"
 ```
+
+### Reprocesar los eventos fallidos de auditoría
+
+Un evento que falla cinco veces pasa a `audit.events.dlq` y deja un log `Event dead-lettered`. Ocurre con un evento defectuoso y también con cualquiera si `db-audit` pasa varios minutos caída. Cuando la causa esté resuelta, devuelve los mensajes a la cola con un *shovel*, que termina al mover los que había:
+
+```bash
+docker compose exec rabbitmq rabbitmqctl list_queues name messages   # cuántos hay en audit.events.dlq
+docker compose exec rabbitmq rabbitmq-plugins enable rabbitmq_shovel
+docker compose exec rabbitmq rabbitmqctl set_parameter shovel audit-dlq \
+  '{"src-protocol":"amqp091","src-uri":"amqp://","src-queue":"audit.events.dlq","src-delete-after":"queue-length","dest-protocol":"amqp091","dest-uri":"amqp://","dest-queue":"audit.events"}'
+```
+
+Repetirlo es seguro: un evento ya guardado no crea otra entrada, y cada entrada conserva el instante original del evento. Los que sigan siendo defectuosos vuelven a `audit.events.dlq` tras otros cinco intentos.
 
 ### Cargar incidencias sintéticas
 
@@ -193,6 +191,22 @@ SERVER_PORT=8090 MANAGEMENT_SERVER_PORT=8091 ./mvnw spring-boot:run
 Los puertos 8090 y 8091 evitan el choque con el backend y el panel. Swagger UI queda en `http://localhost:8090/swagger-ui.html`. Sin RabbitMQ funciona todo menos el cálculo de contextos nuevos.
 
 Usa un JDK 21 de Eclipse Temurin, como el de la imagen de Docker. El certificado del portal lo firma la FNMT, y algunos JDK, como el de Oracle, no incluyen esa autoridad: la recarga falla entonces con `SSLHandshakeException`.
+
+## Servicio de auditoría
+
+Docker Compose lo arranca con el resto. No publica su puerto: se usa a través de Nginx, con Swagger UI en `http://localhost:8081/swagger/audit/`, que acepta el token de un auditor o un administrador obtenido del backend. Las rutas están en la [arquitectura](architecture.md).
+
+Para ejecutarlo fuera de Docker con su base de datos y RabbitMQ en Docker:
+
+```bash
+docker compose stop audit   # si no, los dos se reparten los eventos de la cola
+docker compose up -d --wait db-audit rabbitmq
+cd src/audit-service
+export JWT_SECRET=dev-only-jwt-secret-change-me-in-any-deployment
+./mvnw spring-boot:run -Dspring-boot.run.arguments="--server.port=8092 --management.server.port=8093"
+```
+
+Flyway aplica las migraciones con `AUDIT_MIGRATION_USER`; la aplicación se conecta con `AUDIT_DB_USER`, que puede leer e insertar entradas, pero no cambiarlas, borrarlas ni crear tablas. Las particiones las crea una función de la base de datos que pertenece al usuario de las migraciones. Si un mes falla, queda un log `ERROR` con ese mes y los demás se crean igualmente.
 
 ## Aplicación móvil
 
@@ -291,6 +305,8 @@ cd src/backend
 Las pruebas arrancan la aplicación contra un contenedor `postgis/postgis` con Testcontainers, las del outbox además contra uno de RabbitMQ y las de los indicadores contra uno de Redis, así que solo necesitan Docker en marcha, no servicios locales. En las pruebas el publicador de eventos no se ejecuta solo: así no envían eventos al RabbitMQ de un Compose local. `src/backend/src/test/resources/config/application.yaml` les da su propio `JWT_SECRET` y activa las cuentas de desarrollo.
 
 Las pruebas del servicio de contexto se ejecutan igual desde `src/context-service`. Usan un PostGIS y un RabbitMQ de Testcontainers y un portal simulado, así que no necesitan red.
+
+Las del servicio de auditoría, desde `src/audit-service`, usan un PostgreSQL y un RabbitMQ de Testcontainers.
 
 La comprobación de planes del listado es optativa porque inserta un millón de incidencias sintéticas y crea índices; `./mvnw verify` la omite por defecto. Desde `src/backend`, ejecútala con:
 

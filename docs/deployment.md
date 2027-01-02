@@ -18,6 +18,7 @@ Cuando los demás PR de la entrega ya estén fusionados en `main`, abre una PR d
 - **Panel de gestión**: `src/management-panel/package.json`.
 - **Backend**: `src/backend/pom.xml`.
 - **Servicio de contexto**: `src/context-service/pom.xml`.
+- **Servicio de auditoría**: `src/audit-service/pom.xml`.
 
 Mantén también sincronizados `src/frontend/package-lock.json` y `src/management-panel/package-lock.json`. Desde `src/frontend` y `src/management-panel`, ejecuta `npm version 0.2.0 --no-git-tag-version` (sustituye `0.2.0` por la versión de la entrega); el comando actualiza `package.json` y su lockfile sin crear una etiqueta. Actualiza manualmente el campo `expo.version` de `src/frontend/app.json` y `<version>` de `src/backend/pom.xml` y `src/context-service/pom.xml` con la misma versión, sin el prefijo `v`.
 
@@ -54,11 +55,11 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Compose construye las imágenes del backend, contexto, auditoría y panel. Arranca PostgreSQL/PostGIS para incidencias y contexto y PostgreSQL independiente para auditoría. RabbitMQ conserva los datos en un volumen; Redis no persiste y limita la memoria a 128 MB con `allkeys-lru`. Las bases tienen healthchecks y límites. Backend espera a su base; contexto espera a `db-context`; auditoría espera a `db-audit` y RabbitMQ. Backend y contexto funcionan sin RabbitMQ: los eventos esperan en el outbox o la cola. Si el log muestra `Events without a queue`, se pueden reenviar durante los siete días de retención. Redis es opcional: el backend calcula los indicadores si no está disponible. Contexto necesita salida HTTPS a `datosabiertos.malaga.eu`; si no la tiene, arranca e intenta recargar cada noche. `context`, `audit` y las bases tienen límites de memoria. El panel se sirve con Nginx en `http://localhost:8081`, que enruta `/api/context/`, `/api/audit/` y el resto de `/api/` a sus servicios. Si un servicio no está disponible, su ruta devuelve 503 en formato `ApiErrorResponse`. Las URLs upstream se configuran con `BACKEND_URL`, `CONTEXT_URL` y `AUDIT_URL`.
+Compose construye las imágenes del backend, de los servicios de contexto y auditoría y del panel, y arranca dos PostgreSQL con PostGIS (`postgis/postgis`), el del backend (`db`) y el del servicio de contexto (`db-context`), y un PostgreSQL para el de auditoría (`db-audit`). También arranca RabbitMQ y Redis: RabbitMQ conserva sus datos en un volumen con nombre; Redis no persiste datos, limita su memoria a 128 MB y usa `allkeys-lru`. Ambos tienen healthchecks y límites de memoria. El backend espera a que la base de datos esté lista antes de arrancar, pero no a RabbitMQ: si está caído, el backend funciona y los eventos esperan en la base de datos hasta que vuelve. Tampoco espera a Redis: si está caído, el backend sigue `healthy` y calcula los indicadores del dashboard en cada petición, y vuelve a usar la caché solo, en menos de medio minuto. Si los logs muestran `Events without a queue`, ninguna cola recibió esos eventos; se pueden [reenviar](development.md#eventos-y-rabbitmq) durante 7 días. El servicio de contexto funciona igual: espera a su base de datos, pero no a RabbitMQ, y los eventos lo esperan en la cola. Necesita salida HTTPS a `datosabiertos.malaga.eu` para cargar los datos abiertos; sin ella arranca y lo intenta de nuevo cada noche. El de auditoría espera a `db-audit`, pero no a RabbitMQ: sin él se puede consultar el registro, y los eventos lo esperan en la cola. Los que agotan sus intentos se pueden [reprocesar](development.md#reprocesar-los-eventos-fallidos-de-auditoría). `context` y `audit` tienen un límite de memoria de 768 MB cada uno, y `db-context` y `db-audit`, de 512 MB. El panel se compila en una etapa Node y se sirve con Nginx en `http://localhost:8081`. Nginx es el único puerto publicado a la red: sirve React y enruta `/api/context/` al servicio de contexto, `/api/audit/` al servicio de auditoría y el resto de `/api/` al backend. Si falta un servicio, sus rutas devuelven 503 en formato `ApiErrorResponse` y el resto sigue funcionando. Las URLs upstream se configuran con `BACKEND_URL`, `CONTEXT_URL` y `AUDIT_URL`, que por defecto usan los nombres de servicio de Compose.
 
-El backend, PostgreSQL, `db-context` y `db-audit` publican puertos solo en `127.0.0.1`; `context` y `audit` se acceden a través de Nginx. RabbitMQ (AMQP y gestión) y Redis también quedan limitados a `127.0.0.1`. Prometheus y Grafana quedan en loopback con `observability`.
+El backend, PostgreSQL y las bases de datos de contexto y auditoría publican sus puertos en `127.0.0.1` para desarrollo local; los servicios de contexto y auditoría solo son accesibles a través de Nginx. RabbitMQ (AMQP y gestión) y Redis también quedan limitados a `127.0.0.1` mediante `RABBITMQ_PORT`, `RABBITMQ_MANAGEMENT_PORT` y `REDIS_PORT`. Prometheus y Grafana también quedan limitados a `127.0.0.1` al activar el perfil `observability`. Desde otro dispositivo de la red se accede al panel y a la API por la IP del equipo que ejecuta Compose y el puerto de Nginx.
 
-Compose comprueba la disponibilidad del backend y del servicio de contexto con `GET /actuator/health` en su puerto de gestión interno (8081; el del backend se puede cambiar); este puerto no se publica al host. Para ejecutar Prometheus, Loki, Alloy y Grafana junto al resto de servicios, usa `docker compose --profile observability up -d --build --wait`. Prometheus se publica en `http://localhost:9090` y Grafana en `http://localhost:3000` por defecto, solo en el equipo local; Loki no publica ningún puerto. Grafana provisiona los datasources de Prometheus y Loki y los dashboards de API, saturación, PostgreSQL, k6 y logs. El acceso anónimo está desactivado; las credenciales locales predeterminadas son `admin` / `urbanpulse`, configurables con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD`. Cambia la contraseña predeterminada fuera del entorno de desarrollo. Grafana solo aplica `GF_SECURITY_ADMIN_PASSWORD` al crear la base de datos del volumen `grafana_data`; cambiar `.env` después no cambia la contraseña guardada. Para restablecerla en una instancia existente, ejecuta `docker compose exec grafana grafana cli admin reset-admin-password '<nueva-contraseña>'`. Los puertos se pueden cambiar con `MANAGEMENT_SERVER_PORT`, `PROMETHEUS_PORT` y `GRAFANA_PORT` en `.env`. Prometheus scrapea el endpoint interno de RabbitMQ en el puerto 15692. Consulta [observabilidad](observability.md) para las métricas y los dashboards.
+Compose comprueba la disponibilidad del backend y de los servicios de contexto y auditoría con `GET /actuator/health` en su puerto de gestión interno (8081; el del backend se puede cambiar); este puerto no se publica al host. Para ejecutar Prometheus, Loki, Alloy y Grafana junto al resto de servicios, usa `docker compose --profile observability up -d --build --wait`. Prometheus se publica en `http://localhost:9090` y Grafana en `http://localhost:3000` por defecto, solo en el equipo local; Loki no publica ningún puerto. Grafana provisiona los datasources de Prometheus y Loki y los dashboards de API, saturación, PostgreSQL, k6 y logs. El acceso anónimo está desactivado; las credenciales locales predeterminadas son `admin` / `urbanpulse`, configurables con `GRAFANA_ADMIN_USER` y `GRAFANA_ADMIN_PASSWORD`. Cambia la contraseña predeterminada fuera del entorno de desarrollo. Grafana solo aplica `GF_SECURITY_ADMIN_PASSWORD` al crear la base de datos del volumen `grafana_data`; cambiar `.env` después no cambia la contraseña guardada. Para restablecerla en una instancia existente, ejecuta `docker compose exec grafana grafana cli admin reset-admin-password '<nueva-contraseña>'`. Los puertos se pueden cambiar con `MANAGEMENT_SERVER_PORT`, `PROMETHEUS_PORT` y `GRAFANA_PORT` en `.env`. Prometheus scrapea el endpoint interno de RabbitMQ en el puerto 15692. Consulta [observabilidad](observability.md) para las métricas y los dashboards.
 
 Las migraciones V7 y V8 del listado de incidencias requieren una ventana de mantenimiento en bases de datos con información. V7 añade columnas generadas almacenadas y PostgreSQL puede reescribir toda la tabla `Incident`; V8 crea los índices de paginación. Detén las instancias del backend que aceptan escrituras mientras se aplican ambas migraciones y vuelve a iniciarlas cuando Flyway termine. La duración depende del tamaño de la tabla y del almacenamiento. V10 sustituye el índice espacial y bloquea las escrituras en `Incident` mientras lo construye: alrededor de un segundo con un millón de incidencias. V11 cambia los identificadores a UUID y **vacía las tablas `User`, `Incident`, `Attachment` y `StatusChange`**, sin conservar sus datos ([ADR-0024](adr/0024-uuidv7-como-identificador-de-entidades.md)). En local, `docker compose down -v` lo deja todo limpio.
 
@@ -85,11 +86,11 @@ Este procedimiento describe la demostración de la issue [#211](https://github.c
 
 La referencia de la demostración es una instancia EC2 `t3.small` Ubuntu Server LTS x86-64 en `eu-north-1`, con 2 vCPU, 2 GiB de memoria y disco raíz gp3 de 20 GiB. Es una sola máquina, sin alta disponibilidad. El gasto depende del plan, el tiempo encendida, la dirección IPv4 pública y el almacenamiento. Antes de crear recursos, revisa los precios vigentes y configura una alerta de presupuesto; la alerta no detiene recursos. Al terminar, comprueba Billing y elimina los recursos que ya no uses.
 
-El backend, contexto, auditoría y panel se construyen fuera de EC2 para `linux/amd64`, se etiquetan con el commit desplegado y se cargan desde un archivo local. `compose.aws.yaml` desactiva `build` y las descargas de las cuatro imágenes de aplicación. Docker Compose descarga PostgreSQL y PostGIS si aún no están en EC2. El stack expone solo Nginx en 80/443; las bases de datos y servicios quedan en la red privada de Compose.
+El backend, los servicios de contexto y auditoría y el panel se construyen fuera de EC2 para `linux/amd64`, se etiquetan con el commit desplegado y se cargan desde un archivo local. `compose.aws.yaml` desactiva `build` y las descargas de estas cuatro imágenes. Docker Compose descarga PostGIS y PostgreSQL si aún no están en EC2. El stack expone solo Nginx en 80/443; las bases de datos, el backend y los servicios de contexto y auditoría quedan en la red privada de Compose.
 
-La configuración consta de `docker-compose.yml`, `deploy/aws/compose.aws.yaml`, el inicializador `deploy/postgres/audit-users.sh`, la plantilla `deploy/aws/nginx-https.conf.template`, los dos hooks `deploy/aws/certbot-*.sh` y `observability/postgres/monitor-role.sh`. Copia todos esos archivos conservando sus rutas relativas antes de arrancar Compose. Si falta un archivo montado, Docker puede crear un directorio en su lugar y el servicio no arrancará correctamente.
+La configuración consta de `docker-compose.yml`, `deploy/aws/compose.aws.yaml`, la plantilla `deploy/aws/nginx-https.conf.template`, los dos hooks `deploy/aws/certbot-*.sh`, `observability/postgres/monitor-role.sh` y `deploy/postgres/audit-users.sh`. Copia todos esos archivos conservando sus rutas relativas antes de arrancar Compose. Si falta un archivo montado, Docker puede crear un directorio en su lugar y el servicio no arrancará correctamente.
 
-La medición local anterior de backend, panel y base principal fue de unos **564 MiB**; RabbitMQ añadió unos **140 MiB** y Redis entre **6 y 32 MiB**. En una medición del stack con contexto, el total sin auditoría fue de unos **1.070 MiB**; contexto usó 277 MiB y `db-context`, unos 75 MiB. Compose limita `audit` a 768 MiB y `db-audit` a 512 MiB; son topes, no memoria observada. La instancia de referencia tiene 2 GiB. Hay que medir el conjunto completo antes de sacar conclusiones de capacidad; esta demo no sustituye pruebas de rendimiento.
+Recién arrancado en local, el stack sin auditoría usa unos **1.070 MiB**: el backend, 494; el servicio de contexto, 277; RabbitMQ, 121; cada base de datos, unos 75; Redis, 12; y el panel, 10. `audit` y `db-audit` pueden usar hasta 768 y 512 MiB más; son límites, no consumo medido. La instancia de referencia tiene 2 GiB: mide el conjunto antes de desplegarlo. Esta medición no representa una carga real en AWS ni demuestra capacidad de producción; esta demo no sustituye las pruebas de rendimiento del proyecto.
 
 ### Actualizar las imágenes desplegadas
 
@@ -114,10 +115,10 @@ Desde la raíz del repositorio, en PowerShell:
 ```powershell
 $ImageTag = (git rev-parse --short=12 HEAD).Trim()
 docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-backend:$ImageTag" .\src\backend
-docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-audit:$ImageTag" .\src\audit-service
 docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-context:$ImageTag" .\src\context-service
+docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-audit:$ImageTag" .\src\audit-service
 docker buildx build --platform linux/amd64 --load -t "urbanpulse-incident-manager-panel:$ImageTag" .\src\management-panel
-docker save -o ".\urbanpulse-$ImageTag-images.tar" "urbanpulse-incident-manager-backend:$ImageTag" "urbanpulse-incident-manager-audit:$ImageTag" "urbanpulse-incident-manager-context:$ImageTag" "urbanpulse-incident-manager-panel:$ImageTag"
+docker save -o ".\urbanpulse-$ImageTag-images.tar" "urbanpulse-incident-manager-backend:$ImageTag" "urbanpulse-incident-manager-context:$ImageTag" "urbanpulse-incident-manager-audit:$ImageTag" "urbanpulse-incident-manager-panel:$ImageTag"
 scp -i "<ruta-a-la-clave.pem>" ".\urbanpulse-$ImageTag-images.tar" ubuntu@<ELASTIC_IP>:~/urbanpulse/
 ```
 
@@ -130,15 +131,15 @@ cd ~/urbanpulse
 docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml exec -T db sh -lc 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > ~/urbanpulse/pre-v11-backup.sql
 chmod 600 ~/urbanpulse/pre-v11-backup.sql
 docker load -i ~/urbanpulse/urbanpulse-<COMMIT>-images.tar
-docker image inspect urbanpulse-incident-manager-backend:<COMMIT> urbanpulse-incident-manager-audit:<COMMIT> urbanpulse-incident-manager-context:<COMMIT> urbanpulse-incident-manager-panel:<COMMIT> --format '{{.RepoTags}} {{.Id}}'
+docker image inspect urbanpulse-incident-manager-backend:<COMMIT> urbanpulse-incident-manager-context:<COMMIT> urbanpulse-incident-manager-audit:<COMMIT> urbanpulse-incident-manager-panel:<COMMIT> --format '{{.RepoTags}} {{.Id}}'
 ```
 
-Recrea auditoría, contexto, sus bases, backend y panel; cada servicio aplica sus migraciones al arrancar:
+Recrea backend, servicios de contexto y auditoría y panel; el backend aplicará V11 y las migraciones posteriores:
 
 ```bash
-docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --force-recreate --wait db-audit audit db-context context backend panel
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --force-recreate --wait backend context audit panel
 docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps
-docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml logs --tail=100 audit context backend panel
+docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml logs --tail=100 backend context audit panel
 ```
 
 Cuando `backend` esté healthy, vuelve a crear el operador con el SQL UUIDv7 de la sección siguiente y registra de nuevo datos sintéticos. Después verifica login, API, HTTPS y las publicaciones de puertos. Borra el archivo `.tar` después de cargarlo; conserva o elimina el respaldo SQL según la política de la demo.
@@ -170,19 +171,19 @@ Variables que necesita el Compose de AWS:
 | `POSTGRES_PASSWORD` | Contraseña aleatoria exclusiva para esta base |
 | `POSTGRES_MONITOR_USER` | Usuario de monitorización creado por el init script de PostgreSQL |
 | `POSTGRES_MONITOR_PASSWORD` | Contraseña aleatoria exclusiva para el usuario de monitorización |
-| `AUDIT_POSTGRES_DB` | Base aislada de auditoría |
-| `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway del servicio de auditoría |
-| `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría, limitada a leer e insertar |
 | `CONTEXT_DB_NAME` | Nombre de la base de datos del servicio de contexto |
 | `CONTEXT_DB_USER` | Usuario de esa base de datos |
 | `CONTEXT_DB_PASSWORD` | Contraseña aleatoria exclusiva para esa base de datos |
+| `AUDIT_POSTGRES_DB` | Base aislada de auditoría |
+| `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway del servicio de auditoría |
+| `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría, limitada a leer e insertar |
 | `RABBITMQ_USER` | Usuario de RabbitMQ |
 | `RABBITMQ_PASSWORD` | Contraseña aleatoria exclusiva para RabbitMQ |
 | `REDIS_PASSWORD` | Contraseña aleatoria exclusiva para Redis |
 | `JWT_SECRET` | Secreto aleatorio de al menos 32 bytes para firmar tokens |
 | `CLOUDINARY_URL` | Credencial secreta `cloudinary://<api_key>:<api_secret>@<cloud_name>` |
 | `PUBLIC_HOSTNAME` | Hostname DNS público, por ejemplo `urbanpulse.example.com` |
-| `AWS_IMAGE_TAG` | SHA corto del commit usado para construir las imágenes de backend, contexto, auditoría y panel |
+| `AWS_IMAGE_TAG` | SHA corto del commit usado para construir las cuatro imágenes |
 | `MANAGEMENT_PANEL_ORIGIN` | `https://<PUBLIC_HOSTNAME>` |
 | `BACKEND_URL` | `http://backend:8080` |
 | `CONTEXT_URL` | `http://context:8080` |
@@ -273,7 +274,7 @@ Ejecuta el comando por separado para `POSTGRES_PASSWORD`, `POSTGRES_MONITOR_PASS
    cd ~/urbanpulse
    sudo systemctl enable --now docker
    docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml config --quiet
-docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml pull db db-audit db-context
+   docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml pull db db-context db-audit
    docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml up -d --no-build --wait
    docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yaml ps
    ```
@@ -348,13 +349,13 @@ Compose lee las variables del fichero `.env` de la raíz:
 | `POSTGRES_DB` | Nombre de la base de datos | `urbanpulse` |
 | `POSTGRES_USER` | Usuario de la base de datos | `urbanpulse` |
 | `POSTGRES_PASSWORD` | Contraseña de la base de datos | `urbanpulse` |
+| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Nombre, usuario y contraseña de la base de datos del servicio de contexto | `urbanpulse_context` |
+| `CONTEXT_DB_PORT` | Puerto local (`127.0.0.1`) en el que se publica la base de datos de contexto | `5434` |
 | `AUDIT_POSTGRES_DB` | Nombre de la base aislada de auditoría | `urbanaudit` |
 | `AUDIT_MIGRATION_USER` / `AUDIT_MIGRATION_PASSWORD` | Cuenta de Flyway y dueña de la función de particiones | `audit_migrator` / `audit_migrator_dev` |
 | `AUDIT_DB_USER` / `AUDIT_DB_PASSWORD` | Cuenta de ejecución de auditoría con permisos de lectura e inserción | `audit_service` / `audit_service_dev` |
 | `AUDIT_DB_PORT_HOST` | Puerto local de la base de auditoría | `5433` |
-| `CONTEXT_DB_NAME`, `CONTEXT_DB_USER`, `CONTEXT_DB_PASSWORD` | Nombre, usuario y contraseña de la base del servicio de contexto | Valores de desarrollo en `.env.example` |
-| `CONTEXT_DB_PORT` | Puerto local (`127.0.0.1`) de la base de contexto | `5434` |
-| `CONTEXT_RADIUS_METERS`, `CONTEXT_RETRY_DELAY` | Radio de contexto y espera entre intentos de evento; consulta [development.md](development.md) | `500`, `30s` |
+| `CONTEXT_RADIUS_METERS`, `CONTEXT_RETRY_DELAY` | Radio de los elementos cercanos y espera entre intentos de un evento que falla; están en [development.md](development.md) | `500`, `30s` |
 | `DB_PORT` | Puerto local (`127.0.0.1`) en el que se publica PostgreSQL | `5432` |
 | `SERVER_PORT` | Puerto local (`127.0.0.1`) en el que se publica el backend | `8080` |
 | `MANAGEMENT_SERVER_PORT` | Puerto de gestión del backend dentro del contenedor; no se publica | `8081` |
@@ -381,16 +382,16 @@ El fichero `.env` no se versiona. Los valores por defecto solo sirven para el en
 
 ## Comprobaciones tras el despliegue
 
-- [ ] `docker compose ps` muestra `db`, `db-context`, `db-audit`, `rabbitmq`, `redis`, `backend`, `context`, `audit` y `panel` saludables.
-- [ ] El panel carga en `http://localhost:8081` y permite iniciar sesión y consultar la API.
-- [ ] Los healthchecks del backend, contexto y auditoría responden en sus puertos de gestión internos.
-- [ ] `docker compose logs context` muestra una recarga correcta por conjunto de datos.
-- [ ] Prometheus muestra `backend`, `context`, `audit` y RabbitMQ en `UP` en `/targets`.
-- [ ] Grafana carga en `http://localhost:3000`, solicita autenticación y muestra los dashboards provisionados.
-- [ ] En Grafana Explore, Loki devuelve líneas de backend, contexto y auditoría.
-- [ ] Swagger UI de incidencias, contexto y auditoría carga bajo `/swagger/incidents/`, `/swagger/context/` y `/swagger/audit/`.
+- [ ] `docker compose ps` muestra `db`, `db-context`, `db-audit`, `rabbitmq`, `redis`, `backend`, `context` y `audit` como `healthy`, y `panel` en marcha.
+- [ ] El panel carga en `http://localhost:8081` y puede iniciar sesión y consultar la API.
+- [ ] El healthcheck de Compose consulta `/actuator/health` en el puerto de gestión del backend y de los servicios de contexto y auditoría.
+- [ ] `docker compose logs context` muestra un `Dataset refreshed` por conjunto de datos.
+- [ ] Si se activa el perfil `observability`, Prometheus carga en `http://localhost:9090` y sus objetivos del backend y de los servicios de contexto y auditoría aparecen `UP` en `/targets`.
+- [ ] Grafana carga en `http://localhost:3000`, solicita autenticación y muestra los cinco dashboards provisionados.
+- [ ] En Grafana Explore, la fuente Loki devuelve líneas con `{service="backend"}`.
+- [ ] Las Swagger UI de incidencias, contexto y auditoría cargan en `http://localhost:8081/swagger/incidents/`, `http://localhost:8081/swagger/context/` y `http://localhost:8081/swagger/audit/`.
 - [ ] `docker compose logs panel` muestra los logs de acceso de Nginx en JSON.
-- [ ] No hay errores en `docker compose logs backend context`.
+- [ ] No hay errores en `docker compose logs backend context audit`.
 
 ## Integración continua
 
@@ -398,6 +399,7 @@ Los workflows de GitHub Actions se ejecutan en los pull requests dirigidos a `ma
 
 - `.github/workflows/backend-ci.yml` prepara Java 21 y lanza `./mvnw verify` en `src/backend`, que compila el backend y ejecuta sus pruebas contra PostgreSQL con PostGIS mediante Testcontainers.
 - `.github/workflows/context-service-ci.yml` hace lo mismo en `src/context-service`, solo si el pull request lo toca.
+- `.github/workflows/audit-service-ci.yml`, igual en `src/audit-service`.
 - `.github/workflows/management-panel-ci.yml` instala las dependencias del panel con `npm ci` y ejecuta `npm run build`.
 - `.github/workflows/mobile-app-ci.yml` instala las dependencias de la aplicación móvil con `npm ci` y ejecuta `npm run lint` y `npm test -- --runInBand`.
 
