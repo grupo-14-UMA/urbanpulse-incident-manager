@@ -191,6 +191,52 @@ describe('mobile API client', () => {
 		}));
 	});
 
+  test('sends the status and priority filters of the map only when they are set', async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => '{"incidents":[],"truncated":true}',
+    });
+    const { getIncidentsWithinBounds } = require('./api');
+    const bounds = { west: -4.8, south: 36.6, east: -4.4, north: 37.4 };
+    const mapUrl = apiUrl + '/api/incidents/map?west=-4.8&south=36.6&east=-4.4&north=37.4';
+
+    await expect(getIncidentsWithinBounds(bounds)).resolves.toEqual({ incidents: [], truncated: true });
+    expect(global.fetch).toHaveBeenLastCalledWith(mapUrl, expect.any(Object));
+
+    await getIncidentsWithinBounds(bounds, { status: 'IN_PROGRESS', priority: 'HIGH' });
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      mapUrl + '&status=IN_PROGRESS&priority=HIGH',
+      expect.any(Object),
+    );
+  });
+
+  test('loads the dashboard indicators with and without filters', async () => {
+    const indicators = { byStatus: [], resolvedInPeriod: 4, avgResolutionHours: 9.5, byCategory: [] };
+    global.fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(indicators),
+    });
+    const { getDashboardIndicators } = require('./api');
+
+    await expect(getDashboardIndicators()).resolves.toEqual(indicators);
+    expect(global.fetch).toHaveBeenLastCalledWith(apiUrl + '/api/dashboard/indicators', expect.any(Object));
+
+    await getDashboardIndicators({ priority: 'HIGH', createdAfter: '2026-12-01T00:00:00.000Z' });
+    expect(global.fetch).toHaveBeenLastCalledWith(
+      apiUrl + '/api/dashboard/indicators?priority=HIGH&createdAfter=2026-12-01T00%3A00%3A00.000Z',
+      expect.any(Object),
+    );
+  });
+
+  test('rejects dashboard indicators without the expected figures', async () => {
+    global.fetch.mockResolvedValueOnce({ ok: true, status: 200, text: async () => '{"byStatus":[]}' });
+    const { getDashboardIndicators } = require('./api');
+
+    await expect(getDashboardIndicators()).rejects.toMatchObject({ kind: 'unexpected' });
+  });
+
   test('exposes the backend error body for a non-success response', async () => {
     global.fetch.mockResolvedValueOnce({
       ok: false,
