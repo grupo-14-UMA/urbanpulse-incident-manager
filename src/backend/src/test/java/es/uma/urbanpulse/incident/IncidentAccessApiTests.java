@@ -25,6 +25,7 @@ import es.uma.urbanpulse.PostgisContainerConfiguration;
 import es.uma.urbanpulse.auth.AuthResponse;
 import es.uma.urbanpulse.incident.api.IncidentMapResponse;
 import es.uma.urbanpulse.incident.api.IncidentResponse;
+import es.uma.urbanpulse.report.api.ReportResponse;
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
@@ -52,21 +53,21 @@ class IncidentAccessApiTests {
 	void newIncidentIsLinkedToTheCitizenWhoReportedIt() {
 		AuthResponse citizen = newCitizen(this.client);
 
-		IncidentResponse created = this.client.post()
-			.uri("/api/incidents")
+		ReportResponse created = this.client.post()
+			.uri("/api/reports")
 			.header("Authorization", bearer(citizen))
 			.body(NEW_INCIDENT)
 			.exchange()
 			.expectStatus()
 			.isCreated()
-			.expectBody(IncidentResponse.class)
+			.expectBody(ReportResponse.class)
 			.returnResult()
 			.getResponseBody();
 
 		assertThat(created).isNotNull();
 		// The API never exposes who sent a report, so read it from the table.
 		UUID reporterId = this.jdbcTemplate.queryForObject(
-				"SELECT reporter_id FROM \"Report\" WHERE incident_id = ?", UUID.class, created.id());
+				"SELECT reporter_id FROM \"Report\" WHERE id = ?", UUID.class, created.id());
 		assertThat(reporterId).isEqualTo(citizen.user().id());
 	}
 
@@ -74,7 +75,7 @@ class IncidentAccessApiTests {
 	void incidentResponsesDoNotExposeTheReporter() {
 		AuthResponse citizen = newCitizen(this.client);
 		String location = this.client.post()
-			.uri("/api/incidents")
+			.uri("/api/reports")
 			.header("Authorization", bearer(citizen))
 			.body(NEW_INCIDENT)
 			.exchange()
@@ -103,7 +104,7 @@ class IncidentAccessApiTests {
 	void staffCannotRegisterIncidents() {
 		for (String staff : new String[] { OPERATOR_EMAIL, TECHNICIAN_EMAIL }) {
 			this.client.post()
-				.uri("/api/incidents")
+				.uri("/api/reports")
 				.header("Authorization", bearer(login(this.client, staff)))
 				.body(NEW_INCIDENT)
 				.exchange()
@@ -188,8 +189,8 @@ class IncidentAccessApiTests {
 	}
 
 	private IncidentResponse createIncident(AuthResponse citizen, String title) {
-		return this.client.post()
-			.uri("/api/incidents")
+		ReportResponse report = this.client.post()
+			.uri("/api/reports")
 			.header("Authorization", bearer(citizen))
 			.body(Map.of(
 					"title", title,
@@ -199,9 +200,12 @@ class IncidentAccessApiTests {
 			.exchange()
 			.expectStatus()
 			.isCreated()
-			.expectBody(IncidentResponse.class)
+			.expectBody(ReportResponse.class)
 			.returnResult()
 			.getResponseBody();
+		return this.client.get().uri("/api/incidents/{id}", report.incidentId())
+			.header("Authorization", bearer(citizen)).exchange().expectStatus().isOk()
+			.expectBody(IncidentResponse.class).returnResult().getResponseBody();
 	}
 
 }

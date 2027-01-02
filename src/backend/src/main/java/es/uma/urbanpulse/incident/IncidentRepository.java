@@ -188,8 +188,9 @@ public interface IncidentRepository extends JpaRepository<Incident, UUID>, JpaSp
 	 */
 	@Query(value = """
 			SELECT nearby.*, category."id" AS "categoryId", category."name" AS "categoryName",
-				EXISTS (SELECT 1 FROM "Report" own
-					WHERE own."reporter_id" = :callerId AND own."incident_id" = nearby."id") AS "reportedByMe"
+				(SELECT own."id" FROM "Report" own
+					WHERE own."reporter_id" = :callerId AND own."incident_id" = nearby."id"
+					ORDER BY own."created_at" DESC, own."id" DESC LIMIT 1) AS "ownReportId"
 			FROM (
 				SELECT incident."id" AS "id",
 					incident."title" AS "title",

@@ -144,14 +144,22 @@ export function removePhotoAt(photos, index) {
   return photos.filter((_, currentIndex) => currentIndex !== index);
 }
 
-export async function submitIncidentWithPhotos({
-  createdIncident = null,
-  incidentDraft,
+export function createReportId(now = Date.now(), random = Math.random) {
+  const timestamp = Math.max(0, Math.floor(now)).toString(16).padStart(12, '0').slice(-12);
+  const bits = () => Math.floor(random() * 0x100000000).toString(16).padStart(8, '0');
+  const entropy = bits() + bits() + bits();
+  const variant = (8 + (parseInt(entropy[4], 16) % 4)).toString(16);
+  return `${timestamp.slice(0, 8)}-${timestamp.slice(8)}-7${entropy.slice(1, 4)}-${variant}${entropy.slice(5, 8)}-${entropy.slice(8, 20)}`;
+}
+
+export async function submitReportWithPhotos({
+  submittedReport = null,
+  reportDraft,
   photos = [],
-  createIncidentFn,
+  submitReportFn,
   uploadPhotoFn,
 }) {
-  const incident = createdIncident ?? (await createIncidentFn(incidentDraft));
+  const report = submittedReport ?? (await submitReportFn(reportDraft));
   const nextPhotos = photos.map((photo) => ({ ...photo, error: null }));
 
   for (let index = 0; index < nextPhotos.length; index += 1) {
@@ -160,7 +168,7 @@ export async function submitIncidentWithPhotos({
       continue;
     }
     try {
-      await uploadPhotoFn(incident.id, current);
+      await uploadPhotoFn(report.id, current);
       nextPhotos[index] = {
         ...current,
         uploaded: true,
@@ -175,7 +183,7 @@ export async function submitIncidentWithPhotos({
       };
       return {
         ok: false,
-        incident,
+        report,
         photos: nextPhotos,
         errorMessage,
       };
@@ -184,7 +192,7 @@ export async function submitIncidentWithPhotos({
 
   return {
     ok: true,
-    incident,
+    report,
     photos: nextPhotos,
   };
 }

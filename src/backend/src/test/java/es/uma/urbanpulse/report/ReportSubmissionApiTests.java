@@ -193,11 +193,11 @@ class ReportSubmissionApiTests {
 		this.reports.submit(this.ana, report).expectStatus().isCreated();
 
 		report.put("description", "ñ".repeat(1001));
-		for (String uri : List.of("/api/reports", "/api/incidents")) {
-			this.client.post().uri(uri).header("Authorization", bearer(this.ana)).body(report).exchange()
-				.expectStatus().isBadRequest().expectBody().jsonPath("$.errors.description")
-				.isEqualTo("La descripción no puede superar los 1000 caracteres.");
-		}
+		this.client.post().uri("/api/reports").header("Authorization", bearer(this.ana)).body(report).exchange()
+			.expectStatus().isBadRequest().expectBody().jsonPath("$.errors.description")
+			.isEqualTo("La descripción no puede superar los 1000 caracteres.");
+		this.client.post().uri("/api/incidents").header("Authorization", bearer(this.ana)).body(report).exchange()
+			.expectStatus().isEqualTo(405);
 	}
 
 	@Test

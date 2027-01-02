@@ -28,7 +28,6 @@ import es.uma.urbanpulse.report.Report;
 import es.uma.urbanpulse.report.ReportRepository;
 import es.uma.urbanpulse.incident.api.AssignIncidentRequest;
 import es.uma.urbanpulse.incident.api.AssignedIncidentPageResponse;
-import es.uma.urbanpulse.incident.api.CitizenIncidentPageResponse;
 import es.uma.urbanpulse.incident.api.ChangePriorityRequest;
 import es.uma.urbanpulse.incident.api.IncidentAccessDeniedException;
 import es.uma.urbanpulse.incident.api.IncidentBounds;
@@ -58,7 +57,6 @@ public class IncidentService {
 	private static final Logger log = LoggerFactory.getLogger(IncidentService.class);
 	private static final int MAP_RESULT_LIMIT = 500;
 	static final int MAX_ASSIGNED_PAGE_SIZE = 50;
-	static final int MAX_MINE_PAGE_SIZE = 50;
 	private static final int DETAIL_REPORT_PHOTOS = 3;
 
 	/** Around the point of a report: to look for incidents to join, and to accept joining one. */
@@ -121,7 +119,8 @@ public class IncidentService {
 						incident.getReportCount(),
 						roundCoordinate(incident.getLatitude()),
 						roundCoordinate(incident.getLongitude()),
-						incident.getReportedByMe()))
+						incident.getOwnReportId() != null,
+						incident.getOwnReportId()))
 				.toList();
 	}
 
@@ -257,24 +256,6 @@ public class IncidentService {
 				caller.userId(), IncidentStatus.ACTIVE, PageRequest.of(page, boundedSize));
 		List<IncidentResponse> incidents = loaded.map(incident -> toResponse(incident, caller)).getContent();
 		return new AssignedIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
-	}
-
-	/** One bounded page of the incidents of the reports of the citizen, newest first, every status included. */
-	@Transactional(readOnly = true)
-	public CitizenIncidentPageResponse findMine(TokenSubject caller, int page, int size) {
-		if (caller.role() != Role.CITIZEN) {
-			throw new IncidentAccessDeniedException();
-		}
-		int boundedSize = Math.min(size, MAX_MINE_PAGE_SIZE);
-		Pageable request = PageRequest.of(page, boundedSize);
-		if (request.getOffset() > Integer.MAX_VALUE) {
-			throw new InvalidIncidentRequestException("page", "La página solicitada está fuera del intervalo permitido.");
-		}
-		Slice<Report> loaded = reportRepository.findByReporter_IdOrderByCreatedAtDescIdDesc(caller.userId(), request);
-		List<IncidentResponse> incidents = loaded
-				.map(report -> toResponse(report.getIncident(), caller, report.getDescription(), List.of()))
-				.getContent();
-		return new CitizenIncidentPageResponse(incidents, page, boundedSize, loaded.hasNext());
 	}
 
 	/** REPORTED to VALIDATED, setting the priority in the same step when given. */

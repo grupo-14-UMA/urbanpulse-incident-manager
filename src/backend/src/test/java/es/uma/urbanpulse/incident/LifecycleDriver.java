@@ -38,18 +38,18 @@ final class LifecycleDriver {
 
 	/** Reports an incident as the citizen: it is REPORTED. */
 	UUID report() {
-		IncidentResponse created = this.client.post()
-			.uri("/api/incidents")
+		es.uma.urbanpulse.report.api.ReportResponse created = this.client.post()
+			.uri("/api/reports")
 			.header("Authorization", bearer(this.citizen))
 			.body(NEW_INCIDENT)
 			.exchange()
 			.expectStatus()
 			.isCreated()
-			.expectBody(IncidentResponse.class)
+			.expectBody(es.uma.urbanpulse.report.api.ReportResponse.class)
 			.returnResult()
 			.getResponseBody();
 		assertThat(created).isNotNull();
-		return created.id();
+		return created.incidentId();
 	}
 
 	UUID validated() {

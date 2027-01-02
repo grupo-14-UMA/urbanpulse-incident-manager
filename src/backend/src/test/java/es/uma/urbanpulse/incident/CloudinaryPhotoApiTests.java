@@ -41,7 +41,6 @@ import com.zaxxer.hikari.HikariDataSource;
 import es.uma.urbanpulse.LogLines;
 import es.uma.urbanpulse.PostgisContainerConfiguration;
 import es.uma.urbanpulse.auth.AuthResponse;
-import es.uma.urbanpulse.incident.api.IncidentResponse;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -82,6 +81,7 @@ class CloudinaryPhotoApiTests {
 
 	private AuthResponse citizen;
 	private UUID incidentId;
+	private UUID reportId;
 
 	@DynamicPropertySource
 	static void cloudinary(DynamicPropertyRegistry registry) {
@@ -99,12 +99,14 @@ class CloudinaryPhotoApiTests {
 		breaker().reset();
 		this.jdbc.update("DELETE FROM \"UnconfirmedPhoto\"");
 		this.citizen = newCitizen(this.client);
-		this.incidentId = this.client.post().uri("/api/incidents")
+		es.uma.urbanpulse.report.api.ReportResponse created = this.client.post().uri("/api/reports")
 				.header("Authorization", bearer(this.citizen))
 				.body(Map.of("title", "Farola fundida", "description", "No se enciende.",
 						"latitude", 36.7196, "longitude", -4.4216))
 				.exchange().expectStatus().isCreated()
-				.expectBody(IncidentResponse.class).returnResult().getResponseBody().id();
+				.expectBody(es.uma.urbanpulse.report.api.ReportResponse.class).returnResult().getResponseBody();
+		this.incidentId = created.incidentId();
+		this.reportId = created.id();
 	}
 
 	@Test
@@ -342,10 +344,14 @@ class CloudinaryPhotoApiTests {
 	}
 
 	private RestTestClient.ResponseSpec upload(int photos) {
-		return upload(this.incidentId, this.citizen, photos);
+		return upload("/api/reports/{id}/photos", this.reportId, this.citizen, photos);
 	}
 
 	private RestTestClient.ResponseSpec upload(UUID incident, AuthResponse account, int photos) {
+		return upload("/api/incidents/{id}/photos", incident, account, photos);
+	}
+
+	private RestTestClient.ResponseSpec upload(String path, UUID target, AuthResponse account, int photos) {
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.IMAGE_JPEG);
 		MultiValueMap<String, Object> multipart = new LinkedMultiValueMap<>();
@@ -357,7 +363,7 @@ class CloudinaryPhotoApiTests {
 				}
 			}, headers));
 		}
-		return this.client.post().uri("/api/incidents/{id}/photos", incident)
+		return this.client.post().uri(path, target)
 				.header("Authorization", bearer(account))
 				.contentType(MediaType.MULTIPART_FORM_DATA)
 				.body(multipart)

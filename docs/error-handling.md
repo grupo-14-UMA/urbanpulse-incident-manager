@@ -54,7 +54,8 @@ Al enviar datos (registrar una incidencia, adjuntar fotografías o cambiar su es
 - El botón de envío queda bloqueado mientras se envía, para evitar el doble envío.
 - No se puede salir de la pantalla a mitad del envío, porque se perdería el resultado.
 - Si el envío falla, se conserva lo que escribió el usuario y se muestra el error junto al botón. Para reintentar, el usuario vuelve a pulsarlo.
-- La app móvil registra primero la incidencia y después sube las fotos una a una. Si una foto falla, mantiene la incidencia registrada, permite reintentar las fotos pendientes y deja continuar sin añadir más fotos.
+- Si la app móvil no recibe respuesta al enviar un reporte, o recibe un 5xx, el reporte puede haberse guardado. El formulario queda bloqueado y solo permite repetir el mismo envío, con el mismo identificador y, si era para sumarse a una incidencia, a esa misma. Un 400, 404 o 409 significa que no se guardó, y el formulario se puede corregir.
+- La app móvil envía primero el reporte y después sube las fotos una a una. Si una foto falla, mantiene el reporte enviado, permite reintentar las fotos pendientes y deja continuar sin añadir más fotos.
 - Antes de subir una foto nueva o adjuntarla a una incidencia existente, la app móvil la convierte a JPEG y la reduce para dejar un margen bajo el límite de 5 MB; si el servidor aun así responde HTTP 413, muestra un mensaje específico.
 
 ## Estados de una pantalla

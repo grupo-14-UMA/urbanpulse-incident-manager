@@ -305,17 +305,39 @@ export async function getIncident(id) {
   return expectIncident(incident);
 }
 
-export async function getMyIncidents({ page = 0, size = 20, signal } = {}) {
+export async function getNearbyIncidents({ latitude, longitude, signal } = {}) {
+  const query = `latitude=${encodeURIComponent(String(latitude))}&longitude=${encodeURIComponent(String(longitude))}`;
+  const payload = await request(`/api/incidents/nearby?${query}`, { signal });
+  if (!Array.isArray(payload) || payload.length > 10) {
+    throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
+  }
+  return payload.map((incident) => {
+    if (!incident || typeof incident.id !== 'string' || typeof incident.title !== 'string' ||
+        typeof incident.status !== 'string' || !Number.isInteger(incident.reportCount) ||
+        typeof incident.reportedByMe !== 'boolean' ||
+        (incident.reportedByMe && typeof incident.ownReportId !== 'string')) {
+      throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
+    }
+    return incident;
+  });
+}
+
+export async function getMyReports({ page = 0, size = 20, signal } = {}) {
   const query = `page=${encodeURIComponent(String(page))}&size=${encodeURIComponent(String(size))}`;
-  const payload = await request(`/api/incidents/mine?${query}`, { signal });
-  if (!Array.isArray(payload?.incidents) || payload.page !== page || payload.size !== size ||
+  const payload = await request(`/api/reports/mine?${query}`, { signal });
+  if (!Array.isArray(payload?.reports) || payload.page !== page || payload.size !== size ||
       typeof payload.hasMore !== 'boolean') {
     throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
   }
-  return {
-    ...payload,
-    incidents: payload.incidents.map(expectIncident),
-  };
+  return payload;
+}
+
+export async function getReport(id) {
+  const report = await request(`/api/reports/${encodeURIComponent(String(id))}`);
+  if (!report || typeof report !== 'object' || !report.id || !report.incidentId || !Array.isArray(report.photos)) {
+    throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
+  }
+  return report;
 }
 
 export async function getIncidentHistory(id) {
@@ -344,23 +366,41 @@ export async function resolveIncident(id, note) {
 	}));
 }
 
-export async function createIncident({ title, description, latitude, longitude, categoryId }) {
-  const body = { title, description, latitude, longitude };
+export async function submitReport({ id, title, description, latitude, longitude, categoryId, incidentId }) {
+  const body = { id, title, description, latitude, longitude };
   if (categoryId !== null && categoryId !== undefined) {
     body.categoryId = categoryId;
   }
+  if (incidentId) body.incidentId = incidentId;
+  const report = await request('/api/reports', { method: 'POST', body });
+  if (!report || typeof report.id !== 'string' || typeof report.incidentId !== 'string') {
+    throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
+  }
+  return report;
+}
 
-  const incident = await request('/api/incidents', { method: 'POST', body });
-  return expectIncident(incident);
+export async function uploadReportPhoto(reportId, photo) {
+  const file = new File(photo.uri);
+  const formData = new FormData();
+  formData.append('photos', file);
+
+  const payload = await request(
+    '/api/reports/' + encodeURIComponent(String(reportId)) + '/photos',
+    { method: 'POST', formData, fetchImpl: expoFetch, timeoutMs: PHOTO_UPLOAD_TIMEOUT_MS },
+  );
+  const uploaded = Array.isArray(payload) ? payload[0] : null;
+  if (!uploaded || typeof uploaded !== 'object' || typeof uploaded.url !== 'string') {
+    throw new ApiError(SERVER_ERROR, { kind: 'unexpected' });
+  }
+  return uploaded;
 }
 
 export async function uploadIncidentPhoto(incidentId, photo) {
   const file = new File(photo.uri);
   const formData = new FormData();
   formData.append('photos', file);
-
   const payload = await request(
-    '/api/incidents/' + encodeURIComponent(String(incidentId)) + '/photos',
+    `/api/incidents/${encodeURIComponent(String(incidentId))}/photos`,
     { method: 'POST', formData, fetchImpl: expoFetch, timeoutMs: PHOTO_UPLOAD_TIMEOUT_MS },
   );
   const uploaded = Array.isArray(payload) ? payload[0] : null;

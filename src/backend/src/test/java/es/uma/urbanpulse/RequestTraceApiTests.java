@@ -31,7 +31,7 @@ class RequestTraceApiTests {
 		String citizen = bearer(TestAccounts.newCitizen(this.client));
 
 		this.client.get()
-			.uri("/api/incidents/mine")
+			.uri("/api/reports/mine")
 			.header("Authorization", citizen)
 			.header(RequestIdFilter.HEADER, "trace-mine-1")
 			.exchange()
@@ -44,7 +44,7 @@ class RequestTraceApiTests {
 			.satisfies(line -> {
 				assertThat(LogLines.level(line)).isEqualTo("DEBUG");
 				assertThat(line.get("method").asString()).isEqualTo("GET");
-				assertThat(line.get("path").asString()).isEqualTo("/api/incidents/mine");
+				assertThat(line.get("path").asString()).isEqualTo("/api/reports/mine");
 				assertThat(line.get("status").asInt()).isEqualTo(200);
 				assertThat(line.has("durationMs")).isFalse();
 			});

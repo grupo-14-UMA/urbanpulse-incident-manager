@@ -27,10 +27,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import es.uma.urbanpulse.api.ApiErrorResponse;
 import es.uma.urbanpulse.auth.AuthTokens;
-import es.uma.urbanpulse.auth.TokenSubject;
 import es.uma.urbanpulse.incident.IncidentPhotoService;
 import es.uma.urbanpulse.incident.IncidentService;
-import es.uma.urbanpulse.report.ReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -57,40 +55,9 @@ public class IncidentController {
 
 	private final IncidentService incidentService;
 	private final IncidentPhotoService incidentPhotoService;
-	private final ReportService reportService;
-
-	public IncidentController(IncidentService incidentService, IncidentPhotoService incidentPhotoService,
-			ReportService reportService) {
+	public IncidentController(IncidentService incidentService, IncidentPhotoService incidentPhotoService) {
 		this.incidentService = incidentService;
 		this.incidentPhotoService = incidentPhotoService;
-		this.reportService = reportService;
-	}
-
-	@PostMapping
-	@Operation(summary = "Registrar una incidencia (solo ciudadanos)",
-			description = "Equivale a enviar un reporte sin incidentId a /api/reports. "
-					+ "El ciudadano que la registra se toma del token, nunca del cuerpo.")
-	@ApiResponses({
-			@ApiResponse(responseCode = "201", description = "Incidencia creada."),
-			@ApiResponse(
-					responseCode = "400",
-					description = "La solicitud contiene datos no válidos.",
-					content = @Content(
-							mediaType = "application/json",
-							schema = @Schema(implementation = ApiErrorResponse.class))),
-			@ApiResponse(
-					responseCode = "403",
-					description = "Solo los ciudadanos pueden registrar incidencias.",
-					content = @Content(
-							mediaType = "application/json",
-							schema = @Schema(implementation = ApiErrorResponse.class)))
-	})
-	public ResponseEntity<IncidentResponse> create(@Valid @RequestBody CreateIncidentRequest request,
-			@AuthenticationPrincipal Jwt jwt) {
-		TokenSubject caller = AuthTokens.subjectOf(jwt);
-		UUID incidentId = reportService.submit(request.toReport(), caller).report().incidentId();
-		IncidentResponse created = incidentService.findById(incidentId, caller);
-		return ResponseEntity.created(URI.create("/api/incidents/" + created.id())).body(created);
 	}
 
 	@GetMapping
@@ -201,27 +168,6 @@ public class IncidentController {
 			@Max(value = 50, message = "El tamaño debe estar entre 1 y 50.") int size,
 			@AuthenticationPrincipal Jwt jwt) {
 		return incidentService.findAssigned(AuthTokens.subjectOf(jwt), page, size);
-	}
-
-	@GetMapping("/mine")
-	@Operation(summary = "Listar las incidencias registradas por el ciudadano actual",
-			description = "Devuelve todas las incidencias del ciudadano del token, incluidas las rechazadas y resueltas, "
-					+ "de la más reciente a la más antigua. El ciudadano se toma siempre del token; no se acepta userId.")
-	@ApiResponses({
-			@ApiResponse(responseCode = "200", description = "Página de incidencias del ciudadano."),
-			@ApiResponse(responseCode = "400", description = "Página o tamaño no válidos.",
-					content = @Content(mediaType = "application/json",
-							schema = @Schema(implementation = ApiErrorResponse.class))),
-			@ApiResponse(responseCode = "403", description = "Solo los ciudadanos pueden consultar sus incidencias.",
-					content = @Content(mediaType = "application/json",
-							schema = @Schema(implementation = ApiErrorResponse.class)))
-	})
-	public CitizenIncidentPageResponse mine(
-			@RequestParam(defaultValue = "0") @Min(value = 0, message = "La página no puede ser negativa.") int page,
-			@RequestParam(defaultValue = "20") @Min(value = 1, message = "El tamaño debe estar entre 1 y 50.")
-			@Max(value = 50, message = "El tamaño debe estar entre 1 y 50.") int size,
-			@AuthenticationPrincipal Jwt jwt) {
-		return incidentService.findMine(AuthTokens.subjectOf(jwt), page, size);
 	}
 
 	@PostMapping("/{id}/validate")

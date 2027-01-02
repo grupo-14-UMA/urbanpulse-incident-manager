@@ -21,5 +21,5 @@ public interface NearbyIncidentProjection {
 
 	Double getLongitude();
 
-	Boolean getReportedByMe();
+	UUID getOwnReportId();
 }

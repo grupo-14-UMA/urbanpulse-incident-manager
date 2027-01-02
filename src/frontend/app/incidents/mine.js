@@ -3,9 +3,9 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { canRetryRead, getMyIncidents } from '../../src/api';
+import { canRetryRead, getMyReports } from '../../src/api';
 import { useAuth } from '../../src/AuthContext';
-import { IncidentCard } from '../../src/IncidentCard';
+import { statusLabel } from '../../src/labels';
 import { COLORS } from '../../src/theme';
 
 export default function MyIncidentsScreen() {
@@ -38,14 +38,14 @@ function MyIncidentsList() {
     setFailure(null);
 
     try {
-      const next = await getMyIncidents({ page, signal: request.signal });
+      const next = await getMyReports({ page, signal: request.signal });
       if (request.signal.aborted) return;
       setResult((current) => {
         if (page === 0) return next;
-        const loaded = new Set(current.incidents.map(({ id }) => id));
+        const loaded = new Set(current.reports.map(({ id }) => id));
         return {
           ...next,
-          incidents: [...current.incidents, ...next.incidents.filter(({ id }) => !loaded.has(id))],
+          reports: [...current.reports, ...next.reports.filter(({ id }) => !loaded.has(id))],
         };
       });
     } catch (error) {
@@ -100,14 +100,19 @@ function MyIncidentsList() {
       style={styles.screen}
       contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
       contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}
-      data={result?.incidents}
-      keyExtractor={(incident) => String(incident.id)}
+      data={result?.reports}
+      keyExtractor={(report) => String(report.id)}
       renderItem={({ item }) => (
-        <IncidentCard incident={item} onOpen={() => router.push(`/incidents/${item.id}`)} />
+        <Pressable style={styles.reportCard} onPress={() => router.push(`/reports/${item.id}`)} accessibilityRole="button">
+          <Text style={styles.reportTitle}>{item.title}</Text>
+          <Text style={styles.reportStatus}>{statusLabel(item.incidentStatus)}</Text>
+          {item.mergedFromIncidentId && <Text style={styles.mergedNotice}>Se ha unido a otra incidencia</Text>}
+          <Text style={styles.openDetails}>Ver detalles ›</Text>
+        </Pressable>
       )}
       ItemSeparatorComponent={ListSeparator}
       ListEmptyComponent={result && !loading && !failure ? (
-        <Text style={styles.message}>Todavía no has registrado ninguna incidencia.</Text>
+        <Text style={styles.message}>Todavía no has enviado ningún reporte.</Text>
       ) : null}
       ListHeaderComponent={failure?.page === 0 ? notice : null}
       ListFooterComponent={footer}
@@ -149,6 +154,31 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: 24,
+  },
+  reportCard: {
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  reportTitle: {
+    color: COLORS.text,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  reportStatus: {
+    marginTop: 8,
+    color: COLORS.primary,
+    fontWeight: '600',
+  },
+  mergedNotice: {
+    marginTop: 6,
+    color: COLORS.textMuted,
+  },
+  openDetails: {
+    marginTop: 10,
+    color: COLORS.primary,
+    fontWeight: '600',
+    textAlign: 'right',
   },
   separator: {
     height: 12,

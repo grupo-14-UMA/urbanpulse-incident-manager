@@ -26,7 +26,6 @@ import org.springframework.util.MultiValueMap;
 import es.uma.urbanpulse.LogLines;
 import es.uma.urbanpulse.PostgisContainerConfiguration;
 import es.uma.urbanpulse.auth.AuthResponse;
-import es.uma.urbanpulse.incident.api.IncidentResponse;
 
 @ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
@@ -44,11 +43,11 @@ class CloudinaryNotConfiguredTests {
 				.satisfies(line -> assertThat(LogLines.level(line)).isEqualTo("WARN"));
 
 		AuthResponse citizen = newCitizen(this.client);
-		IncidentResponse incident = this.client.post().uri("/api/incidents")
+		es.uma.urbanpulse.report.api.ReportResponse report = this.client.post().uri("/api/reports")
 				.header("Authorization", bearer(citizen))
 				.body(Map.of("title", "Bache", "description", "En la calzada.", "latitude", 36.72, "longitude", -4.42))
 				.exchange().expectStatus().isCreated()
-				.expectBody(IncidentResponse.class).returnResult().getResponseBody();
+				.expectBody(es.uma.urbanpulse.report.api.ReportResponse.class).returnResult().getResponseBody();
 
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentType(MediaType.IMAGE_JPEG);
@@ -60,7 +59,7 @@ class CloudinaryNotConfiguredTests {
 						return "foto.jpg";
 					}
 				}, headers));
-		this.client.post().uri("/api/incidents/{id}/photos", incident.id())
+		this.client.post().uri("/api/reports/{id}/photos", report.id())
 				.header("Authorization", bearer(citizen))
 				.contentType(MediaType.MULTIPART_FORM_DATA)
 				.body(multipart)

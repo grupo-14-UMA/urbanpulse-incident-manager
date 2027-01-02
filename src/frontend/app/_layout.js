@@ -16,6 +16,7 @@ export default function RootLayout() {
         <Stack.Screen name="incidents/mine" options={{ title: 'Mis incidencias' }} />
         <Stack.Screen name="incidents/new" options={{ title: 'Nueva incidencia' }} />
         <Stack.Screen name="incidents/[id]" options={{ title: 'Incidencia' }} />
+        <Stack.Screen name="reports/[id]" options={{ title: 'Mi reporte' }} />
       </Stack>
       <StatusBar style="dark" />
     </AuthProvider>

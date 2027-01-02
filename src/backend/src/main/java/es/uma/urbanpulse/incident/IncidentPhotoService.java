@@ -76,14 +76,8 @@ public class IncidentPhotoService {
 		this.writeTransaction = new TransactionTemplate(transactionManager);
 	}
 
-	/**
-	 * Attaches photos of the assigned technician to an incident. It also accepts the ones of a citizen with a report
-	 * in it and attaches them to that report, until the mobile app sends them to {@link #uploadToReport} (#209).
-	 */
+	/** Attaches photos of the assigned technician to an incident. Citizens use {@link #uploadToReport}. */
 	public List<IncidentPhotoResponse> upload(UUID incidentId, List<MultipartFile> files, TokenSubject caller) {
-		if (caller.role() == Role.CITIZEN) {
-			return uploadToReport(ownReportIn(incidentId, caller), files, caller);
-		}
 		return upload(files, caller,
 				() -> new Target(this.incidentRepository.findById(incidentId)
 						.orElseThrow(() -> new IncidentNotFoundException(incidentId)), null),
@@ -98,18 +92,6 @@ public class IncidentPhotoService {
 						.orElseThrow(() -> new ReportNotFoundException(reportId))),
 				() -> Target.of(this.reportRepository.findByIdForUpdate(reportId)
 						.orElseThrow(() -> new ReportNotFoundException(reportId))));
-	}
-
-	private UUID ownReportIn(UUID incidentId, TokenSubject caller) {
-		if (!this.incidentRepository.existsById(incidentId)) {
-			throw new IncidentNotFoundException(incidentId);
-		}
-		return this.reportRepository
-				.findByReporter_IdAndIncident_IdInOrderByCreatedAtAscIdAsc(caller.userId(), List.of(incidentId))
-				.stream()
-				.findFirst()
-				.map(Report::getId)
-				.orElseThrow(IncidentAccessDeniedException::new);
 	}
 
 	/**
