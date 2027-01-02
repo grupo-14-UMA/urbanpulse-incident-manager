@@ -6,12 +6,21 @@ import TechnicianSummaryScreen from '../app/technician-summary';
 import { getDashboardIndicators, getIncidentsWithinBounds } from './api';
 
 let mockRole = 'TECHNICIAN';
+let mockMapProps;
+let mockFocus;
 
 jest.mock('expo-router', () => ({
   Redirect: () => null,
   useFocusEffect: (callback) => {
     const { useEffect } = require('react');
-    useEffect(() => callback(), [callback]);
+    useEffect(() => {
+      mockFocus.add(callback);
+      const blur = callback();
+      return () => {
+        mockFocus.delete(callback);
+        blur?.();
+      };
+    }, [callback]);
   },
   useRouter: () => ({ push: jest.fn() }),
 }));
@@ -27,7 +36,7 @@ jest.mock('react-native', () => ({
 
 jest.mock('react-native-maps', () => {
   const { forwardRef, useImperativeHandle } = require('react');
-  const MapView = forwardRef(({ children, onMapReady }, ref) => {
+  const MapView = forwardRef(({ children, onMapReady, onRegionChangeComplete }, ref) => {
     useImperativeHandle(ref, () => ({
       getMapBoundaries: async () => ({
         northEast: { latitude: 37.4, longitude: -4.4 },
@@ -35,7 +44,10 @@ jest.mock('react-native-maps', () => {
       }),
     }));
     const { useEffect } = require('react');
-    useEffect(() => onMapReady(), [onMapReady]);
+    useEffect(() => { mockMapProps = { onRegionChangeComplete }; }, [onRegionChangeComplete]);
+    // The native map reports that it is ready only once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => onMapReady(), []);
     return <div>{children}</div>;
   });
   MapView.displayName = 'MapView';
@@ -51,43 +63,87 @@ jest.mock('./map', () => ({
   MALAGA_REGION: {}, OSM_MAP_PROPS: {}, OsmAttribution: () => null, OsmTiles: () => null,
 }));
 jest.mock('./api', () => ({
+  canRetryRead: (error) => error?.kind !== 'forbidden',
   getDashboardIndicators: jest.fn(),
   getIncidentsWithinBounds: jest.fn(),
 }));
 
-const baseFigures = {
+// The two requests return different figures, so mixing them up fails the tests.
+const allTimeFigures = {
   byStatus: [
     { status: 'ASSIGNED', count: 2 },
     { status: 'IN_PROGRESS', count: 3 },
+  ],
+  resolvedInPeriod: 40,
+  avgResolutionHours: 95.5,
+  byCategory: [],
+};
+const thisMonthFigures = {
+  byStatus: [
+    { status: 'ASSIGNED', count: 11 },
+    { status: 'IN_PROGRESS', count: 12 },
   ],
   resolvedInPeriod: 4,
   avgResolutionHours: 9.5,
   byCategory: [],
 };
+const MONTH = {
+  createdAfter: new Date(2026, 11, 1).toISOString(),
+  createdBefore: new Date(2027, 0, 1).toISOString(),
+};
+const TRUNCATED_TEXT = 'Acerca el mapa para ver más incidencias de esta zona.';
 
 describe('Mi resumen del técnico', () => {
   let root;
 
   beforeEach(() => {
+    // December, so the end of the month is also a change of year.
+    jest.useFakeTimers({ now: new Date(2026, 11, 15, 12) });
     mockRole = 'TECHNICIAN';
+    mockFocus = new Set();
     getDashboardIndicators.mockReset();
     getIncidentsWithinBounds.mockReset();
-    getDashboardIndicators.mockResolvedValue(baseFigures);
+    getDashboardIndicators.mockImplementation(async (filters) => (
+      filters.createdAfter && filters.createdBefore ? thisMonthFigures : allTimeFigures
+    ));
     getIncidentsWithinBounds.mockResolvedValue({ incidents: [], truncated: false });
     root = createRoot();
   });
 
   afterEach(async () => {
     await act(async () => root.unmount());
+    jest.useRealTimers();
   });
 
   async function render() {
     await act(async () => root.render(<TechnicianSummaryScreen />));
+    await wait(250);
+  }
+
+  function wait(ms) {
+    return act(async () => jest.advanceTimersByTimeAsync(ms));
+  }
+
+  function returnToScreen() {
+    return act(async () => mockFocus.forEach((callback) => callback()));
+  }
+
+  function textsOf(container) {
+    return container.queryAll((node) => ['string', 'number'].includes(typeof node.props.children))
+      .map((node) => node.props.children);
   }
 
   function visibleText() {
-    return root.container.queryAll((node) => ['string', 'number'].includes(typeof node.props.children))
-      .map((node) => node.props.children);
+    return textsOf(root.container);
+  }
+
+  // Figures as shown, each value next to its label.
+  function figures() {
+    const labels = ['Asignadas', 'En curso', 'Resueltas este mes', 'Media de resolución'];
+    return Object.fromEntries(root.container.queryAll((node) => node.type === 'div')
+      .map(textsOf)
+      .filter((texts) => texts.length === 2 && labels.includes(texts[1]))
+      .map(([value, label]) => [label, value]));
   }
 
   function press(label) {
@@ -97,20 +153,18 @@ describe('Mi resumen del técnico', () => {
     return act(async () => button.props.onClick());
   }
 
-  test('shows the technician figures with indicator data', async () => {
+  const shownFigures = {
+    Asignadas: 2, 'En curso': 3, 'Resueltas este mes': 4, 'Media de resolución': '9,5 h',
+  };
+
+  test('shows each figure from its own request', async () => {
     await render();
-    expect(visibleText()).toContain('Mi resumen');
-    expect(visibleText()).not.toContain('Cerrar sesión');
-    expect(visibleText()).toContain('Asignadas');
-    expect(visibleText()).toContain(2);
-    expect(visibleText()).toContain(3);
-    expect(visibleText()).toContain(4);
-    expect(visibleText()).toContain('9,5 h');
-    expect(getDashboardIndicators).toHaveBeenCalledTimes(2);
-    expect(getIncidentsWithinBounds).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({
-      status: undefined,
-      priority: undefined,
-    }));
+    expect(figures()).toEqual(shownFigures);
+    expect(getDashboardIndicators.mock.calls).toEqual([[{}], [MONTH]]);
+    expect(getIncidentsWithinBounds).toHaveBeenLastCalledWith(
+      { west: -4.8, south: 36.6, east: -4.4, north: 37.4 },
+      expect.objectContaining({ status: undefined, priority: undefined }),
+    );
   });
 
   test('shows zero figures and an empty map message when the technician has no work', async () => {
@@ -119,8 +173,9 @@ describe('Mi resumen del técnico', () => {
     });
     await render();
     expect(visibleText()).toContain('Todavía no tienes trabajos abiertos asignados.');
-    expect(visibleText()).toContain(0);
-    expect(visibleText()).toContain('—');
+    expect(figures()).toEqual({
+      Asignadas: 0, 'En curso': 0, 'Resueltas este mes': 0, 'Media de resolución': '—',
+    });
     expect(getIncidentsWithinBounds).toHaveBeenCalled();
   });
 
@@ -141,8 +196,64 @@ describe('Mi resumen del técnico', () => {
     expect(getIncidentsWithinBounds).toHaveBeenLastCalledWith(expect.any(Object), expect.objectContaining({
       status: 'IN_PROGRESS', priority: 'HIGH',
     }));
-    expect(getDashboardIndicators).toHaveBeenCalledTimes(4);
-    expect(getDashboardIndicators).toHaveBeenLastCalledWith(expect.objectContaining({ priority: 'HIGH' }));
+    expect(getDashboardIndicators.mock.calls.slice(2)).toEqual([
+      [{ priority: 'HIGH' }],
+      [{ priority: 'HIGH', ...MONTH }],
+    ]);
+  });
+
+  test('says that the priority filter leaves no open work', async () => {
+    await render();
+    getDashboardIndicators.mockResolvedValue({ ...thisMonthFigures, byStatus: [] });
+    await press('Urgente');
+    expect(visibleText()).toContain('No tienes trabajos abiertos con esa prioridad.');
+    expect(visibleText()).not.toContain('Todavía no tienes trabajos abiertos asignados.');
+  });
+
+  test('keeps the figures when a reload fails', async () => {
+    await render();
+    getDashboardIndicators.mockRejectedValue(new Error('No hay conexión.'));
+    await returnToScreen();
+    expect(visibleText()).toContain('No hay conexión.');
+    expect(visibleText()).toContain('Reintentar');
+    expect(figures()).toEqual(shownFigures);
+  });
+
+  test('does not show the figures of another priority when the filtered load fails', async () => {
+    await render();
+    getDashboardIndicators.mockRejectedValue(new Error('No hay conexión.'));
+    await press('Alta');
+    expect(visibleText()).toContain('No hay conexión.');
+    expect(figures()).toEqual({});
+  });
+
+  test('does not offer a retry for an error that it cannot fix', async () => {
+    const forbidden = Object.assign(new Error('No tienes permiso para hacer esto.'), { kind: 'forbidden' });
+    getDashboardIndicators.mockRejectedValue(forbidden);
+    getIncidentsWithinBounds.mockRejectedValue(forbidden);
+    await render();
+    expect(visibleText().filter((text) => text === forbidden.message)).toHaveLength(2);
+    expect(visibleText()).not.toContain('Reintentar');
+  });
+
+  test('asks to zoom in when the map has more work than it shows', async () => {
+    await render();
+    expect(visibleText()).not.toContain(TRUNCATED_TEXT);
+    getIncidentsWithinBounds.mockResolvedValue({ incidents: [], truncated: true });
+    await returnToScreen();
+    expect(visibleText()).toContain(TRUNCATED_TEXT);
+  });
+
+  test('sends a single map request after several quick moves', async () => {
+    await render();
+    getIncidentsWithinBounds.mockClear();
+    await act(async () => mockMapProps.onRegionChangeComplete());
+    await wait(200);
+    await act(async () => mockMapProps.onRegionChangeComplete());
+    await wait(200);
+    expect(getIncidentsWithinBounds).not.toHaveBeenCalled();
+    await wait(50);
+    expect(getIncidentsWithinBounds).toHaveBeenCalledTimes(1);
   });
 
   test('shows an error and retries the figures', async () => {
@@ -151,7 +262,8 @@ describe('Mi resumen del técnico', () => {
     expect(visibleText()).toContain('No hay conexión.');
     await press('Reintentar');
     expect(getDashboardIndicators).toHaveBeenCalledTimes(4);
-    expect(visibleText()).toContain('Mi resumen');
+    expect(visibleText()).not.toContain('No hay conexión.');
+    expect(figures()).toEqual(shownFigures);
   });
 
   test('shows a map error and lets the technician retry', async () => {
@@ -166,7 +278,7 @@ describe('Mi resumen del técnico', () => {
   test('does not show the summary or request technician data to a citizen', async () => {
     mockRole = 'CITIZEN';
     await render();
-    expect(visibleText()).not.toContain('Mi resumen');
+    expect(visibleText()).toEqual([]);
     expect(getDashboardIndicators).not.toHaveBeenCalled();
     expect(getIncidentsWithinBounds).not.toHaveBeenCalled();
   });
