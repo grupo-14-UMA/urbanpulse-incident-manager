@@ -35,11 +35,15 @@ import {
 } from '../../src/map';
 import { COLORS } from '../../src/theme';
 import { useAuth } from '../../src/AuthContext';
-import { isValid, MAX_DESCRIPTION_LENGTH, validateIncident } from '../../src/validateIncident';
+import { isValid, MAX_DESCRIPTION_LENGTH, MAX_TITLE_LENGTH, validateIncident } from '../../src/validateIncident';
 import { useLoad } from '../../src/useLoad';
 
 // Some phones never return a fix indoors; stop waiting and let the citizen tap.
 const POSITION_TIMEOUT_MS = 10000;
+
+// The backend looks for the id of the report before anything else, so these answers mean
+// that it is not stored. After any other failure it may be: only the same request is safe.
+const NOT_STORED_STATUSES = [400, 404, 409];
 
 async function getCurrentCoordinate() {
   const { status } = await Location.requestForegroundPermissionsAsync();
@@ -93,7 +97,8 @@ function NewIncidentForm() {
   const [photoMessage, setPhotoMessage] = useState(null);
   const [submittedReport, setSubmittedReport] = useState(null);
   const [nearby, setNearby] = useState(null);
-  const [selectedIncidentId, setSelectedIncidentId] = useState(null);
+  // The incident of a join whose result is unknown. Until it is known, it can only be retried.
+  const [pendingJoinId, setPendingJoinId] = useState(null);
   const [submitAsNew, setSubmitAsNew] = useState(false);
   const [closedIncident, setClosedIncident] = useState(false);
   const [submissionAttempted, setSubmissionAttempted] = useState(false);
@@ -162,7 +167,6 @@ function NewIncidentForm() {
     placedByHandRef.current = true;
     setLocation(coordinate);
     setNearby(null);
-    setSelectedIncidentId(null);
     setSubmitAsNew(false);
     setClosedIncident(false);
   }
@@ -198,7 +202,32 @@ function NewIncidentForm() {
   const form = { title, description, location };
   const errors = attemptedSubmit ? validateIncident(form) : {};
 
-  async function handleSubmit({ incidentId = selectedIncidentId, forceNew = submitAsNew } = {}) {
+  // A 409 is either a closed incident or one that this citizen has already reported,
+  // for example from another phone. Searching again tells them apart.
+  async function explainJoinConflict(incidentId, error) {
+    let matches;
+    try {
+      matches = await getNearbyIncidents(location);
+    } catch {
+      setSubmitError(error.message);
+      return;
+    }
+    setNearby(matches);
+    if (matches.some((incident) => incident.id === incidentId && incident.reportedByMe)) {
+      setSubmitError('Ya has avisado de esto. Puedes abrir tu reporte desde la lista.');
+      return;
+    }
+    setClosedIncident(true);
+    setSubmitError('Esta incidencia se ha cerrado mientras escribías. Puedes registrar un nuevo reporte con el texto y las fotos que ya tienes.');
+  }
+
+  function submitNew() {
+    setSubmitAsNew(true);
+    setClosedIncident(false);
+    handleSubmit({ incidentId: null, forceNew: true });
+  }
+
+  async function handleSubmit({ incidentId = pendingJoinId, forceNew = submitAsNew } = {}) {
     if (sendingRef.current) {
       return;
     }
@@ -210,6 +239,7 @@ function NewIncidentForm() {
     sendingRef.current = true;
     setSending(true);
     setSubmitError(null);
+    setClosedIncident(false);
     if (!submittedReport && !incidentId && !forceNew) {
       try {
         const matches = await getNearbyIncidents(location);
@@ -242,6 +272,7 @@ function NewIncidentForm() {
         submitReportFn: submitReport,
         uploadPhotoFn: uploadReportPhoto,
       });
+      setPendingJoinId(null);
       if (!result.ok) {
         setSubmittedReport(result.report);
         setPhotos(result.photos);
@@ -253,10 +284,14 @@ function NewIncidentForm() {
       sendingRef.current = false;
       router.back();
     } catch (error) {
+      if (NOT_STORED_STATUSES.includes(error?.status)) {
+        setSubmissionAttempted(false);
+        setPendingJoinId(null);
+      } else {
+        setPendingJoinId(incidentId);
+      }
       if (error?.status === 409 && incidentId) {
-        setClosedIncident(true);
-        setSelectedIncidentId(null);
-        setSubmitError('Esta incidencia se ha cerrado mientras escribías. Puedes registrar un nuevo reporte con el texto y las fotos que ya tienes.');
+        await explainJoinConflict(incidentId, error);
       } else {
         setSubmitError(error?.message || 'No se pudo enviar el reporte. Inténtalo de nuevo.');
       }
@@ -314,6 +349,7 @@ function NewIncidentForm() {
         value={title}
         onChangeText={setTitle}
         placeholder="Ej.: Farola fundida"
+        maxLength={MAX_TITLE_LENGTH}
         editable={!incidentLocked}
         returnKeyType="next"
       />
@@ -455,7 +491,7 @@ function NewIncidentForm() {
         </View>
       )}
 
-      {nearby && !submittedReport && !submitAsNew && (
+      {nearby?.length > 0 && !submittedReport && !submitAsNew && !pendingJoinId && (
         <View style={styles.nearbyPanel}>
           <Text style={styles.nearbyTitle}>Incidencias abiertas a 200 m</Text>
           {nearby.map((incident) => (
@@ -467,20 +503,20 @@ function NewIncidentForm() {
                   <Text style={styles.nearbyAction}>Ya has avisado de esto · Ver incidencia</Text>
                 </Pressable>
               ) : (
-                <Pressable onPress={() => { setSelectedIncidentId(incident.id); handleSubmit({ incidentId: incident.id }); }} accessibilityRole="button">
+                <Pressable onPress={() => handleSubmit({ incidentId: incident.id })} disabled={sending} accessibilityRole="button">
                   <Text style={styles.nearbyAction}>Es el mismo problema</Text>
                 </Pressable>
               )}
             </View>
           ))}
-          <Pressable onPress={() => { setSelectedIncidentId(null); setSubmitAsNew(true); handleSubmit({ forceNew: true }); }} accessibilityRole="button">
+          <Pressable onPress={submitNew} disabled={sending} accessibilityRole="button">
             <Text style={styles.nearbyAction}>Continuar con un reporte nuevo</Text>
           </Pressable>
         </View>
       )}
 
-      {closedIncident && (
-        <Pressable onPress={() => { setSubmitAsNew(true); handleSubmit({ forceNew: true }); }} accessibilityRole="button">
+      {closedIncident && !nearby?.length && (
+        <Pressable onPress={submitNew} disabled={sending} accessibilityRole="button">
           <Text style={styles.nearbyAction}>Registrar un nuevo reporte</Text>
         </Pressable>
       )}
@@ -498,7 +534,7 @@ function NewIncidentForm() {
           styles.submitButton,
           (pressed || sending) && styles.submitButtonPressed,
         ]}
-        onPress={handleSubmit}
+        onPress={() => handleSubmit()}
         disabled={sending}
         accessibilityRole="button"
         accessibilityState={{ disabled: sending, busy: sending }}
@@ -511,7 +547,9 @@ function NewIncidentForm() {
               ? photos.some((photo) => !photo.uploaded)
                 ? 'Reintentar subida de fotos'
                 : 'Finalizar'
-              : 'Enviar reporte'}
+              : pendingJoinId
+                ? 'Reintentar'
+                : 'Enviar reporte'}
           </Text>
         )}
       </Pressable>

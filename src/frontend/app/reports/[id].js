@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { getIncident, getIncidentHistory, getIncidentPhotoSource, getReport, uploadReportPhoto } from '../../src/api';
+import { canRetryRead, getIncident, getIncidentHistory, getReport, uploadReportPhoto } from '../../src/api';
 import { useAuth } from '../../src/AuthContext';
 import { MAX_INCIDENT_PHOTOS, pickPhotoFromCamera, pickPhotoFromGallery } from '../../src/incidentPhotos';
+import { IncidentPhotoImage } from '../../src/IncidentPhotoImage';
 import { statusLabel, categoryLabel } from '../../src/labels';
 import { StatusHistory } from '../../src/StatusHistory';
 import { COLORS } from '../../src/theme';
@@ -21,17 +22,34 @@ export default function ReportDetailScreen() {
 
 function ReportDetail({ id }) {
   const report = useLoad(() => getReport(id));
+  // A reload keeps the detail mounted, with its messages and what it has already loaded.
+  if (report.data) {
+    return <ReportDetails ownReport={report.data} reloadError={report.error} reloadReport={report.reload} />;
+  }
   if (report.status === 'loading') {
     return <View style={styles.centered}><ActivityIndicator color={COLORS.primary} /></View>;
   }
-  if (report.status === 'error' || !report.data) {
-    return <View style={styles.centered}><Text style={styles.value}>{report.error?.message || 'No se pudo cargar el reporte.'}</Text></View>;
-  }
-
-  return <ReportDetails ownReport={report.data} reloadReport={report.reload} />;
+  return (
+    <View style={styles.centered}>
+      <LoadError message={report.status === 'notFound' ? 'Este reporte no existe.' : report.error?.message} error={report.error} onRetry={report.reload} />
+    </View>
+  );
 }
 
-function ReportDetails({ ownReport, reloadReport }) {
+function LoadError({ message, error, onRetry }) {
+  return (
+    <View style={styles.notice} accessibilityRole="alert">
+      <Text style={styles.noticeText}>{message || 'No se pudo cargar el reporte.'}</Text>
+      {canRetryRead(error) && (
+        <Pressable onPress={onRetry} accessibilityRole="button">
+          <Text style={styles.retryText}>Reintentar</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function ReportDetails({ ownReport, reloadError, reloadReport }) {
   const insets = useSafeAreaInsets();
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [photoMessage, setPhotoMessage] = useState(null);
@@ -71,10 +89,10 @@ function ReportDetails({ ownReport, reloadReport }) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]} contentInsetAdjustmentBehavior={Platform.OS === 'ios' ? 'automatic' : undefined}>
+      {reloadError && <LoadError message={reloadError.message} error={reloadError} onRetry={reloadReport} />}
       <Text style={styles.title}>{ownReport.title}</Text>
       <Text style={styles.label}>Estado de la incidencia</Text>
       <Text style={styles.value}>{statusLabel(status)}</Text>
-      {incident.error && <Text style={styles.value}>No se pudieron cargar las fotos del técnico. {incident.error.message}</Text>}
       {ownReport.mergedFromIncidentId && <Text style={styles.merged}>Se ha unido a otra incidencia</Text>}
       <Text style={styles.label}>Mi descripción</Text>
       <Text style={styles.value}>{ownReport.description}</Text>
@@ -83,9 +101,9 @@ function ReportDetails({ ownReport, reloadReport }) {
       <Text style={styles.label}>Fecha de mi reporte</Text>
       <Text style={styles.value}>{new Date(ownReport.createdAt).toLocaleString('es-ES')}</Text>
       <Text style={styles.label}>Mis fotos ({ownReport.photos.length})</Text>
-      {ownReport.photos.map((photo) => (
-        <Image key={photo.id} source={getIncidentPhotoSource(photo.url)} style={styles.photo} resizeMode="cover" />
-      ))}
+      <View style={styles.photos}>
+        {ownReport.photos.map((photo, index) => <IncidentPhotoImage key={photo.id} photo={photo} index={index} />)}
+      </View>
       {ownReport.photos.length === 0 && <Text style={styles.value}>Este reporte no tiene fotos.</Text>}
       {ownReport.photos.length < MAX_INCIDENT_PHOTOS && (
         <View style={styles.photoActions}>
@@ -106,14 +124,16 @@ function ReportDetails({ ownReport, reloadReport }) {
               </Pressable>
             </View>
           )}
-          {photoMessage && <Text accessibilityRole="alert" style={styles.photoMessage}>{photoMessage}</Text>}
         </View>
       )}
+      {photoMessage && <Text accessibilityRole="alert" style={styles.photoMessage}>{photoMessage}</Text>}
       <Text style={styles.label}>Fotos del técnico</Text>
-      {technicianPhotos.map((photo) => (
-        <Image key={photo.id} source={getIncidentPhotoSource(photo.url)} style={styles.photo} resizeMode="cover" />
-      ))}
-      {technicianPhotos.length === 0 && <Text style={styles.value}>El técnico todavía no ha añadido fotos.</Text>}
+      <View style={styles.photos}>
+        {technicianPhotos.map((photo, index) => <IncidentPhotoImage key={photo.id} photo={photo} index={index} />)}
+      </View>
+      {incident.status === 'loading' && <ActivityIndicator color={COLORS.primary} />}
+      {incident.error && <LoadError message={`No se pudieron cargar las fotos del técnico. ${incident.error.message}`} error={incident.error} onRetry={incident.reload} />}
+      {incident.status === 'loaded' && !incident.error && technicianPhotos.length === 0 && <Text style={styles.value}>El técnico todavía no ha añadido fotos.</Text>}
       <StatusHistory changes={Array.isArray(history.data) ? history.data : []} loading={history.status === 'loading'} error={history.error} onRetry={history.reload} />
     </ScrollView>
   );
@@ -128,6 +148,10 @@ const styles = StyleSheet.create({
   value: { color: COLORS.text, fontSize: 16, lineHeight: 24 },
   merged: { marginTop: 8, color: COLORS.textMuted },
   photo: { width: '100%', height: 220, marginTop: 8, borderRadius: 8, backgroundColor: COLORS.surfaceMuted },
+  photos: { gap: 8 },
+  notice: { padding: 12, borderRadius: 8, backgroundColor: COLORS.errorSoft },
+  noticeText: { color: COLORS.error, textAlign: 'center' },
+  retryText: { marginTop: 6, color: COLORS.primary, fontWeight: '600', textAlign: 'center' },
   photoActions: { marginTop: 10, gap: 8 },
   photoButtons: { flexDirection: 'row', gap: 8 },
   photoButton: { flex: 1, alignItems: 'center', borderWidth: 1, borderColor: COLORS.primary, borderRadius: 8, paddingVertical: 10 },
@@ -135,5 +159,5 @@ const styles = StyleSheet.create({
   pendingPhoto: { gap: 8 },
   uploadButton: { alignItems: 'center', backgroundColor: COLORS.primary, borderRadius: 8, paddingVertical: 12 },
   uploadButtonText: { color: COLORS.onPrimary, fontWeight: '600' },
-  photoMessage: { color: COLORS.text, lineHeight: 22 },
+  photoMessage: { marginTop: 8, color: COLORS.text, lineHeight: 22 },
 });

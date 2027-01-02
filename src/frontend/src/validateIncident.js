@@ -1,4 +1,5 @@
-// The limit of the backend.
+// The limits of the backend.
+export const MAX_TITLE_LENGTH = 255;
 export const MAX_DESCRIPTION_LENGTH = 1000;
 
 // Checks the new incident form. Returns one message per invalid field; an empty
