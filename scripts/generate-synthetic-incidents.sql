@@ -214,9 +214,11 @@ SELECT pg_temp.synthetic_uuidv7(created_at, 'incident-' || sequence_number) AS i
        operator_id,
        generated_at,
        -- One incident of every 11 has one to four more reports. 11 shares no factor with the cycles
-       -- of statuses, zones and categories, so these incidents are spread over all of them.
+       -- of statuses, zones, categories and priorities, so these incidents are spread over all of them.
+       -- The number of reports changes every 44 incidents, 11 by the 4 of the cycle of priorities:
+       -- otherwise each priority would always have the same number.
        CASE
-           WHEN mod(sequence_number, 11) = 0 THEN (mod(sequence_number / 11, 4) + 1)::integer
+           WHEN mod(sequence_number, 11) = 0 THEN (mod(sequence_number / 44, 4) + 1)::integer
            ELSE 0
        END AS joined_reports
 FROM dated

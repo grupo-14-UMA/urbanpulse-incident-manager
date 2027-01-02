@@ -7,6 +7,7 @@ import { api, get, login, measured, payload, post, summary, viewport } from './l
 // cursor (follows nextCursor for CURSOR_PAGES pages, then starts again), create (as in experiment 1,
 // to measure what an index costs on writes).
 const operation = __ENV.OPERATION;
+const warmup = __ENV.WARMUP === '1';
 const operations = ['map', 'list', 'cursor', 'create'];
 if (!operations.includes(operation)) throw new Error(`Unknown operation: ${operation}`);
 const vus = Number(__ENV.VUS || 10);
@@ -20,7 +21,7 @@ export const options = {
   scenarios: { [operation]: { executor: 'constant-vus', vus, duration } },
   tags: { experiment: __ENV.EXPERIMENT || 'exp4', size: __ENV.SIZE || '1m', variant: __ENV.VARIANT || 'current',
     repetition: __ENV.REPETITION || '1', commit: __ENV.GIT_COMMIT || 'unknown' },
-  thresholds: {
+  thresholds: warmup ? {} : {
     'http_req_failed{stage:measured}': ['rate<0.01'],
     'checks{stage:measured}': ['rate>0.99'],
     // k6 only writes a tagged sub-metric to the summary when it has a threshold: these always pass.
@@ -73,7 +74,7 @@ export default function (state) {
       page += 1;
       const query = `status=VALIDATED&sortBy=createdAt&sortDirection=desc&size=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
       response = get(`${route}?${query}`, actor, route);
-      cursorDepth.add(response.timings.duration, { depth: depthBucket(page) });
+      if (response.status === 200) cursorDepth.add(response.timings.duration, { depth: depthBucket(page) });
       const body = response.status === 200 ? response.json() : null;
       cursor = body && body.hasMore && page < cursorPages ? body.nextCursor : null;
       if (!cursor) page = 0;

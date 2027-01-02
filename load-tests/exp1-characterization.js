@@ -3,6 +3,7 @@ import { check, sleep } from 'k6';
 import { api, apiName, auth, get, login, measured, payload, post, summary, url, viewport } from './lib/harness.js';
 
 const operation = __ENV.OPERATION;
+const warmup = __ENV.WARMUP === '1';
 const operations = ['map', 'list', 'assigned', 'mine', 'detail', 'create', 'validate', 'photos', 'login', 'indicators'];
 if (!operations.includes(operation)) throw new Error(`Unknown operation: ${operation}`);
 if (operation === 'indicators' && apiName === 'incidents') throw new Error('The measured version has no indicators');
@@ -22,10 +23,10 @@ export const options = {
   scenarios: { [operation]: { executor: 'constant-vus', vus, duration } },
   tags: { experiment: __ENV.EXPERIMENT || 'exp1', size: __ENV.SIZE || '1m',
     repetition: __ENV.REPETITION || '1', commit: __ENV.GIT_COMMIT || 'unknown' },
-  thresholds: {
+  thresholds: warmup ? {} : {
     'http_req_failed{stage:measured}': ['rate<0.01'],
     'checks{stage:measured}': ['rate>0.99'],
-    ...(operation === 'map' ? { 'http_req_duration{name:/api/incidents/map,stage:measured}': ['p(95)<5000'] } : {}),
+    ...(operation === 'map' ? { 'http_req_duration{name:/api/incidents/map,stage:measured,expected_response:true}': ['p(95)<5000'] } : {}),
   },
 };
 
@@ -81,7 +82,8 @@ export function setup() {
     for (const [citizenNumber, vuCount] of vusPerCitizen) {
       const ids = [];
       const requiredIds = vuCount * incidentsPerVu;
-      let page = 0, hasMore = true;
+      // A report admits few photos: the warm-up uses older reports than the measurement.
+      let page = warmup ? 10 : 0, hasMore = true;
       while (ids.length < requiredIds && hasMore) {
         const result = setupGet(`${api.mine}?page=${page++}&size=50`, citizens[vuCitizens.indexOf(citizenNumber)], api.mine);
         ids.push(...result[api.mineItems].map(item => item.id));

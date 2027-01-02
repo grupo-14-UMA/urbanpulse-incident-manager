@@ -8,7 +8,8 @@ Usage: scripts/bench/run.sh exp1 <1k|10k|100k|1m>
        BENCH_VARIANT=<2a|2b|2c> [BENCH_RATE=<10-200>] scripts/bench/run.sh exp2 <size>
        [BENCH_READ_RATE=10] [BENCH_REGISTER_RATE=2] scripts/bench/run.sh exp3 <size>
        scripts/bench/run.sh exp4 <size> [label]
-Exits with 99 when the results are saved but a k6 threshold is not met.
+Exits with 99 when the results are saved but a k6 threshold is not met, and with 98 when more than 1 % of the
+requests of an operation failed: its results stay in <operation>.json.failed and it is measured again next time.
 
 BENCH_APP_DIR          checkout of the measured version (default: this one)
 BENCH_RESULTS          results directory (default: docs/benchmarks/results)
@@ -116,15 +117,24 @@ run_k6() {
 
 warmup_duration=${BENCH_WARMUP_DURATION:-30s}
 threshold_failed=0
+requests_failed=0
 for operation in "${pending[@]}"; do
+  prepare_state
+  # After the restore, which restarts the backend: the measurement must find the JVM warm. What the warm-up
+  # writes stays in the database, and is the same load for every version.
   if [[ "$warmup_duration" != 0 ]]; then
     echo "Warm-up: $results $operation"
-    prepare_state
-    run_k6 -e WARMUP=1 -e DURATION="$warmup_duration" k6 run --include-system-env-vars
+    code=0
+    run_k6 -e WARMUP=1 -e DURATION="$warmup_duration" k6 run --include-system-env-vars || code=$?
+    if (( code != 0 )); then
+      echo "The warm-up failed with exit code $code: $results $operation was not measured" >&2
+      exit 1
+    fi
+    clear_cache
   fi
 
   echo "Measuring: $results $operation"
-  prepare_state
+  rm -f "$BENCH_RESULTS/$results/$operation.json.partial" "$BENCH_RESULTS/$results/$operation.json.failed"
   # Plans and index statistics are only collected by experiment 4.
   [[ "$experiment" != exp4 ]] || reset_db_stats
   html="$results/$operation.html"
@@ -138,6 +148,13 @@ for operation in "${pending[@]}"; do
     echo "k6 failed with exit code $code" >&2
     exit "$code"
   fi
+  if [[ -s "$BENCH_RESULTS/$results/$operation.json.failed" ]]; then
+    echo "More than 1 % of the requests failed: $results/$operation is not finished" >&2
+    requests_failed=1
+    # The backend may be down: the next operation starts from a restore.
+    restored=''
+    continue
+  fi
   (( code == 0 )) || threshold_failed=1
   [[ "$experiment" != exp4 ]] || dump_db_stats "$BENCH_RESULTS/$results/$operation"
   test -s "$BENCH_RESULTS/$html"
@@ -146,6 +163,8 @@ for operation in "${pending[@]}"; do
   mv "$BENCH_RESULTS/$results/$operation.json.partial" "$BENCH_RESULTS/$results/$operation.json"
   echo "Saved $results/$operation.json (k6 exit $code)"
 done
+
+(( requests_failed == 0 )) || exit 98
 
 if [[ "$experiment" == exp4 ]]; then
   # The plans do not depend on the repetition: save them once per size and variant.

@@ -10,4 +10,6 @@ Se ejecutó `node scripts/generate-synthetic-incidents.mjs 1000000` contra un vo
 
 Las ubicaciones sintéticas se distribuyen alrededor de 13 centros de Málaga con un desplazamiento de ±0,005° en latitud y longitud.
 
+El generador crea también los reportes: uno por incidencia y, en 1 de cada 11, entre 1 y 4 más de otros ciudadanos. La medición de la tabla es anterior a los reportes y no incluye su coste.
+
 Para repetir la medición, arranca el backend con Docker Compose y ejecuta el mismo comando desde la raíz del repositorio. El generador es acumulativo; usa una base desechable o vacía cuando quieras comparar mediciones.

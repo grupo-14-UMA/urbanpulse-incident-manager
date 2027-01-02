@@ -76,7 +76,9 @@ export const options = {
   thresholds: warmup ? {} : {
     'http_req_failed{stage:measured}': ['rate<0.01'],
     'checks{stage:measured}': ['rate>0.99'],
-    'http_req_duration{name:/api/incidents/map,stage:measured}': ['p(95)<5000'],
+    // RQ03 and RQ01 of the DD-001.
+    'http_req_duration{name:/api/incidents/map,stage:measured,expected_response:true}': ['p(95)<1000'],
+    [`http_req_duration{name:${api.register},stage:measured,expected_response:true}`]: ['p(95)<500'],
     dropped_iterations: ['count==0'],
     // k6 only writes a tagged sub-metric to the summary when it has a threshold: these always pass.
     'dropped_iterations{scenario:readers}': ['count>=0'],
@@ -110,9 +112,10 @@ function record(operation, phase, response, expected, route) {
   // The first or the last registration can fall just outside the rain: the boundary is the clock of k6.
   const metrics = phaseMetrics[`${phase}|${operation}`]
     || phaseMetrics[`${phase === 'before' ? 'rain_up' : 'rain_down'}|${operation}`];
-  metrics.duration.add(response.timings.duration);
+  const ok = response.status === expected;
+  if (ok) metrics.duration.add(response.timings.duration);
   metrics.requests.add(1);
-  metrics.errors.add(response.status !== expected);
+  metrics.errors.add(!ok);
 }
 
 export function readMap(state) {

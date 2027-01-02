@@ -1,7 +1,7 @@
 import http from 'k6/http';
 import { check } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
-import { api, apiName, auth, centres, login, url, viewport } from './lib/harness.js';
+import { api, apiName, auth, centres, login, outcome, url, viewport } from './lib/harness.js';
 
 const variant = __ENV.VARIANT || '2a';
 const rate = Number(__ENV.RATE || 25);
@@ -121,7 +121,7 @@ export const options = {
   thresholds: warmup ? {} : {
     'http_req_failed{stage:measured}': ['rate<0.01'],
     'checks{stage:measured}': ['rate>0.99'],
-    'http_req_duration{name:/api/incidents/map,stage:measured}': ['p(95)<5000'],
+    'http_req_duration{name:/api/incidents/map,stage:measured,expected_response:true}': ['p(95)<5000'],
     ...(variant === '2a' ? {} : { dropped_iterations: ['count==0'] }),
   },
 };
@@ -229,11 +229,12 @@ function request(operation, state) {
   const ok = check(response, { [`${operation}: ${expected}`]: result => result.status === expected }, { ...tags, stage: 'measured' });
   const pairMetrics = metricsByPair.get(`${phase}|${operation}`);
   requests.add(1, tags);
-  requestDuration.add(response.timings.duration, tags);
+  // A failed request can take 0 ms, and would look like a fast one.
+  if (ok) requestDuration.add(response.timings.duration, tags);
   requestErrors.add(!ok, tags);
   if (pairMetrics) {
     pairMetrics.requests.add(1);
-    pairMetrics.duration.add(response.timings.duration);
+    if (ok) pairMetrics.duration.add(response.timings.duration);
     pairMetrics.errors.add(!ok);
   }
 }
@@ -254,16 +255,17 @@ export function handleSummary(data) {
     : variantName === '2c'
       ? { startRate: 10, stages: [{ duration: '1m', target: 50 }, { duration: '1m', target: 150 }, { duration: '1m', target: 300 }], ...allocation }
       : { executor: 'ramping-vus', holds: [10, 25, 50, 100].map(vus => ({ vus, duration: '2m' })), rampBetweenStages: '30s' };
+  const { suffix, thresholdsMet } = outcome(data);
   const result = {
     experiment: 'exp2', variant: variantName, ...(variantName === '2b' ? { rate } : {}),
     size, api: apiName, repetition: run, commit: __ENV.GIT_COMMIT || 'unknown',
     startedAt: new Date().toISOString(), proposedOperationMix: Object.fromEntries(operationWeights),
-    scenarioConfig,
+    scenarioConfig, thresholdsMet,
     limits: { backend: { cpus: 2, memory: '2g' }, db: { cpus: 2, memory: '2g' } },
     metrics: data.metrics, state: data.state,
   };
   return {
-    [`${output}/summary.json.partial`]: JSON.stringify(result, null, 2),
+    [`${output}/summary.json${suffix}`]: JSON.stringify(result, null, 2),
     [`${output}/summary.html`]: htmlReport(result),
   };
 }
