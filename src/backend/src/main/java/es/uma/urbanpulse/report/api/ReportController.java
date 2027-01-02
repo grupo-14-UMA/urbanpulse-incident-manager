@@ -161,7 +161,7 @@ public class ReportController {
 					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class))),
 			@ApiResponse(responseCode = "409",
-					description = "La incidencia no está abierta o solo tiene este reporte.",
+					description = "La incidencia no está abierta, solo tiene este reporte o el reporte acaba de salir de ella.",
 					content = @Content(mediaType = "application/json",
 							schema = @Schema(implementation = ApiErrorResponse.class)))
 	})
