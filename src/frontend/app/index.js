@@ -10,6 +10,7 @@ import { MALAGA_REGION, OSM_MAP_PROPS, OsmAttribution, OsmTiles } from '../src/m
 import { COLORS } from '../src/theme';
 import { AuthenticationScreen } from '../src/AuthenticationScreen';
 import { useAuth } from '../src/AuthContext';
+import { useTransparentHeaderHeight } from '../src/useTransparentHeaderHeight';
 import { TRUNCATED_NOTICE, useVisibleIncidents } from '../src/useVisibleIncidents';
 
 // Distance from the bottom safe area to the bottom action buttons.
@@ -45,6 +46,7 @@ export default function HomeScreen() {
 
 function TechnicianHome() {
   const router = useRouter();
+  const headerHeight = useTransparentHeaderHeight();
   const { signOut } = useAuth();
   const [incidents, setIncidents] = useState([]);
   const [state, setState] = useState('loading');
@@ -76,7 +78,7 @@ function TechnicianHome() {
   }, [loadAssignedIncidents]));
 
   return (
-    <View style={styles.technicianScreen}>
+    <View style={[styles.technicianScreen, { paddingTop: headerHeight + 24 }]}>
       <Text style={styles.roleTitle}>Mis trabajos</Text>
       {state === 'loading' && <ActivityIndicator color={COLORS.primary} />}
       {state === 'error' && (

@@ -9,6 +9,7 @@ import { IncidentCard } from '../src/IncidentCard';
 import { useAuth } from '../src/AuthContext';
 import { MALAGA_REGION, OSM_MAP_PROPS, OsmAttribution, OsmTiles } from '../src/map';
 import { COLORS } from '../src/theme';
+import { useTransparentHeaderHeight } from '../src/useTransparentHeaderHeight';
 import { TRUNCATED_NOTICE, useVisibleIncidents } from '../src/useVisibleIncidents';
 
 const STATUSES = [
@@ -35,6 +36,7 @@ export default function TechnicianSummaryScreen() {
 function TechnicianSummary() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const headerHeight = useTransparentHeaderHeight();
   const [priority, setPriority] = useState('');
   const [status, setStatus] = useState('ALL');
   const [loadedFigures, setLoadedFigures] = useState(null);
@@ -115,7 +117,7 @@ function TechnicianSummary() {
         ))}
       </MapView>
       <OsmAttribution style={{ bottom: insets.bottom }} />
-      <ScrollView style={[styles.summary, { top: insets.top + 8 }]} contentContainerStyle={styles.summaryContent}>
+      <ScrollView style={[styles.summary, { top: headerHeight + 8 }]} contentContainerStyle={styles.summaryContent}>
         {figureState === 'loading' && <ActivityIndicator color={COLORS.primary} />}
         {figureState === 'error' && (
           <LoadError error={figureError} fallback="No se pudo cargar tu resumen." onRetry={loadFigures} />

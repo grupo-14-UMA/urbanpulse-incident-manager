@@ -1,5 +1,6 @@
 /* global afterEach, beforeEach, describe, expect, jest, test */
 import { act } from 'react';
+import { Platform } from 'react-native';
 import { createRoot } from 'test-renderer';
 
 import TechnicianSummaryScreen from '../app/technician-summary';
@@ -25,10 +26,12 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 
+jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 100 }));
 jest.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
   ActivityIndicator: () => null,
   Pressable: ({ onPress, children }) => <button onClick={onPress}>{children}</button>,
-  ScrollView: ({ children }) => <div>{children}</div>,
+  ScrollView: ({ children, style }) => <div style={style}>{children}</div>,
   StyleSheet: { absoluteFill: {}, create: (styles) => styles },
   Text: ({ children }) => <span>{children}</span>,
   View: ({ children }) => <div>{children}</div>,
@@ -165,6 +168,13 @@ describe('Mi resumen del técnico', () => {
       { west: -4.8, south: 36.6, east: -4.4, north: 37.4 },
       expect.objectContaining({ status: undefined, priority: undefined }),
     );
+  });
+
+  test.each([['ios', 108], ['android', 8]])('places the panel below the header on %s', async (os, top) => {
+    Platform.OS = os;
+    await render();
+    const panel = root.container.queryAll((node) => Array.isArray(node.props.style))[0];
+    expect(Object.assign({}, ...panel.props.style).top).toBe(top);
   });
 
   test('shows zero figures and an empty map message when the technician has no work', async () => {

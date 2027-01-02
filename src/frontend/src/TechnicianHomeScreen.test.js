@@ -1,5 +1,6 @@
 /* global afterEach, beforeEach, describe, expect, jest, test */
 import { act } from 'react';
+import { Platform } from 'react-native';
 import { createRoot } from 'test-renderer';
 
 import HomeScreen from '../app/index';
@@ -16,13 +17,15 @@ jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
 }));
 
+jest.mock('expo-router/react-navigation', () => ({ useHeaderHeight: () => 100 }));
 jest.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
   ActivityIndicator: () => null,
   Pressable: ({ onPress, children }) => <button onClick={onPress}>{children}</button>,
   ScrollView: ({ children }) => <div>{children}</div>,
   StyleSheet: { absoluteFill: {}, create: (styles) => styles },
   Text: ({ children }) => <span>{children}</span>,
-  View: ({ children }) => <div>{children}</div>,
+  View: ({ children, style }) => <div style={style}>{children}</div>,
 }));
 jest.mock('react-native-maps', () => ({ __esModule: true, default: () => null, Marker: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
@@ -64,5 +67,12 @@ describe('Inicio del técnico', () => {
       node.queryAll((child) => child.props.children === 'Mi resumen').length > 0)[0];
     await act(async () => summaryButton.props.onClick());
     expect(mockRouter.push).toHaveBeenCalledWith('/technician-summary');
+  });
+
+  test.each([['ios', 124], ['android', 24]])('starts below the header on %s', async (os, paddingTop) => {
+    Platform.OS = os;
+    await act(async () => root.render(<HomeScreen />));
+    const screen = root.container.queryAll((node) => node.type === 'div')[0];
+    expect(Object.assign({}, ...screen.props.style).paddingTop).toBe(paddingTop);
   });
 });
