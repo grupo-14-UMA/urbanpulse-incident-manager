@@ -13,9 +13,10 @@ const reportsPerSecond = positiveNumber('REPORTS_PER_SECOND', 2);
 // Leaves the containers and their data at the end, and the next run with KEEP=1 uses them.
 const keep = process.env.KEEP === '1';
 const warmSeconds = 10;
-// RQ04 of DD-001: an entry or a context takes 10 s at most when everything works.
+// With everything running, an entry and a context must arrive within seconds.
 const normalDelayMs = 10_000;
 const recoveryLimitMs = positiveNumber('RECOVERY_SECONDS', 180) * 1000;
+const startLimitMs = 120_000;
 // Prometheus scrapes every 15 s, and the backend counts the pending events every 15 s.
 const metricDelayMs = 45_000;
 
@@ -46,12 +47,14 @@ const cases = {
     expected: 'Las operaciones no lo notan; `/api/context/` responde 503; los eventos esperan en la cola',
     log: { service: 'panel', label: '503 sin `requestId`', matches: line => unavailableRoute(line, '/api/context/') },
     metric: { label: '`probe_success` = 0', query: '1 - probe_success{instance=~".*context.*"}' },
+    delaysContexts: true,
     recovered: () => contextsFinished(),
   },
   rabbitmq: {
     expected: 'Las operaciones no lo notan; los eventos esperan en el outbox',
     log: { service: 'backend', label: '`Event publishing failed`', matches: line => line.message === 'Event publishing failed' },
     metric: { label: '`outbox_pending`', query: 'outbox_pending' },
+    delaysContexts: true,
     recovered: async since => await auditedUntil(since) && contextsFinished(),
   },
   redis: {
@@ -230,9 +233,9 @@ function startLoad() {
 // Checks.
 
 /** Every event of the outbox against the entries, by id and instant. */
-async function compareAudit(until) {
+async function compareAudit(occurredUntil) {
   const events = await rows('db', `SELECT "id", extract(epoch FROM "occurred_at") FROM "OutboxEvent"${
-    until ? ` WHERE "occurred_at" <= '${until.toISOString()}'` : ''}`);
+    occurredUntil ? ` WHERE "occurred_at" <= '${occurredUntil.toISOString()}'` : ''}`);
   const entries = new Map();
   for (const [eventId, instant] of await rows('db-audit', 'SELECT event_id, extract(epoch FROM occurred_at) FROM audit_entry')) {
     entries.set(eventId, [...(entries.get(eventId) ?? []), instant]);
@@ -255,11 +258,10 @@ async function contextStatuses(incidents) {
   return counts;
 }
 
+const allFinished = counts => counts.missing + counts.PENDING === 0;
+
 /** The incidents registered until the component came back. */
-async function contextsFinished() {
-  const counts = await contextStatuses(load.beforeRecovery);
-  return counts.missing + counts.PENDING === 0;
-}
+const contextsFinished = async () => allFinished(await contextStatuses(load.beforeRecovery));
 
 function unavailableRoute(line, prefix) {
   return line.status === 503 && line.path.startsWith(prefix) && line.requestId === '';
@@ -305,6 +307,9 @@ async function checkWorking() {
   await checkRoutes(null);
 }
 
+// Phases of the load: before, stopping, during, recovering and after. A photo may be stored until the component has stopped.
+const photosMayFail = ['stopping', 'during', 'recovering'];
+
 function checkOperations(definition) {
   const summary = {};
   for (const { operation, phase, ok, status, text, ms } of load.operations) {
@@ -313,7 +318,7 @@ function checkOperations(definition) {
     group.maxMs = Math.max(group.maxMs, Math.round(ms));
     if (ok) continue;
     group.failed++;
-    const allowed = definition.photosFail && operation === 'photo' && phase !== 'before' && status === 503;
+    const allowed = definition.photosFail && operation === 'photo' && photosMayFail.includes(phase) && status === 503;
     check(allowed, `${operation} ${phase}: ${status} ${text.slice(0, 200)}`);
   }
   for (const operation of ['report', 'validate', 'photo']) {
@@ -332,14 +337,17 @@ async function runCase(name) {
   console.log(`\n${name}`);
   load = startLoad();
   const result = { name, expected: definition.expected };
+  let stopped = false;
   try {
     await checkWorking();
     await sleep(warmSeconds * 1000);
 
     const metricBefore = await prometheus(definition.metric.query);
     const stoppedAt = new Date();
-    load.phase = 'during';
+    load.phase = 'stopping';
+    stopped = true;
     await compose('stop', name);
+    load.phase = 'during';
     await definition.afterStop?.();
     const downAt = performance.now();
     while (performance.now() - downAt < outageSeconds * 1000) {
@@ -348,8 +356,7 @@ async function runCase(name) {
     }
     result.waiting = (await compareAudit()).missing;
     result.contexts = await contextStatuses(load.incidents);
-    const expectsContexts = !['context', 'rabbitmq'].includes(name);
-    if (expectsContexts) {
+    if (!definition.delaysContexts) {
       // The newest reports may still be on their way.
       const settled = [...load.incidents].slice(0, -Math.ceil(reportsPerSecond * normalDelayMs / 1000));
       check((await contextStatuses(settled)).missing === 0, 'an incident has no context at all');
@@ -359,11 +366,13 @@ async function runCase(name) {
 
     load.beforeRecovery = new Set(load.incidents);
     const startedAt = new Date();
-    load.phase = 'after';
+    load.phase = 'recovering';
     await compose('start', name);
+    stopped = false;
     const waited = await until(() => definition.recovered(startedAt), recoveryLimitMs);
     check(waited !== null, `not recovered after ${recoveryLimitMs / 1000} s`);
     result.recoverySeconds = waited === null ? null : (Date.now() - startedAt) / 1000;
+    load.phase = 'after';
     result.logLines = await logLines(stoppedAt, definition.log);
     check(result.logLines > 0, `no log line of ${definition.log.service} shows the outage`);
 
@@ -372,8 +381,10 @@ async function runCase(name) {
   catch (error) {
     check(false, error.message);
   }
-  await load.stop();
   try {
+    // After an error, the next cases need it too.
+    if (stopped) await compose('start', name);
+    await load.stop();
     await checkNothingLost(definition, result);
   }
   catch (error) {
@@ -386,21 +397,19 @@ async function runCase(name) {
 }
 
 async function checkNothingLost(definition, result) {
-  await until(async () => await auditedUntil() && settledContexts(await contextStatuses(load.incidents)), recoveryLimitMs);
+  await until(async () => await auditedUntil() && allFinished(await contextStatuses(load.incidents)), recoveryLimitMs);
   result.audit = await compareAudit();
   for (const problem of ['missing', 'repeated', 'moved']) {
     check(result.audit[problem] === 0, `${result.audit[problem]} events of the outbox are ${problem} in the audit log`);
   }
   result.finalContexts = await contextStatuses(load.incidents);
-  check(settledContexts(result.finalContexts), `contexts not finished: ${JSON.stringify(result.finalContexts)}`);
+  check(allFinished(result.finalContexts), `contexts not finished: ${JSON.stringify(result.finalContexts)}`);
   check(definition.allowPartial || result.finalContexts.PARTIAL === 0, `${result.finalContexts.PARTIAL} contexts have no weather`);
   const queues = (await compose('exec', '-T', 'rabbitmq', 'rabbitmqctl', '-q', '--no-table-headers', 'list_queues', 'name', 'messages'))
     .split('\n').map(row => row.split('\t'));
   const dead = queues.filter(([queue, messages]) => queue.endsWith('.dlq') && Number(messages) > 0);
   check(dead.length === 0, `dead-lettered events: ${dead.join(' ')}`);
 }
-
-const settledContexts = counts => counts.missing + counts.PENDING === 0;
 
 function table(results) {
   const lines = results.map(result => {
@@ -443,6 +452,11 @@ async function main() {
     await compose('up', '-d', '--build', '--wait', 'backend', 'context', 'audit', 'rabbitmq', 'redis', 'panel',
       'openweathermap', 'cloudinary', 'prometheus', 'blackbox-exporter');
     await logIn();
+    // The context service consumes events once it has tried to download the open datasets.
+    const first = await submitReport();
+    if (await until(async () => (await contextOf(first.incidentId)) === 'COMPLETE', startLimitMs) === null) {
+      throw new Error('The context service does not process events');
+    }
     for (const name of selected) results.push(await runCase(name));
   }
   finally {
