@@ -29,7 +29,7 @@ REPORTED ──validate──▶ VALIDATED ──assign──▶ ASSIGNED ──
 - `REJECTED` y `RESOLVED` son estados finales. No hay reasignación: solo se asigna desde `VALIDATED`.
 - La prioridad (`LOW`, `MEDIUM`, `HIGH`, `URGENT`) es manual y opcional. Se puede fijar al validar y cambiar mientras la incidencia está `VALIDATED`, `ASSIGNED` o `IN_PROGRESS`; la justificación vigente sustituye a la anterior.
 - Una acción que el estado actual no permite devuelve 409; una acción de otro rol, 403. Se comprueba primero el rol, después el cuerpo, la existencia, la pertenencia (técnico asignado o ciudadano que la registró) y por último el estado.
-- Cada cambio de estado se guarda en `StatusChange` (estado anterior y nuevo, quién, cuándo y motivo o nota), solo para añadir: nunca se modifica ni se borra. El cambio de prioridad no se audita. La primera entrada es el registro por el ciudadano.
+- Cada cambio de estado se guarda en `StatusChange` (estado anterior y nuevo, quién, cuándo y motivo o nota), solo para añadir: nunca se modifica ni se borra. El cambio de prioridad no entra en `StatusChange`: se registra como evento para auditoría ([ADR-0023](0023-eventos-con-rabbitmq-y-outbox-transaccional.md)). La primera entrada es el registro por el ciudadano.
 - El historial lo leen los operadores, el técnico asignado y el ciudadano que la registró. La API devuelve el historial completo en orden cronológico. El ciclo de vida de la incidencia acota el número de entradas. Muestra el rol de quien cambió el estado, nunca su nombre ni su identificador.
 - Dos cambios simultáneos sobre una misma incidencia se resuelven con bloqueo optimista (`version`): el segundo recibe 409.
 - El mapa muestra las incidencias abiertas (`REPORTED`, `VALIDATED`, `ASSIGNED`, `IN_PROGRESS`); las rechazadas y resueltas salen de él.
@@ -40,4 +40,4 @@ REPORTED ──validate──▶ VALIDATED ──assign──▶ ASSIGNED ──
 - \+ Cada acción tiene un contrato, un permiso y una documentación OpenAPI propios.
 - \+ Hay trazabilidad completa de los cambios de estado sin exponer al personal municipal.
 - \− Añadir un estado o una transición exige una migración y cambios en el código.
-- \− Los cambios de prioridad y sus justificaciones anteriores no quedan en el historial; se podría añadir en el futuro.
+- \− Los cambios de prioridad y sus justificaciones anteriores no quedan en el historial que leen el operador, el técnico y el ciudadano; solo en los eventos.
