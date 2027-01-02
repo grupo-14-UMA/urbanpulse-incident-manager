@@ -11,7 +11,7 @@ import MapPage from './pages/MapPage.jsx';
 import PlaceholderPage from './pages/PlaceholderPage.jsx';
 
 const navigation = [
-  { label: 'Mapa', to: '/', icon: '⌖', end: true },
+  { label: 'Operaciones', to: '/', icon: '▥', end: true },
   { label: 'Incidencias', to: '/incidents', icon: '▤', end: true },
 ];
 
@@ -24,7 +24,7 @@ function isNavigationActive(item, pathname) {
 function pageTitle(pathname) {
   if (pathname.startsWith('/incidents/')) return 'Detalle de incidencia';
   if (pathname.startsWith('/incidents')) return 'Incidencias';
-  return 'Mapa de incidencias';
+  return 'Panel de operaciones';
 }
 
 function ManagementLayout() {
@@ -83,7 +83,7 @@ function ManagementLayout() {
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>
               <span className="nav-label">{item.label}</span>
-              {item.label === 'Mapa' && <span className="active-indicator" />}
+              {item.label === 'Operaciones' && <span className="active-indicator" />}
             </NavLink>
           ))}
         </nav>
